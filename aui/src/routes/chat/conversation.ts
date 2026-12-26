@@ -1,3 +1,5 @@
+import type { AgentPhase, ToolCallStatus } from '#lib';
+
 export const assistants = {
   clover: { name: '通用助手', color: '#46bfff', greeting: '今天想聊点什么？' },
   star: { name: '创意助手', color: '#ffcb55', greeting: '一起找点灵感吧！' },
@@ -13,11 +15,30 @@ export type Reply = {
   image?: { src: string; alt: string };
 };
 
+export type Call = {
+  kind: 'calendar' | 'search';
+  name: string;
+  input: string;
+  status: ToolCallStatus;
+  output?: string;
+  matches?: { name: string; label: string; slug: string }[];
+  error?: string;
+};
+
+export type Answer = Reply & {
+  phase: AgentPhase;
+  call?: Call;
+};
+
+export function isPending(answer: Answer) {
+  return ['thinking', 'searching', 'waiting', 'executing', 'streaming'].includes(answer.phase);
+}
+
 export type Turn = {
   text: string;
   assistant: Assistant;
   attachment?: Blob;
-  reply?: Reply | 'stopped';
+  answer: Answer;
   alternate?: boolean;
 };
 

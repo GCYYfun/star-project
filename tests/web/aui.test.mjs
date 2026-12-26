@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -1259,4 +1259,242 @@ test('interaction patterns keep decisions usable with reduced motion', async (t)
   assert.ok(!code.includes('#lib'));
   compile(code, { filename: 'ActivityExample.svelte' });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('tool, permission and stream widgets remain host controlled', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  const html = await (await page.request.get(urls.consumer)).text();
+  assert.match(html, /Read sample/);
+  const ssr = await page.evaluate((source) => {
+    const dom = new DOMParser().parseFromString(source, 'text/html');
+    const content = dom.querySelector('[data-stream] [aria-live=off]');
+    return [content.textContent, content.querySelectorAll('em').length];
+  }, html);
+  assert.deepEqual(ssr, ['<em>raw</em>\n  text', 0]);
+  await page.goto(urls.consumer);
+  const host = page.getByRole('region', { name: 'Tools' });
+  const request = host.locator('[data-permission]');
+  const allow = button(request, '仅允许这一次');
+  const deny = button(request, '拒绝');
+  await allow.press('Enter');
+  assert.equal(await host.locator('[data-choice]').innerText(), 'allow');
+  assert.equal(await request.getAttribute('data-permission'), 'pending');
+  assert.ok((await allow.isDisabled()) && (await deny.isDisabled()));
+  await deny.dispatchEvent('click');
+  await button(host, 'Acknowledge').click();
+  assert.equal(await request.getAttribute('data-permission'), 'approved');
+  assert.equal(await request.getByRole('button').count(), 0);
+  await button(host, 'Ask again').click();
+  await deny.click();
+  assert.equal(await host.locator('[data-choice]').innerText(), 'deny');
+  await button(host, 'Acknowledge').click();
+  await host.locator('[data-permission=denied]').waitFor();
+
+  const tool = host.locator('[data-tool]');
+  await tool.locator('summary').press('Space');
+  await tool.getByText('Timed out').waitFor();
+  await tool.getByText('A & B').waitFor();
+  // Native details queues its toggle event after the content becomes visible.
+  await host.locator('[data-open]').filter({ hasText: 'true' }).waitFor();
+  assert.doesNotMatch(await tool.textContent(), /Matches|Rendered result/);
+  await button(tool, '重试').click();
+  assert.equal(await tool.getAttribute('data-tool'), 'running');
+  assert.doesNotMatch(await tool.textContent(), /Timed out|Matches/);
+  await button(host, 'Resolve').click();
+  await tool.getByText('Matches').waitFor();
+  await tool.getByText('Rendered result').waitFor();
+  await button(host, 'Cancel lookup').click();
+  assert.doesNotMatch(await tool.textContent(), /Matches|Rendered result/);
+
+  const stream = host.locator('[data-stream]');
+  const text = stream.locator('[aria-live=off]');
+  const prefix = '<em>raw</em>\n  text';
+  assert.equal(await text.textContent(), prefix);
+  assert.equal(await text.locator('em').count(), 0);
+  assert.equal(await text.getAttribute('aria-busy'), 'true');
+  await button(host, 'Append').click();
+  await button(host, 'Interrupt stream').click();
+  assert.equal(await text.textContent(), prefix + '!');
+  assert.equal(await text.getAttribute('aria-busy'), 'false');
+  assert.equal(await stream.getByRole('status').innerText(), '回复中断');
+});
+
+test('chat isolates calls, decisions and partial messages', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width: 320, height: 700 } });
+  await page.goto('/chat');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  const advance = (ms) => page.clock.runFor(ms);
+  const press = (name) => button(page, name).click();
+  const log = page.getByRole('log');
+  const text = log.locator('[data-stream] [aria-live=off]');
+  const pending = log.locator('[data-permission=pending]');
+  const tool = log.locator('[data-tool]');
+  const goBack = async (title) => {
+    await press('历史对话');
+    await press(title);
+  };
+  const retry = async () => {
+    await press('重新回复');
+    await advance(500);
+  };
+  const question = await button(page, '权限确认').getAttribute('title');
+  await press('权限确认');
+  await advance(5200);
+  await pending.waitFor();
+  assert.equal(await tool.count(), 0);
+  assert.doesNotMatch(await log.innerText(), /14:00|17:00/);
+  await press('拒绝');
+  await advance(3000);
+  assert.equal(await tool.getAttribute('data-tool'), 'denied');
+  assert.match(await log.innerText(), /没有读取日程/);
+  assert.equal(await text.count(), 0);
+  await retry();
+  await press('仅允许这一次');
+  await log.locator('[data-tool=running]').waitFor();
+  await press('停止回复');
+  await advance(2000);
+  assert.equal(await tool.getAttribute('data-tool'), 'cancelled');
+  assert.doesNotMatch(await log.innerText(), /14:00|17:00/);
+  await retry();
+  await pending.waitFor();
+  await press('新对话');
+  const search = await button(page, '工具调用').getAttribute('title');
+  await press('工具调用');
+  await advance(600);
+  await tool.locator('summary').click();
+  assert.equal(await tool.getAttribute('data-tool'), 'running');
+  assert.equal(await tool.getByRole('link').count(), 0);
+  await goBack(question);
+  await pending.waitFor();
+  await press('仅允许这一次');
+  await advance(1200);
+  assert.equal(await tool.getAttribute('data-tool'), 'success');
+  await tool.locator('summary').click();
+  assert.match(await tool.innerText(), /15:00–17:00/);
+  await advance(4800);
+  assert.match(await text.textContent(), /14:00–15:00 和 17:00–18:00/);
+  await retry();
+  await pending.waitFor();
+  await press('停止回复');
+  await goBack(search);
+  assert.equal(await tool.getAttribute('data-tool'), 'success');
+  await tool.locator('summary').click();
+  await tool.locator('a[href="/docs/voice-beam"]').waitFor();
+  assert.match(await text.textContent(), /VoiceBeam/);
+  assert.doesNotMatch(await log.innerText(), /日历/);
+  await press('新对话');
+  await press('流式消息');
+  await advance(820);
+  const first = await text.textContent();
+  assert.match(first, /清晨/);
+  await advance(400);
+  const partial = await text.textContent();
+  assert.ok(partial.startsWith(first) && partial.length > first.length);
+  await press('停止回复');
+  await advance(6500);
+  await log.locator('[data-stream=stopped]').waitFor();
+  assert.equal(await text.textContent(), partial);
+  await retry();
+  await advance(6700);
+  await log.locator('[data-stream=complete]').waitFor();
+  assert.ok((await text.textContent()).startsWith(partial));
+  assert.match(await text.textContent(), /面包店开始走/);
+  assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.clock.resume();
+});
+
+test('developer docs cover every public component and runnable example', async (t) => {
+  const page = await visit(t, {
+    reducedMotion: 'reduce',
+    permissions: ['clipboard-write', 'clipboard-read']
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: '开发文档' }).click();
+  const cards = page.locator('a[data-component]');
+  await cards.first().waitFor();
+  const names = await cards.evaluateAll((nodes) => nodes.map((a) => a.dataset.component));
+  // Liquid and LiquidItem are imported separately to expose Liquid.Item as an alias.
+  const barrel = readFileSync(resolve(cwd, 'src/lib/index.ts'), 'utf8');
+  const publicNames = [...barrel.matchAll(/default as (\w+)/g)].map((m) => m[1]);
+  publicNames.push('Liquid', 'LiquidItem');
+  assert.deepEqual([...names].sort(), publicNames.sort());
+  const search = page.getByRole('searchbox', { name: '搜索组件' });
+  await page.keyboard.press('/');
+  assert.ok(await search.evaluate((el) => document.activeElement === el));
+  await search.fill('no such component');
+  await page.getByText('没有匹配的组件').waitFor();
+  await search.fill('权限');
+  assert.equal(await cards.count(), 1);
+  assert.equal(await cards.getAttribute('data-component'), 'PermissionRequest');
+  await search.fill('TOOL-call');
+  assert.equal(await cards.getAttribute('data-component'), 'ToolCall');
+  await search.press('Escape');
+  const nav = page.getByRole('navigation', { name: '文档分类' });
+  await nav.getByRole('link', { name: /AI 交互/ }).click();
+  await page.waitForURL('**/docs?group=agent');
+  assert.equal(await cards.count(), 4);
+  await cards.first().click();
+
+  for (const [index, name] of names.entries()) {
+    await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
+    const preview = page.locator('[data-preview="' + name + '"]');
+    await preview.locator('.frame > *').first().waitFor({ state: 'attached' });
+    assert.ok((await page.locator('tbody tr').count()) > 0, name);
+    const snippet = await page.locator('pre code').innerText();
+    const source = readFileSync(resolve(cwd, 'src/routes/docs/examples', name + '.svelte'), 'utf8');
+    assert.equal(snippet, source.replace("from '#lib'", "from 'aui'").trim(), name);
+    compile(snippet, { filename: name + '.svelte' });
+    if (name === 'ToolCall') {
+      await button(preview, '模拟失败').click();
+      await preview.locator('[data-tool=error]').waitFor();
+      await button(preview, '重试').click();
+      await preview.locator('[data-tool=running]').waitFor();
+      await preview.locator('[data-tool=success]').waitFor();
+      await button(page, '复制代码').click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), snippet);
+    }
+    if (name === 'PermissionRequest') {
+      await button(preview, '拒绝').click();
+      await preview.locator('[data-permission=denied]').waitFor();
+      await button(page, '重置演示').click();
+      await button(preview, '仅允许这一次').click();
+      await preview.locator('[data-permission=approved]').waitFor();
+    }
+    if (name === 'StreamingMessage') {
+      await button(preview, '停止').click();
+      await preview.locator('[data-stream=stopped]').waitFor();
+      await button(preview, '重新播放').click();
+      await preview.locator('[data-stream=streaming]').waitFor();
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
+    if (index < names.length - 1) await page.locator('a[rel=next]').click();
+  }
+  await page.setViewportSize({ width: 320, height: 710 });
+  await page.getByRole('combobox', { name: '组件分类' }).selectOption('/docs?group=agent');
+  await search.fill('权限');
+  assert.equal(await cards.count(), 1);
+  await page.locator('[data-component=PermissionRequest]').click();
+  await button(page, '仅允许这一次').waitFor();
+  await button(page, '拒绝').click();
+  await page.locator('[data-permission=denied]').waitFor();
+  await button(page, '重置演示').click();
+  await page.locator('[data-permission=pending]').waitFor();
+  await button(page, '复制代码').click();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    await page.locator('pre code').innerText()
+  );
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole('link', { name: '在 Chat 中体验' }).click();
+  await page.waitForURL(urls.site.replace(/\/$/, '') + '/chat');
+  await page.getByRole('log').locator('[data-permission=pending]').waitFor();
+  await page.goto('/chat?demo=stream');
+  await page.locator('[data-stream=streaming]').waitFor();
+  await page.goto('/chat?demo=tools');
+  await page.locator('[data-tool=success]').waitFor();
+  await page.locator('[data-tool] summary').click();
+  await page.locator('a[href="/docs/voice-ring"]').waitFor();
+  assert.equal((await page.request.get('/docs/no-such-component')).status(), 404);
 });

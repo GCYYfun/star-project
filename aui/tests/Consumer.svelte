@@ -1,6 +1,21 @@
 <script lang="ts">
   import { BorderBeam, VoiceBeam, VoiceRing, ImageGeneration, Liquid, LiquidItem, MetalFx } from 'aui';
   import { AgentActivity, type AgentPhase } from 'aui';
+  import {
+    ToolCall,
+    PermissionRequest,
+    StreamingMessage,
+    type ToolCallStatus,
+    type PermissionStatus,
+    type PermissionDecision,
+    type StreamStatus
+  } from 'aui';
+  let decision = $state<PermissionDecision>();
+  let permission = $state<PermissionStatus>('pending');
+  let tool = $state<ToolCallStatus>('error');
+  let streamState = $state<StreamStatus>('streaming');
+  let prefix = $state('<em>raw</em>\n  text');
+  let expanded = $state(false);
   import Playback from './Playback.svelte';
   let playback = $state(false);
 
@@ -98,4 +113,43 @@
       </MetalFx>
     </div>
   {/if}
+  <section aria-label="Tools">
+    <PermissionRequest
+      title="Read sample"
+      scope="One day"
+      status={permission}
+      disabled={!!decision}
+      onDecision={(value) => (decision = value)}
+    />
+    <p data-choice>{decision}</p>
+    <button onclick={() => (permission = decision === 'allow' ? 'approved' : 'denied')}>
+      Acknowledge
+    </button>
+    <button
+      onclick={() => {
+        decision = undefined;
+        permission = 'pending';
+      }}
+    >
+      Ask again
+    </button>
+    <ToolCall
+      paused
+      name="Lookup"
+      error="Timed out"
+      input="A & B"
+      output="Matches"
+      status={tool}
+      bind:open={expanded}
+      onRetry={() => (tool = 'running')}
+    >
+      <span>Rendered result</span>
+    </ToolCall>
+    <button onclick={() => (tool = 'success')}>Resolve</button>
+    <button onclick={() => (tool = 'cancelled')}>Cancel lookup</button>
+    <span data-open>{expanded}</span>
+    <StreamingMessage paused status={streamState} text={prefix} />
+    <button onclick={() => (prefix += '!')}>Append</button>
+    <button onclick={() => (streamState = 'error')}>Interrupt stream</button>
+  </section>
 {/if}

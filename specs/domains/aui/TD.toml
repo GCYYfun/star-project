@@ -45,3 +45,18 @@ tests = ["tests/web/aui.test.mjs::chat preview keeps local conversations indepen
 method = "从指南和独立消费者操作 AgentActivity。对照正常和减少动态下的阶段、未知与真实进度、正文增量更新前后的绘制节点、宿主确认和停止重试操作。在窄屏核对交互、复制用法与无横向溢出。"
 requirements = ["P-0009/R4"]
 tests = ["tests/web/aui.test.mjs::agent activity follows the host without restarting on streamed content", "tests/web/aui.test.mjs::interaction patterns keep decisions usable with reduced motion"]
+
+[A10]
+method = "从独立 Svelte 消费方检查服务端输出、水合、详情展开、失败重试、宿主决策与纯文本增量输入。"
+requirements = ["P-0013/R1"]
+tests = ["tests/web/aui.test.mjs::tool, permission and stream widgets remain host controlled"]
+
+[A11]
+method = "在 Chat 操作直接检索和需授权的日程请求，检查拒绝、再次确认、分段更新、中断后的保留内容和跨会话归属。"
+requirements = ["P-0013/R2"]
+tests = ["tests/web/aui.test.mjs::chat isolates calls, decisions and partial messages"]
+
+[A12]
+method = "对照包入口的组件导出，逐个验证总览、详情演示、接口与可编译代码。窄屏操作类别、搜索、复制、重置及跳到 Chat。"
+requirements = ["P-0013/R3"]
+tests = ["tests/web/aui.test.mjs::developer docs cover every public component and runnable example"]

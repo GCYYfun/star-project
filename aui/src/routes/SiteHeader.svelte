@@ -3,6 +3,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
+  import Library from '@lucide/svelte/icons/library';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -35,6 +36,14 @@
         {@render children()}
       {:else}
         <a href="/chat" aria-label="AUI Chat"><MessageCircle size={17} /><span>Chat</span></a>
+        <a
+          href="/docs"
+          aria-label="开发文档"
+          title="开发文档"
+          aria-current={page.url.pathname.startsWith('/docs') ? 'page' : undefined}
+        >
+          <Library size={17} /><span>开发文档</span>
+        </a>
         {#if guide}<a href="/" aria-label="组件库"><LayoutGrid size={16} /><span>组件库</span></a>
         {:else}<a href="/guide" aria-label="使用指南">
             <BookOpen size={17} /><span>使用指南</span>
@@ -119,6 +128,7 @@
     background: var(--line);
     margin: 0 9px 0 16px;
   }
+  nav a[aria-current],
   nav a:hover {
     color: var(--text);
   }
@@ -175,6 +185,19 @@
     }
     nav a + a {
       margin-left: 0;
+    }
+  }
+  @media (max-width: 420px) {
+    .framework {
+      display: none;
+    }
+    .chat .bar {
+      padding-inline: 12px;
+    }
+  }
+  @media (max-width: 360px) {
+    .chat .brand span {
+      display: none;
     }
   }
 </style>

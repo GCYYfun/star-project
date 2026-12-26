@@ -1,3 +1,15 @@
+export { default as ToolCall, type ToolCallProps, type ToolCallStatus } from './ToolCall.svelte';
+export {
+  default as PermissionRequest,
+  type PermissionRequestProps,
+  type PermissionStatus,
+  type PermissionDecision
+} from './PermissionRequest.svelte';
+export {
+  default as StreamingMessage,
+  type StreamingMessageProps,
+  type StreamStatus
+} from './StreamingMessage.svelte';
 export {
   default as AgentActivity,
   type AgentActivityProps,

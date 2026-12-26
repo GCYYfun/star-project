@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { page } from '$app/state';
+  import { replaceState } from '$app/navigation';
+  import Terminal from '@lucide/svelte/icons/terminal';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import { createRunner, prompts } from './runner.js';
   import History from '@lucide/svelte/icons/history';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -11,7 +18,7 @@
   import {
     assistants,
     conversation,
-    exampleReply,
+    isPending,
     title,
     type Assistant,
     type Turn
@@ -51,12 +58,16 @@
     }
   ] as const;
 
+  const demos = [
+    { id: 'tools', label: '工具调用', icon: Terminal },
+    { id: 'permission', label: '权限确认', icon: ShieldCheck },
+    { id: 'stream', label: '流式消息', icon: TextCursorInput }
+  ] as const;
   const chats = $state([conversation()]);
   let current = $state(0);
   const chat = $derived(chats[current]);
   const last = $derived(chat.turns.at(-1));
-  const busy = $derived(!!last && !last.reply);
-  const pending = new Map<Turn, number>();
+  const busy = $derived(!!last && isPending(last.answer));
   let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
   let composer = $state<Composer>();
@@ -89,46 +100,58 @@
     else log.scrollTop = log.scrollHeight;
   }
 
+  const runner = createRunner((turn, final) => {
+    // Do not drag a reader back to the bottom of an older turn.
+    if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
+    void scrollToLatest(final);
+  });
+
   function respond(turn: Turn) {
-    // Capture the initiating turn. The visible conversation may change before the reply lands.
-    if (turn.reply && turn.reply !== 'stopped') turn.alternate = !turn.alternate;
-    turn.reply = undefined;
-    pending.set(
-      turn,
-      window.setTimeout(() => {
-        pending.delete(turn);
-        const following =
-          turn === last && log && log.scrollHeight - log.clientHeight - log.scrollTop < 40;
-        turn.reply = exampleReply(turn);
-        if (following) scrollToLatest(true);
-      }, 1200)
-    );
-    scrollToLatest();
+    runner.respond(turn);
+    void scrollToLatest();
   }
 
   function send() {
     if (busy || (!chat.draft.trim() && !chat.attachment)) return;
-    chat.turns.push({ text: chat.draft, assistant: chat.assistant, attachment: chat.attachment });
+    chat.turns.push({
+      text: chat.draft,
+      assistant: chat.assistant,
+      attachment: chat.attachment,
+      answer: { phase: 'thinking', text: '' }
+    });
     chat.draft = '';
     chat.attachment = undefined;
     respond(chat.turns[chat.turns.length - 1]);
     composer?.focus();
   }
 
-  function stop() {
-    if (!last || !busy) return;
-    clearTimeout(pending.get(last));
-    pending.delete(last);
-    last.reply = 'stopped';
+  function runDemo(id: keyof typeof prompts) {
+    if (busy || chat.draft.trim() || chat.attachment) return;
+    chat.draft = prompts[id];
+    send();
   }
 
-  onDestroy(() => pending.forEach((timer) => clearTimeout(timer)));
+  function stop() {
+    if (last && busy) runner.stop(last);
+  }
+
+  onMount(() => {
+    const selected = demos.find((demo) => demo.id === page.url.searchParams.get('demo'));
+    if (selected) {
+      replaceState('/chat', page.state);
+      runDemo(selected.id);
+    }
+  });
+  onDestroy(runner.destroy);
 </script>
 
 <svelte:head><title>AUI Chat</title></svelte:head>
 
 <div class="chat-page">
   <SiteHeader>
+    <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
+      <BookOpen size={18} />
+    </a>
     <button
       type="button"
       class="icon-btn"
@@ -165,10 +188,14 @@
         <h1>{assistants[chat.assistant].greeting}</h1>
       </div>
     {:else}
-      <div class="messages" bind:this={log} role="log" aria-label="聊天记录">
+      <div class="messages" bind:this={log} role="log" aria-live="off" aria-label="聊天记录">
         <div class="column">
           {#each chat.turns as turn (turn)}
-            <Exchange {turn} retry={last === turn ? () => respond(turn) : undefined} />
+            <Exchange
+              {turn}
+              retry={last === turn ? () => respond(turn) : undefined}
+              decide={runner.decide}
+            />
           {/each}
         </div>
       </div>
@@ -187,13 +214,24 @@
       {/key}
     </div>
     {#if !last}
-      <div class="examples" role="group" aria-label="快捷提问">
-        {#each suggestions as { label, icon: Icon, text, bot, color }}
-          <button type="button" title={text} onclick={() => prompt(text, bot)}>
-            <Icon size={17} {color} strokeWidth={1.9} />
-            {label}
-          </button>
-        {/each}
+      <div class="shortcuts">
+        <div class="examples" role="group" aria-label="快捷提问">
+          {#each suggestions as { label, icon: Icon, text, bot, color }}
+            <button type="button" title={text} onclick={() => prompt(text, bot)}>
+              <Icon size={17} {color} strokeWidth={1.9} />
+              {label}
+            </button>
+          {/each}
+        </div>
+        {#if !chat.draft.trim() && !chat.attachment}
+          <div class="demo-links" role="group" aria-label="交互演示">
+            {#each demos as { id, label, icon: Icon }}
+              <button type="button" onclick={() => runDemo(id)} title={prompts[id]}>
+                <Icon size={15} />{label}
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
   </main>
@@ -242,8 +280,33 @@
     border-radius: 25px;
     box-shadow: 0 10px 36px light-dark(#00000009, #0002);
   }
-  .examples {
+  .shortcuts {
     margin: 24px auto auto;
+    display: grid;
+    gap: 18px;
+  }
+  .demo-links,
+  .demo-links button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .demo-links {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .demo-links button {
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 10px;
+  }
+  .demo-links button:hover {
+    color: var(--text);
+    background: var(--tile);
+  }
+  .examples {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
@@ -329,10 +392,20 @@
     .column {
       width: calc(100% - 32px);
     }
+    .shortcuts {
+      margin-top: 20px;
+      gap: 10px;
+    }
+    .demo-links {
+      gap: 0;
+    }
+    .demo-links button {
+      padding: 10px 6px;
+      gap: 4px;
+    }
     .examples {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      margin-top: 20px;
     }
     .examples button {
       height: 38px;
@@ -373,8 +446,9 @@
     footer {
       padding-block: 6px;
     }
-    .examples {
+    .shortcuts {
       margin-top: 12px;
+      gap: 6px;
     }
     .messages {
       padding-top: 10px;

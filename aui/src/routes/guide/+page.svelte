@@ -16,7 +16,11 @@
   <a href="/" aria-label="返回组件库"><ArrowLeft size={16} />返回组件库</a>
   <h1>使用指南</h1>
   <p>在 Svelte 5 应用里按需导入组件。样式随组件一起加载，支持服务端渲染。</p>
-  <p>要展示检索、工具确认或流式回复，可以直接试用<a href="#patterns">AI 任务状态</a>。</p>
+  <p>
+    在<a href="/docs">开发文档</a>中按分类浏览组件，或从<a href="#patterns">
+      AI 任务状态
+    </a>开始，了解如何组合工具调用、权限确认与流式回复。
+  </p>
   <h2>构建本地包</h2>
   <p>在 Star Space 仓库根目录运行以下命令。AUI 有自己的锁文件，使用 pnpm 独立构建。</p>
   <CodeBlock

@@ -29,3 +29,19 @@ const picture: ImageGenerationProps = { images: ['/photo.jpg'] };
 const invalid: VoiceRingProps = { state: 'loading' };
 
 export { phone, roster, input, wave, ring, card, picture, invalid };
+
+import type {
+  ToolCallProps,
+  PermissionRequestProps,
+  StreamingMessageProps,
+  PermissionDecision
+} from 'aui';
+export const approved: PermissionDecision = 'allow';
+// @ts-expect-error A decision cannot be a permanent grant.
+export const permanent: PermissionDecision = 'always';
+// @ts-expect-error Host must handle the user's choice.
+export const noHandler: PermissionRequestProps = { title: 'Calendar', scope: 'Today' };
+// @ts-expect-error The host must supply the execution state.
+export const noState: ToolCallProps = { name: 'Lookup' };
+// @ts-expect-error Streams take plain text.
+export const htmlStream: StreamingMessageProps = { text: { html: 'content' } };

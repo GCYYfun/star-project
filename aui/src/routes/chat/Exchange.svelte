@@ -1,17 +1,36 @@
 <script lang="ts">
-  import { BotAvatar, ImageGeneration, ThinkingOrb } from '#lib';
+  import {
+    BotAvatar,
+    ImageGeneration,
+    ThinkingOrb,
+    ToolCall,
+    PermissionRequest,
+    StreamingMessage,
+    type PermissionDecision
+  } from '#lib';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { onDestroy } from 'svelte';
   import { usePreferences } from '../preferences.svelte.js';
-  import { assistants, type Turn } from './conversation.js';
+  import { assistants, isPending, type Answer, type Turn } from './conversation.js';
   import MediaPreview from './MediaPreview.svelte';
 
-  let { turn, retry }: { turn: Turn; retry?: () => void } = $props();
+  let {
+    turn,
+    retry,
+    decide
+  }: {
+    turn: Turn;
+    retry?: () => void;
+    decide: (turn: Turn, request: Answer, decision: PermissionDecision) => void;
+  } = $props();
   const prefs = usePreferences();
   const bot = $derived(assistants[turn.assistant]);
-  const reply = $derived(turn.reply);
+  const answer = $derived(turn.answer);
+  const call = $derived(answer.call);
+  const handleDecision = $derived(decide.bind(null, turn, answer));
+  const busy = $derived(isPending(answer));
   let copied = $state(false);
   let failed = $state(false);
   let reset: number;
@@ -39,7 +58,7 @@
   <BotAvatar
     type={turn.assistant}
     color={bot.color}
-    state={turn.reply ? 'default' : 'working'}
+    state={busy && answer.phase !== 'waiting' ? 'working' : 'default'}
     size={38}
     shading="plastic"
     paused={prefs.paused || !retry}
@@ -47,20 +66,57 @@
   />
   <div class="body">
     <strong>{bot.name}</strong>
-    {#if !reply}
+    {#if answer.phase === 'thinking'}
       <div role="status">
         <ThinkingOrb size={20} paused={prefs.paused} aria-hidden="true" />正在思考…
       </div>
     {:else}
-      {#if reply === 'stopped'}
-        <p class="stopped">已停止回复</p>
-      {:else}
-        <p>{reply.text}</p>
-        {#if reply.code}<pre><code>{reply.code}</code></pre>{/if}
-        {#if reply.image}
+      {#if answer.phase === 'waiting' && call}
+        {#key answer}
+          <PermissionRequest
+            title="允许读取示例日历吗？"
+            scope="仅查看周五下午的空忙时段，用于查找一小时空档。仅本次有效，不会访问设备日历。"
+            onDecision={handleDecision}
+          />
+        {/key}
+      {:else if call}
+        <ToolCall
+          name={call.name}
+          input={call.input || '全部组件'}
+          status={call.status}
+          output={call.output}
+          error={call.error}
+          paused={prefs.paused}
+          onRetry={call.status === 'error' ? retry : undefined}
+        >
+          {#if call.matches?.length}
+            <div class="results">
+              {#each call.matches as match}
+                <a href={'/docs/' + match.slug} target="_blank" rel="noreferrer">
+                  {match.name}<span>{match.label}</span>
+                </a>
+              {/each}
+            </div>
+          {/if}
+        </ToolCall>
+      {/if}
+      {#if call?.status === 'denied'}
+        <p role="status">{answer.text}</p>
+      {:else if answer.phase === 'streaming' || answer.phase === 'completed' || answer.phase === 'cancelled'}
+        <StreamingMessage
+          text={answer.text}
+          paused={prefs.paused}
+          status={answer.phase === 'streaming'
+            ? 'streaming'
+            : answer.phase === 'cancelled'
+              ? 'stopped'
+              : 'complete'}
+        />
+        {#if answer.code}<pre><code>{answer.code}</code></pre>{/if}
+        {#if answer.image}
           <ImageGeneration
-            images={reply.image.src}
-            alt={reply.image.alt}
+            images={answer.image.src}
+            alt={answer.image.alt}
             theme={prefs.theme}
             paused={prefs.paused}
             revealed
@@ -72,25 +128,33 @@
           </ImageGeneration>
         {/if}
       {/if}
-      <div class="tools">
-        {#if reply !== 'stopped'}
-          <button
-            type="button"
-            class="icon-btn"
-            title="复制回复"
-            aria-label={copied ? '已复制' : '复制回复'}
-            onclick={() => copy(reply.code ?? reply.text)}
-          >
-            {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
-          </button>
-        {/if}
-        {#if retry}
-          <button class="icon-btn" title="重新回复" aria-label="重新回复" type="button" onclick={retry}>
-            <RefreshCw size={15} />
-          </button>
-        {/if}
-        {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
-      </div>
+      {#if !busy && answer.phase !== 'failed'}
+        <div class="tools">
+          {#if answer.text && call?.status !== 'denied'}
+            <button
+              type="button"
+              class="icon-btn"
+              title="复制回复"
+              aria-label={copied ? '已复制' : '复制回复'}
+              onclick={() => copy(answer.code ?? answer.text)}
+            >
+              {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
+            </button>
+          {/if}
+          {#if retry}
+            <button
+              class="icon-btn"
+              title="重新回复"
+              aria-label="重新回复"
+              type="button"
+              onclick={retry}
+            >
+              <RefreshCw size={15} />
+            </button>
+          {/if}
+          {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
+        </div>
+      {/if}
     {/if}
   </div>
 </div>
@@ -132,9 +196,12 @@
   p {
     white-space: pre-wrap;
   }
+  .body :global([data-tool]),
+  .body :global([data-permission]) {
+    margin: 6px 0 14px;
+  }
   [role='status'],
-  .tools,
-  .stopped {
+  .tools {
     font-size: 14px;
     color: var(--muted);
   }
@@ -163,6 +230,25 @@
     overflow: auto;
     margin-top: 12px;
     line-height: 1.65;
+  }
+  .results {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-block-start: 10px;
+  }
+  .results a {
+    font-size: 13px;
+    padding: 6px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .results a:hover {
+    background: var(--hover);
+  }
+  .results span {
+    color: var(--muted);
+    margin-left: 6px;
   }
   .landscape {
     aspect-ratio: 4 / 3;

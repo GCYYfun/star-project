@@ -15,11 +15,23 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 打开 [组件库](http://127.0.0.1:5190/)。按 `/` 搜索，进入任一条目可以切换参数、查看动效、复制 Svelte 用法和复位。右上角切换主题与播放。图集、融图和山景图位于 [static](static/)。这些预览图片不随组件包安装。复制 `LiquidImages` 或 `ImageGeneration` 的示例到其他应用时，请把 `/images/` 下的地址换成应用自己的图片地址。
 
+### [Web 开发文档](http://127.0.0.1:5190/docs)
+
+总览按 AI 交互、头像与状态、语音反馈、液态交互、光效与材质、图像与转场、输入可视化组织公共组件。按 `/` 搜索中文名或导出名。点击预览可操作组件、重置、查看主要属性、复制示例，或跳到对应参数面板。每份源码来自[实际运行的示例](src/routes/docs/examples/)，复制时导入路径会换为 `aui`。
+
 ### [AUI Chat](http://127.0.0.1:5190/chat)
 
 从顶部导航进入聊天页，点击头像切换助手，选择快捷提问后可以修改内容。按 Enter 发送，Shift+Enter 换行。加号可添加图片，麦克风可录制和试听语音。右上角可以新建对话、查看历史、暂停动效或切换主题。
 
 [聊天页源码](src/routes/chat/)用 `BotAvatar`、`VoiceBeam`、`ThinkingOrb` 和 `ImageGeneration` 展示输入、等待和回复。回复来自本地示例，图片和录音不会上传。消息和草稿只保留在当前页面，离开或刷新后清空。
+
+可以在空白对话中点击下列入口，也可以从组件文档直接体验。
+
+- [工具调用](http://127.0.0.1:5190/chat?demo=tools) 检索组件目录。展开参数和结果，点击组件可另开文档。输入「搜索组件 ToolCall」可自行指定名称。
+- [权限确认](http://127.0.0.1:5190/chat?demo=permission) 请求查看周五下午的示例日历。先拒绝，再点「重新回复」和「仅允许这一次」。只有本次同意后才会读取内置数据。
+- [流式消息](http://127.0.0.1:5190/chat?demo=stream) 逐段接收短笺。用输入框右侧的停止按钮中断，已收到的正文可以复制。暂停动效时仍可接收文本。
+
+这三条路径共用[本地任务控制器](src/routes/chat/runner.ts)。每轮回复单独持有请求和计时器，切换会话保留进度。实际接入时由宿主完成鉴权、执行、取消及接收数据。
 
 ### 试用交互
 
@@ -81,6 +93,9 @@ pnpm add aui@file:../../../aui
 | 导出 | 常用输入和操作 |
 | --- | --- |
 | [AgentActivity](src/lib/AgentActivity.svelte) | AUI 组合组件。传入 `phase`、`label` 和可选的 `progress`，用默认插槽渲染正文，`actions` 放宿主按钮。公开类型为 `AgentPhase`、`AgentActivityProps`。 |
+| [ToolCall](src/lib/ToolCall.svelte) | 传入 `name`、`status` 和可公开的文本摘要。支持 `bind:open`、成功结果插槽和失败时的 `onRetry`。 |
+| [PermissionRequest](src/lib/PermissionRequest.svelte) | 传入 `title`、`scope`、`status` 和 `onDecision`。宿主校验 `allow` 或 `deny` 后更新状态。 |
+| [StreamingMessage](src/lib/StreamingMessage.svelte) | 用 `text` 传入已接收的全部纯文本。由 `status` 控制光标、完成、中断或错误提示。 |
 | [BorderBeam](src/lib/BorderBeam.svelte) | 包裹一个有尺寸的子元素。`size` 取 `sm`、`md`、`line`、`pulse-inner` 或 `pulse-outside`。`look` 切换 `glow` 与 `dither`，`active` 启停。 |
 | [BorderBeamDemo](src/lib/showcase/BorderBeamDemo.svelte) | 用 `size` 选择示例。传 `card` 使用中性卡片，`active` 触发淡入与淡出。 |
 | [ThinkingOrb](src/lib/ThinkingOrb.svelte) | `state` 控制九种粒子状态，`size` 支持 20、32、64。`dots`、`dotSize`、`speed` 控制密度、点径和速度。 |

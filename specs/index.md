@@ -67,6 +67,7 @@
 | [P-0010 双向增量同步](proposals/P-0010-swp-watch.md) · accepted | [RFC-PROTOCOL-0008 观察目录](domains/protocol/rfcs/RFC-0008.md) · accepted | [ADR-PROTOCOL-0008 双向观察](domains/protocol/adrs/ADR-0008.md) · accepted | [AD-PROTOCOL](domains/protocol/AD.md) · active，B2、B8–B15、A12–A21，替代 0007 的业务通知机制 |
 | [P-0011 第三方 AC 续聊](proposals/P-0011-external-ac.md) · accepted | [RFC-AC-0001 组合接入](domains/ac/rfcs/RFC-0001.md) · accepted | [ADR-AC-0001 相遇与线程](domains/ac/adrs/ADR-0001.md) · accepted | [AD-AC](domains/ac/AD.md) · active，A1–A6。关联身份 A7、世界 A6、游戏 A6、会话 A5 和 Link A5 |
 | [P-0012 AUI 聊天页](proposals/P-0012-aui-chat.md) · accepted | [RFC-AUI-0004 组件与风格复用](domains/aui/rfcs/RFC-0004.md) · accepted | [ADR-AUI-0004 本地聊天预览](domains/aui/adrs/ADR-0004.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、A8 |
+| [P-0013 AUI 交互与文档](proposals/P-0013-aui-interactions.md) · accepted | [RFC-AUI-0006 对话与文档](domains/aui/rfcs/RFC-0006.md) · accepted | [ADR-AUI-0006 任务与组件索引](domains/aui/adrs/ADR-0006.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B9–B10、A10–A12 |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

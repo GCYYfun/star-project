@@ -1,0 +1,421 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, fork, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+
+const cwd = resolve('aui');
+const local = resolve('test-results/pw-browsers');
+if (existsSync(local)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= local;
+let sdk, browser, server, urls;
+before(async () => {
+  execFileSync('pnpm', ['build'], { cwd, stdio: 'inherit', timeout: 240000 });
+  const consumer = createRequire(resolve(cwd, 'package.json'));
+  sdk = await import(pathToFileURL(consumer.resolve('aui/answer')));
+});
+after(async () => {
+  if (server?.connected) server.disconnect();
+  await browser?.close();
+});
+
+const resources = {
+  images: { peaks: 'https://example.org/private/picture.jpg', invalid: 'javascript:alert(1)' },
+  intervals: {
+    free: [
+      { id: 'a', label: '周二', start: 840, end: 900, detail: '草稿甲' },
+      { id: 'b', label: '周四', start: 960, end: 1020, detail: '草稿乙' }
+    ]
+  }
+};
+const slider = '@ui {"type":"slider","id":"n","label":"长度","min":-1,"max":3,"step":0.25,"initial":1}';
+const metric = '@ui {"type":"metric","label":"结果","value":["*","$n",60]}';
+const example = (options) => sdk.createAnswerPrompt(options).split('示例输出\n')[1];
+
+function compile(chunks, options = resources, end = 'complete') {
+  const stream = sdk.createAnswerStream('demo', options);
+  for (const chunk of chunks) stream.push(chunk);
+  assert.equal(stream.finish(end), true);
+  assert.equal(stream.finish(), false);
+  assert.equal(stream.push('迟到'), false);
+  return stream.runtime;
+}
+
+test('authoring examples compile across arbitrary stream boundaries', () => {
+  const prompt = sdk.createAnswerPrompt(resources);
+  assert.doesNotMatch(prompt, /https:|private|javascript:|草稿甲|草稿乙/);
+  assert.match(prompt, /peaks/);
+  assert.doesNotMatch(sdk.createAnswerPrompt(), /dataRef/);
+  const fence = '\x60'.repeat(3);
+  const source = [
+    '中文 🌅 <b>原样</b>  ',
+    fence + 'md',
+    slider,
+    fence,
+    '  ~~~~',
+    metric,
+    '~~~',
+    slider,
+    '~~~~',
+    example(resources),
+    '末尾 😀'
+  ].join('\r\n');
+  const whole = compile([source]).snapshot;
+  assert.deepEqual(
+    whole.items.map((i) => i.type),
+    ['text', 'slider', 'metric', 'text', 'plot', 'image', 'intervals', 'detail', 'text']
+  );
+  assert.ok(whole.text.startsWith('中文 🌅 <b>原样</b>  \r\n'));
+  assert.ok(whole.text.includes(slider));
+  assert.ok(whole.text.endsWith('末尾 😀'));
+  assert.match(whole.text, /60 分钟/);
+  assert.match(whole.text, /已选 周二 14:00–15:00/);
+  for (let i = 0; i <= source.length; i++) {
+    const split = compile([source.slice(0, i), source.slice(i)]).snapshot;
+    assert.deepEqual(split.items, whole.items, 'split at ' + i);
+    assert.equal(split.text, whole.text);
+  }
+  const units = compile(source.split('')).snapshot;
+  assert.deepEqual(units.items, whole.items);
+  const stream = sdk.createAnswerStream('prefix');
+  stream.push('马上可读');
+  assert.equal(stream.runtime.snapshot.text, '马上可读');
+  stream.push('\n' + slider);
+  assert.equal(stream.runtime.input('n', 2), null);
+  stream.push('\n');
+  assert.equal(stream.runtime.input('n', 2).value, 2);
+  stream.push('\n' + metric);
+  stream.finish('stopped');
+  assert.match(stream.runtime.snapshot.text, /未接收完整/);
+  assert.equal(stream.runtime.input('n', 1), null);
+  assert.equal(compile([slider], {}, 'error').snapshot.items[0].type, 'notice');
+  assert.equal(compile(['@u', 'nit']).snapshot.text, '@unit');
+  assert.equal(compile(['\ud800', 'X']).snapshot.text, '�X');
+});
+
+test('untrusted input cannot add capabilities or unbounded work', () => {
+  assert.throws(() => new sdk.AnswerRuntime('../demo'), TypeError);
+  const bad = [
+    'bad json',
+    '{"type":"approval","approved":true}',
+    '{"type":"receipt","success":true}',
+    '{"type":"image","src":"https://invalid.example","alt":"x"}',
+    '{"type":"metric","label":"x","value":["eval","alert(1)"]}',
+    '{"type":"metric","label":"x","value":"$x"}',
+    '{"type":"plot","label":"x","domain":[0,0],"range":[0,1],"value":"$x"}',
+    slider.slice(4),
+    slider.slice(4).replace('"n"', '"constructor"'),
+    slider.slice(4).replace('"n"', '"n2"').replace('0.25', '0'),
+    '{"type":"metric","label":"x","value":"$missing"}',
+    '{"type":"detail","label":"x","selection":"n"}',
+    '{"type":"metric","label":"x","value":1e999}',
+    '{"type":"metric","label":"x","value":' + '["sin",'.repeat(50) + '0' + ']'.repeat(50) + '}',
+    '{"type":"image","dataRef":"peaks","alt":"x","__proto__":{}}',
+    ' '.repeat(2100)
+  ];
+  const source = [
+    '首段',
+    slider,
+    ...bad.map((line) => '@ui ' + line),
+    '@ui {"type":"image","dataRef":"invalid","alt":"图一"}',
+    '@ui {"type":"image","dataRef":"missing","alt":"图二"}',
+    '@ui {"type":"metric","label":"零除","value":["/",1,0]}',
+    '@ui {"type":"plot","label":"渐近线","domain":[-1,1],"range":[-10,10],"value":["/",1,"$x"]}',
+    metric,
+    '末段'
+  ].join('\n');
+  const runtime = compile(source.split(''));
+  const { items, text } = runtime.snapshot;
+  assert.ok(text.startsWith('首段'));
+  assert.ok(text.endsWith('末段'));
+  assert.equal(items.filter((i) => i.type === 'notice').length, bad.length);
+  assert.deepEqual(
+    items.filter((i) => i.type === 'image').map((i) => i.src),
+    [undefined, undefined]
+  );
+  assert.match(text, /无法计算/);
+  assert.doesNotMatch(text, /script|invalid.example|success|eval|Infinity|NaN/);
+  assert.equal(items.find((i) => i.type === 'plot').samples[96], null);
+  for (const n of [NaN, Infinity, 3.25, -1.01, '2', 0.01, 1]) assert.equal(runtime.input('n', n), null);
+  assert.equal(runtime.input('n', -0.25).value, -0.25);
+  assert.match(runtime.snapshot.text, /-15/);
+  const large = '行'.repeat(40000);
+  assert.equal(
+    compile([large]).snapshot.text,
+    compile([large.slice(0, 8191), large.slice(8191)]).snapshot.text
+  );
+  assert.match(compile([large]).snapshot.text, /超过显示上限/);
+  const many = compile(['@ui {}\n'.repeat(1000)]).snapshot;
+  assert.equal(many.items.length, 65);
+  assert.match(many.text, /超过显示上限/);
+
+  const local = structuredClone(resources);
+  const host = new sdk.AnswerRuntime('wire', local);
+  local.intervals.free[0].detail = '事后篡改';
+  const compiler = new sdk.AnswerCompiler('wire');
+  const first = structuredClone(compiler.push('已收到\n' + slider + '\n'));
+  for (const change of [
+    { version: 'aui/0' },
+    { answerId: 'other' },
+    { revision: 2 },
+    { status: 'approved' },
+    { status: 'streaming', blocks: [] },
+    { blocks: [...first.blocks, { type: 'receipt' }] },
+    { blocks: [...first.blocks, first.blocks[1]] },
+    { blocks: [{ type: 'text', text: '\ud800' }] },
+    { blocks: [{ type: 'image', dataRef: 'peaks', alt: 'x', src: 'https://invalid.example' }] },
+    { blocks: [{ type: 'text', text: large }] },
+    { extra: true }
+  ]) {
+    assert.equal(host.receive({ ...first, ...change }), false);
+    assert.equal(host.snapshot.revision, 0);
+    assert.equal(host.snapshot.text, '');
+  }
+  assert.ok(host.receive(first));
+  first.blocks[1].max = 99;
+  assert.equal(host.input('n', 98), null);
+  assert.ok(
+    host.receive(
+      compiler.finish(
+        'complete',
+        '@ui {"type":"intervals","dataRef":"free","label":"时段","id":"slot"}\n@ui {"type":"detail","selection":"slot","label":"草稿"}'
+      )
+    )
+  );
+  assert.match(host.snapshot.text, /草稿甲/);
+  assert.equal(host.input('slot', 'other'), null);
+  assert.equal(host.input('slot', 'b').value, 'b');
+  assert.equal(host.input('slot', 'b'), null);
+  const readOnly = compile(['@ui {"type":"intervals","dataRef":"free","label":"时段"}']);
+  assert.equal(readOnly.input(undefined, 'b'), null);
+  assert.doesNotMatch(readOnly.snapshot.text, /已选/);
+  const invalidSlots = structuredClone(resources);
+  invalidSlots.intervals.free[1].id = 'a';
+  const noSelection = compile([example(resources)], invalidSlots);
+  assert.equal(noSelection.input('slot', 'a'), null);
+  assert.doesNotMatch(noSelection.snapshot.text, /草稿甲|草稿乙/);
+  assert.match(host.snapshot.text, /草稿乙/);
+  assert.throws(() => {
+    host.snapshot.items[0].text = 'mutate';
+  }, TypeError);
+});
+
+async function roundTrip(t) {
+  const root = resolve(process.env.STAR_SWP_WORKSPACE ?? '.');
+  const { Connection } = await import(
+    pathToFileURL(resolve(root, 'packages/star-world-protocol/typescript/dist/index.js'))
+  );
+  const router = spawn(
+    'uv',
+    ['run', '--frozen', 'python', resolve('tests/interop/aui_answer_router.py')],
+    { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] }
+  );
+  const exit = once(router, 'exit');
+  t.after(async () => {
+    router.stdin.end();
+    const [code] = await exit;
+    assert.equal(code, 0);
+  });
+  const lines = createInterface({ input: router.stdout });
+  const { value: url } = await lines[Symbol.asyncIterator]().next();
+  assert.match(url, /^ws:\/\/127\.0\.0\.1:\d+\/swp$/);
+  let generated;
+  const tool = sdk.createAnswerTool(async function* (request) {
+    generated = request;
+    yield* request.instructions.split('示例输出\n')[1].split('');
+    yield* Array(50).fill('\n后续');
+  });
+  const { spec } = tool;
+  const writer = await Connection.connect(url, {
+    identity: 'writer',
+    ticket: 'local-writer',
+    accepts: [],
+    tools: [tool]
+  });
+  try {
+    const reader = await Connection.connect(url, {
+      identity: 'reader',
+      ticket: 'local-reader',
+      accepts: []
+    });
+    try {
+      const actionId = 'demo-reader';
+      const runtime = new sdk.AnswerRuntime(actionId);
+      const history = [];
+      const accepted = [];
+      let intent;
+      const result = await reader.call(
+        'writer',
+        spec.name,
+        '1',
+        'display',
+        { question: '帮我换算小时' },
+        {
+          actionId,
+          onUpdate(outcome) {
+            history.push(outcome);
+            accepted.push(sdk.receiveAnswer(runtime, outcome));
+            intent ??= runtime.input('hours', 3);
+          }
+        }
+      );
+      assert.equal(result.status, 'completed');
+      assert.equal(generated.question, '帮我换算小时');
+      assert.equal(generated.sender, 'reader');
+      assert.equal(generated.answerId, actionId);
+      assert.equal(generated.instructions, sdk.createAnswerPrompt());
+      assert.ok(accepted.every(Boolean));
+      assert.equal(history.length, 31);
+      assert.equal(result.sequence, 31);
+      assert.equal(intent?.value, 3);
+      assert.ok(sdk.receiveAnswer(runtime, result));
+      assert.match(runtime.snapshot.text, /180 分钟/);
+      assert.ok(runtime.snapshot.text.endsWith('\n后续'.repeat(50)));
+      return { runtime, history, result };
+    } finally {
+      reader.close();
+    }
+  } finally {
+    writer.close();
+  }
+}
+
+test('SWP carries ordered frames without resetting answers or replaying input', async (t) => {
+  const { runtime, history, result } = await roundTrip(t);
+  const copy = new sdk.AnswerRuntime(runtime.snapshot.answerId);
+  assert.equal(sdk.receiveAnswer(copy, history[2]), false);
+  assert.equal(sdk.receiveAnswer(copy, { ...history[1], refs: ['other'] }), false);
+  assert.equal(sdk.receiveAnswer(copy, { ...history[1], status: 'completed' }), false);
+  for (const outcome of [...history, result]) {
+    assert.ok(sdk.receiveAnswer(copy, outcome));
+    if (outcome.status === 'running') assert.equal(sdk.receiveAnswer(copy, outcome), false);
+  }
+  assert.equal(copy.snapshot.text, compile([example() + '\n后续'.repeat(50)]).snapshot.text);
+  assert.match(copy.snapshot.text, /60 分钟/);
+  assert.equal(copy.input('hours', 3).value, 3);
+  assert.deepEqual(copy.snapshot, runtime.snapshot);
+  assert.equal(sdk.receiveAnswer(copy, result), false);
+  const interrupted = new sdk.AnswerRuntime(copy.snapshot.answerId);
+  assert.ok(sdk.receiveAnswer(interrupted, history[1]));
+  const prefix = interrupted.snapshot.text;
+  assert.ok(sdk.receiveAnswer(interrupted, { ...result, status: 'failed' }));
+  assert.equal(interrupted.snapshot.status, 'error');
+  assert.equal(interrupted.snapshot.text, prefix);
+  assert.equal(sdk.receiveAnswer(interrupted, history[2]), false);
+  const cancelled = new sdk.AnswerRuntime(copy.snapshot.answerId);
+  assert.equal(sdk.receiveAnswer(cancelled, { ...result, refs: null }), false);
+  assert.ok(sdk.receiveAnswer(cancelled, { ...result, status: 'cancelled' }));
+  assert.equal(cancelled.snapshot.status, 'stopped');
+  assert.equal(sdk.receiveAnswer(cancelled, history[1]), false);
+  const compressed = [];
+  const stream = new sdk.AnswerRuntime('long');
+  const terminal = await sdk.streamAnswer(
+    {
+      id: 'long',
+      signal: new AbortController().signal,
+      running: (f) => compressed.push(f)
+    },
+    ['开头\n'.repeat(80), '长'.repeat(40000)]
+  );
+  assert.ok(compressed.length <= 30);
+  for (const frame of [...compressed, terminal]) assert.ok(stream.receive(frame));
+  assert.equal(stream.snapshot.status, 'complete');
+  assert.match(stream.snapshot.text, /超过显示上限/);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    sdk.streamAnswer({ id: 'aborted', signal: controller.signal, running: () => assert.fail() }, ['no']),
+    { name: 'AbortError' }
+  );
+});
+
+async function visit(t, options = {}) {
+  if (!server) {
+    server = fork('tests/preview.mjs', { cwd });
+    [urls] = await Promise.race([
+      once(server, 'message'),
+      once(server, 'exit').then(() => {
+        throw new Error('AUI preview stopped');
+      })
+    ]);
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch({ channel: process.env.STAR_BROWSER || undefined });
+  }
+  const context = await browser.newContext({
+    baseURL: urls.site,
+    viewport: { width: 1100, height: 820 },
+    reducedMotion: 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write'],
+    ...options
+  });
+  const errors = [];
+  context.on('weberror', (e) => errors.push(e.error().message));
+  const page = await context.newPage();
+  page.setDefaultTimeout(25000);
+  page.setDefaultNavigationTimeout(60000);
+  page.on('console', (m) => {
+    if (/hydration_mismatch/.test(m.text())) errors.push(m.text());
+  });
+  t.after(async () => {
+    await context.close();
+    assert.deepEqual(errors, []);
+  });
+  return page;
+}
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const narrow = { viewport: { width: 320, height: 720 } };
+const reading = (page) => page.locator('[data-aui-answer]').last();
+
+async function fits(page) {
+  const overflow = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('[data-aui-answer],[data-block],[role=log]')]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.dataset.block ?? el.tagName)
+  );
+  assert.deepEqual(overflow, []);
+}
+
+test('packaged renderer hydrates and rejects untrusted resources', async (t) => {
+  const page = await visit(t, narrow);
+  const html = await (await page.request.get(urls.answer)).text();
+  assert.match(html, /data-aui-answer="complete"/);
+  assert.match(html, /三倍是 3/);
+  assert.doesNotMatch(html, /<img [^>]*invalid\.example/);
+  const requests = [];
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === '127.0.0.1') return route.continue();
+    requests.push(url.href);
+    return route.abort();
+  });
+  await page.goto(urls.answer);
+  await page.locator('[data-ready="true"]').waitFor();
+  assert.equal(await page.locator('[data-changes]').innerText(), '0');
+  assert.equal(await page.getByRole('button').count(), 0);
+  await page.getByText('图片暂不可用').nth(1).waitFor();
+  assert.equal(await page.locator('img').count(), 0);
+  assert.equal(await page.locator('[data-block=notice]').count(), 2);
+  assert.match(await reading(page).innerText(), /不可用的图[\s\S]*丢失的图[\s\S]*末尾/);
+  const control = page.getByRole('slider', { name: '输入' });
+  await control.press('ArrowRight');
+  assert.equal(await control.inputValue(), '1.5');
+  assert.equal(await page.locator('[data-custom]').innerText(), '三倍是 4.5');
+  assert.equal(await page.locator('[data-changes]').innerText(), '1');
+  await fits(page);
+  assert.deepEqual(requests, []);
+
+  await page.goto('/docs/answer-view');
+  await button(page, '播放动效').waitFor();
+  await page.getByRole('slider', { name: '时长' }).press('ArrowRight');
+  assert.match(await reading(page).innerText(), /180 分钟/);
+  await page.getByText('编辑回答内容', { exact: true }).click();
+  await page.getByRole('textbox', { name: '回答内容' }).fill(slider + '\n' + metric);
+  await button(page, '更新预览').click();
+  await page.getByRole('slider', { name: '长度' }).press('ArrowRight');
+  assert.match(await reading(page).innerText(), /75/);
+  await fits(page);
+});

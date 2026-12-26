@@ -1434,7 +1434,7 @@ test('developer docs cover every public component and runnable example', async (
   const nav = page.getByRole('navigation', { name: '文档分类' });
   await nav.getByRole('link', { name: /AI 交互/ }).click();
   await page.waitForURL('**/docs?group=agent');
-  assert.equal(await cards.count(), 4);
+  assert.equal(await cards.count(), 5);
   await cards.first().click();
 
   for (const [index, name] of names.entries()) {

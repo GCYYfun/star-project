@@ -1,0 +1,134 @@
+/** The wire vocabulary is independent of Svelte and the host task model. */
+export const answerVersion = 'aui/1' as const;
+export type AnswerStatus = 'streaming' | 'complete' | 'stopped' | 'error';
+export type AnswerExpression =
+  | number
+  | `$${string}`
+  | readonly ['sin' | 'cos' | 'abs', AnswerExpression]
+  | readonly ['+' | '-' | '*' | '/' | 'min' | 'max', AnswerExpression, AnswerExpression];
+
+export type AnswerSlider = {
+  type: 'slider';
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  initial: number;
+  unit?: string;
+};
+export type AnswerPlot = {
+  type: 'plot';
+  label: string;
+  domain: readonly [number, number];
+  range: readonly [number, number];
+  value: AnswerExpression;
+};
+export type AnswerDeclaration =
+  | AnswerSlider
+  | AnswerPlot
+  | { type: 'metric'; label: string; value: AnswerExpression; unit?: string }
+  | { type: 'image'; dataRef: string; alt: string }
+  | { type: 'intervals'; dataRef: string; label: string; id?: string }
+  | { type: 'detail'; selection: string; label: string };
+
+export type AnswerBlock =
+  | { type: 'text'; text: string }
+  | { type: 'notice'; reason: 'invalid' | 'limit' | 'incomplete' }
+  | AnswerDeclaration;
+
+export type AnswerFrame = {
+  version: typeof answerVersion;
+  answerId: string;
+  revision: number;
+  status: AnswerStatus;
+  blocks: readonly AnswerBlock[];
+};
+
+/** Local time in minutes from midnight. The host is responsible for timezone conversion. */
+export type AnswerSlot = {
+  id: string;
+  label: string;
+  start: number;
+  end: number;
+  detail: string;
+};
+export type AnswerResources = {
+  images?: Readonly<Record<string, string>>;
+  intervals?: Readonly<Record<string, readonly AnswerSlot[]>>;
+};
+
+export type AnswerInput = {
+  answerId: string;
+  revision: number;
+  id: string;
+  value: number | string;
+};
+
+export type AnswerItem =
+  | { type: 'text'; text: string }
+  | { type: 'notice'; text: string }
+  | (AnswerSlider & { current: number })
+  | { type: 'metric'; label: string; display: string }
+  | (Omit<AnswerPlot, 'value'> & { samples: readonly (number | null)[] })
+  | { type: 'image'; src?: string; alt: string }
+  | {
+      type: 'intervals';
+      label: string;
+      id?: string;
+      current?: string;
+      slots: readonly (Omit<AnswerSlot, 'detail'> & { time: string })[];
+    }
+  | { type: 'detail'; label: string; text: string };
+
+export type AnswerSnapshot = {
+  readonly answerId: string;
+  readonly revision: number;
+  readonly status: AnswerStatus;
+  readonly items: readonly Readonly<AnswerItem>[];
+  readonly text: string;
+};
+
+export const limits = { source: 32768, declaration: 2048, declarations: 64, plots: 8, slots: 12 };
+
+export function validAnswerId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-zA-Z0-9][\w.:-]{0,127}$/.test(id);
+}
+
+export function validKey(id: unknown): id is string {
+  return (
+    typeof id === 'string' &&
+    /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(id) &&
+    !Object.hasOwn(Object.prototype, id)
+  );
+}
+
+export function validText(value: unknown, length: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= length &&
+    !/[\uD800-\uDFFF]/u.test(value)
+  );
+}
+
+export function record(input: unknown): input is Record<string, unknown> {
+  return (
+    !!input &&
+    typeof input === 'object' &&
+    (Object.getPrototypeOf(input) === Object.prototype || Object.getPrototypeOf(input) === null)
+  );
+}
+
+export function keys(input: Record<string, unknown>, allowed: string) {
+  const names = allowed.split(' ');
+  return Object.keys(input).every((k) => names.includes(k));
+}
+
+export function freeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}

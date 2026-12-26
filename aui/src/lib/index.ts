@@ -1,3 +1,5 @@
+export { default as AnswerView, type AnswerViewProps } from './AnswerView.svelte';
+export * from './answer/index.js';
 export { default as ToolCall, type ToolCallProps, type ToolCallStatus } from './ToolCall.svelte';
 export {
   default as PermissionRequest,

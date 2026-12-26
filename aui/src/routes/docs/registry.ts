@@ -27,6 +27,28 @@ type Reference<K extends DocName> = {
 
 // Keep the index exhaustive as exports grow, and type-check each documented property.
 const entries = {
+  AnswerView: {
+    group: 'agent',
+    label: '交互回答',
+    description:
+      '在正文里插入图片、滑块与图表。调节时长试试换算，也可以编辑回答内容，观察新声明如何改变预览。',
+    demo: '',
+    props: [
+      ['runtime', 'AnswerRuntime', '必填。每轮一个实例，接收增量并保留本地输入'],
+      [
+        'textOptions',
+        'StreamingMessage 的展示属性',
+        '应用到各段正文，文本、状态与暂停由回答视图统一管理'
+      ],
+      ['onInput', '(event: AnswerInput) => void', '用户改值后通知宿主，挂载和重放不触发'],
+      [
+        'renderItem',
+        'Snippet<[Readonly<AnswerItem>, Snippet]>',
+        '按类型替换视图，第二个参数可渲染默认组件'
+      ],
+      ['paused', 'boolean', '暂停文字光标，保持控件可操作']
+    ]
+  },
   AgentActivity: {
     group: 'agent',
     label: '任务状态',

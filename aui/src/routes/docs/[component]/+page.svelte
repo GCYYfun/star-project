@@ -13,6 +13,7 @@
   const entry = $derived(data.entry);
   const category = $derived(categories.find((c) => c.id === entry.group));
   const chat: Partial<Record<DocName, string>> = {
+    AnswerView: 'visual',
     ToolCall: 'tools',
     PermissionRequest: 'permission',
     StreamingMessage: 'stream'

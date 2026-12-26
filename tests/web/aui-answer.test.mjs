@@ -379,6 +379,22 @@ async function fits(page) {
   assert.deepEqual(overflow, []);
 }
 
+async function clipboard(page) {
+  const last = page.locator('[data-answer]').last();
+  await button(last, '复制回复').click();
+  await button(last, '已复制').waitFor();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function chat(t, options) {
+  const page = await visit(t, options);
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  return page;
+}
+
 test('packaged renderer hydrates and rejects untrusted resources', async (t) => {
   const page = await visit(t, narrow);
   const html = await (await page.request.get(urls.answer)).text();
@@ -418,4 +434,106 @@ test('packaged renderer hydrates and rejects untrusted resources', async (t) => 
   await page.getByRole('slider', { name: '长度' }).press('ArrowRight');
   assert.match(await reading(page).innerText(), /75/);
   await fits(page);
+});
+
+test('chat preserves early interaction and isolates retries', async (t) => {
+  const page = await chat(t);
+  await button(page, '波形图解').click();
+  await page.clock.runFor(2000);
+  const view = reading(page);
+  const slider = page.getByRole('slider', { name: '频率' });
+  assert.equal(await view.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await view.locator('[data-block=plot]').count(), 0);
+  await slider.press('ArrowRight');
+  assert.equal(await slider.inputValue(), '3');
+  await page.clock.runFor(3100);
+  assert.ok(await slider.evaluate((el) => el === document.activeElement));
+  assert.equal(await view.getAttribute('data-aui-answer'), 'complete');
+  assert.match(await view.innerText(), /6 个/);
+  const curve = view.locator('svg path.curve');
+  const d = await curve.getAttribute('d');
+  assert.doesNotMatch(d, /NaN|Infinity/);
+  await slider.press('ArrowRight');
+  assert.notEqual(await curve.getAttribute('d'), d);
+  assert.match(await clipboard(page), /频率  4 Hz[\s\S]*振幅随时间[\s\S]*8 个[\s\S]*波峰的高度/);
+
+  await button(page, '重新回复').click();
+  await page.clock.runFor(2000);
+  assert.equal(await slider.inputValue(), '2');
+  await slider.press('End');
+  await button(page, '新对话').click();
+  assert.equal(await slider.count(), 0);
+  await page.clock.runFor(5000);
+  await button(page, '历史对话').click();
+  await page.getByRole('button', { name: /频率提高/ }).click();
+  assert.equal(await slider.inputValue(), '6');
+  assert.match(await view.innerText(), /12 个/);
+
+  await button(page, '重新回复').click();
+  await page.clock.runFor(2000);
+  await button(page, '停止回复').click();
+  const stopped = await view.innerText();
+  assert.match(stopped, /已停止回复/);
+  assert.ok(await slider.isDisabled());
+  await page.clock.runFor(10000);
+  assert.equal(await view.innerText(), stopped);
+  assert.equal(await view.locator('svg').count(), 0);
+  assert.match(await clipboard(page), /频率  2 Hz/);
+  await button(page, '重新回复').click();
+  await page.clock.runFor(5100);
+  assert.equal(await slider.inputValue(), '2');
+  assert.ok(await slider.isEnabled());
+  await page.setViewportSize(narrow.viewport);
+  await fits(page);
+});
+
+test('chat composes pictures and host supplied choices in reading order', async (t) => {
+  const page = await chat(t, narrow);
+  await fits(page);
+  const external = [];
+  page.on('request', (request) => {
+    if (!['GET', 'HEAD'].includes(request.method())) external.push(request.method());
+  });
+  await button(page, '比较配图').click();
+  await page.clock.runFor(4500);
+  const view = reading(page);
+  const images = view.locator('img');
+  await images.nth(1).waitFor();
+  await images.evaluateAll((nodes) => Promise.all(nodes.map((n) => n.decode())));
+  assert.deepEqual(
+    await view.locator('[data-block]').evaluateAll((nodes) => nodes.map((el) => el.dataset.block)),
+    ['text', 'image', 'text', 'image', 'text']
+  );
+  assert.match(
+    await clipboard(page),
+    /选雪山[\s\S]*夕阳下的沙丘[\s\S]*橙色的沙丘[\s\S]*月光下的雪山[\s\S]*带路的灯/
+  );
+  await fits(page);
+  const input = page.getByRole('textbox', { name: '消息' });
+  async function ask(text) {
+    await input.fill(text);
+    await input.press('Enter');
+    await page.clock.runFor(4100);
+  }
+  await ask('最早哪天有空？');
+  assert.match(await view.innerText(), /周二 14:00–15:00/);
+  assert.equal(await view.locator('[data-block]').count(), 1);
+  await ask('比较一下空档，哪几天有空？');
+  assert.match(await view.innerText(), /周四[\s\S]*16:00–17:00/);
+  assert.equal(await page.getByRole('radio').count(), 0);
+  assert.equal(await view.locator('[data-block=intervals]').count(), 1);
+  await button(page, '新对话').click();
+  await button(page, '邀请草稿').click();
+  await page.clock.runFor(4100);
+  const radios = view.getByRole('radio');
+  assert.equal(await radios.count(), 3);
+  assert.ok(await radios.first().isChecked());
+  await radios.first().press('ArrowDown');
+  assert.ok(await radios.nth(1).isChecked());
+  assert.match(await view.locator('[data-block=detail]').innerText(), /Alex[\s\S]*周三 10:00–11:00/);
+  assert.match(await clipboard(page), /已选 周三 10:00–11:00[\s\S]*邀请草稿[\s\S]*周三 10:00–11:00/);
+  assert.equal(await view.getByRole('button').count(), 0);
+  assert.equal(await page.locator('[data-permission],[data-tool]').count(), 0);
+  await fits(page);
+  assert.deepEqual(external, []);
 });

@@ -3,6 +3,9 @@
   import { page } from '$app/state';
   import { replaceState } from '$app/navigation';
   import Terminal from '@lucide/svelte/icons/terminal';
+  import ChartSpline from '@lucide/svelte/icons/chart-spline';
+  import Images from '@lucide/svelte/icons/images';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
@@ -59,6 +62,9 @@
   ] as const;
 
   const demos = [
+    { id: 'visual', label: '波形图解', icon: ChartSpline },
+    { id: 'pictures', label: '比较配图', icon: Images },
+    { id: 'schedule', label: '邀请草稿', icon: CalendarClock },
     { id: 'tools', label: '工具调用', icon: Terminal },
     { id: 'permission', label: '权限确认', icon: ShieldCheck },
     { id: 'stream', label: '流式消息', icon: TextCursorInput }
@@ -397,6 +403,8 @@
       gap: 10px;
     }
     .demo-links {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0;
     }
     .demo-links button {

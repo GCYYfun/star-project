@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    AnswerView,
     BotAvatar,
     ImageGeneration,
     ThinkingOrb,
@@ -102,6 +103,8 @@
       {/if}
       {#if call?.status === 'denied'}
         <p role="status">{answer.text}</p>
+      {:else if turn.visual}
+        <AnswerView runtime={turn.visual} paused={prefs.paused} />
       {:else if answer.phase === 'streaming' || answer.phase === 'completed' || answer.phase === 'cancelled'}
         <StreamingMessage
           text={answer.text}
@@ -136,7 +139,7 @@
               class="icon-btn"
               title="复制回复"
               aria-label={copied ? '已复制' : '复制回复'}
-              onclick={() => copy(answer.code ?? answer.text)}
+              onclick={() => copy(turn.visual?.snapshot.text ?? answer.code ?? answer.text)}
             >
               {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
             </button>

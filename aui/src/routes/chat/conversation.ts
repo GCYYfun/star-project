@@ -35,6 +35,7 @@ export function isPending(answer: Answer) {
 }
 
 export type Turn = {
+  visual?: import('#lib/answer/index.js').AnswerRuntime;
   text: string;
   assistant: Assistant;
   attachment?: Blob;

@@ -21,6 +21,8 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 ### [AUI Chat](http://127.0.0.1:5190/chat)
 
+[回答 SDK 与 aui/1 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
+
 从顶部导航进入聊天页，点击头像切换助手，选择快捷提问后可以修改内容。按 Enter 发送，Shift+Enter 换行。加号可添加图片，麦克风可录制和试听语音。右上角可以新建对话、查看历史、暂停动效或切换主题。
 
 [聊天页源码](src/routes/chat/)用 `BotAvatar`、`VoiceBeam`、`ThinkingOrb` 和 `ImageGeneration` 展示输入、等待和回复。回复来自本地示例，图片和录音不会上传。消息和草稿只保留在当前页面，离开或刷新后清空。

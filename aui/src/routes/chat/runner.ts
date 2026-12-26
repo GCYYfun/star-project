@@ -1,4 +1,5 @@
 import type { PermissionDecision } from '#lib';
+import { answerDemo, answerPrompts } from './answerDemo.js';
 import { searchComponents } from '../docs/registry.js';
 import {
   exampleReply,
@@ -10,6 +11,7 @@ import {
 } from './conversation.js';
 
 export const prompts = {
+  ...answerPrompts,
   tools: '搜索语音组件，帮我挑一个适合聊天输入框的效果。',
   permission: '查看示例日历，帮我找出周五下午能开一小时会的时段。',
   stream: '写一篇短笺，讲讲海边小镇的一天。'
@@ -93,6 +95,7 @@ const letter =
 
 export function createRunner(render: (turn: Turn, final?: boolean) => void) {
   const timers = new Map<Turn, number>();
+  let attempt = 0;
   function clear(turn: Turn) {
     clearTimeout(timers.get(turn));
     timers.delete(turn);
@@ -163,6 +166,8 @@ export function createRunner(render: (turn: Turn, final?: boolean) => void) {
   }
   function respond(turn: Turn) {
     clear(turn);
+    turn.visual?.interrupt();
+    turn.visual = undefined;
     if (turn.answer.phase === 'completed') turn.alternate = !turn.alternate;
     turn.answer = { phase: 'thinking', text: '' };
     const answer = turn.answer;
@@ -179,12 +184,26 @@ export function createRunner(render: (turn: Turn, final?: boolean) => void) {
         (turn.text === prompts.stream || /流式(消息|回复|输出)/.test(turn.text))
       ) {
         stream(turn, { text: letter }, true);
-      } else stream(turn, exampleReply(turn));
+      } else {
+        const demo = !turn.attachment && answerDemo(turn.text, 'preview-' + ++attempt);
+        if (!demo) return stream(turn, exampleReply(turn));
+        turn.visual = demo.runtime;
+        const receive = () => {
+          const snapshot = demo.advance();
+          const complete = snapshot.status === 'complete';
+          answer.text = snapshot.text;
+          answer.phase = complete ? 'completed' : 'streaming';
+          render(turn, complete);
+          if (!complete) after(turn, 88, receive);
+        };
+        receive();
+      }
     });
   }
   function stop(turn: Turn) {
     if (!isPending(turn.answer)) return;
     clear(turn);
+    turn.visual?.interrupt();
     const call = turn.answer.call;
     if (call && (call.status === 'running' || call.status === 'pending')) call.status = 'cancelled';
     turn.answer.phase = 'cancelled';

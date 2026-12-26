@@ -6,7 +6,7 @@
 | --- | --- |
 | `aui/answer` | 生成 Agent 指令、编译、收帧、计算、文字投影、SWP 适配。可在没有 DOM 和 Svelte 运行时的环境中导入 |
 | `aui` | 导出上述 API 及 Svelte 5 的 `AnswerView`。宿主按轮保留 runtime，视图卸载不会重置选择 |
-| `/docs/answer-view` | 可编辑的本地示例 |
+| `/docs/answer-view` | 可编辑的本地示例。`/chat?demo=visual`、`?demo=pictures`、`?demo=schedule` 展示流中操作、交错配图和草稿 |
 
 ## 最小接入
 

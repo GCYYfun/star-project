@@ -60,3 +60,28 @@ tests = ["tests/web/aui.test.mjs::chat isolates calls, decisions and partial mes
 method = "对照包入口的组件导出，逐个验证总览、详情演示、接口与可编译代码。窄屏操作类别、搜索、复制、重置及跳到 Chat。"
 requirements = ["P-0013/R3"]
 tests = ["tests/web/aui.test.mjs::developer docs cover every public component and runnable example"]
+
+[A34]
+method = "从分发包读取生成提示，切分声明、普通文字与代码，逐步检查可见前缀、终态和一次性编译的等价性。"
+requirements = ["P-0021/R1", "P-0021/R3", "P-0021/R4"]
+tests = ["tests/web/aui-answer.test.mjs::authoring examples compile across arbitrary stream boundaries"]
+
+[A35]
+method = "对照合法内容，加入非法声明、畸形帧、失效资源、未知动作和计算超限，检查文字投影和实际浏览器请求。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::untrusted input cannot add capabilities or unbounded work", "tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources"]
+
+[A36]
+method = "用 SWP SDK 校验和传递业务帧，交叉输入重放、跳版、错误身份和后续表达式，检查运行时快照、输入事件与文本。"
+requirements = ["P-0021/R3", "P-0021/R4"]
+tests = ["tests/web/aui-answer.test.mjs::SWP carries ordered frames without resetting answers or replaying input"]
+
+[A37]
+method = "用独立宿主水合，Chat 在图解完成前调节滑块，切换会话、停止和重新生成，检查之前轮次的选择与复制内容。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui-answer.test.mjs::chat preserves early interaction and isolates retries"]
+
+[A38]
+method = "在窄屏和减少动态时用键盘改选示例时段，核对简答、比较、预览邀请和多图复制，不产生外部操作。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::chat composes pictures and host supplied choices in reading order"]

@@ -10,6 +10,8 @@ type Action = {
   running(data: AnswerFrame): void;
 };
 
+const initialBatches = [0, 8, 16, 32, 64, 128];
+
 /** Use with one SWP action, reserving an optional accepted outcome and the terminal outcome. */
 export async function streamAnswer(
   action: Action,
@@ -26,9 +28,11 @@ export async function streamAnswer(
     buffer += next;
     received += next.length;
     if (received > limits.source) break;
-    // Flush the first visible prefix and closed declarations promptly. The local compiler
-    // accepts arbitrary packet sizes, but SWP 0.1 retains at most 31 progress outcomes.
-    if (sent < 30 && (sent === 0 || buffer.length >= 256 || next.includes('\n'))) {
+    // Show short prose progressively too. Grow the batches so token-sized chunks don't
+    // exhaust SWP's progress budget before later controls arrive.
+    const batch = initialBatches[sent] ?? 256;
+    const sentence = sent < initialBatches.length && /[。！？!?]|\.(?:\s|$)/.test(next);
+    if (sent < 30 && (buffer.length >= batch || sentence || next.includes('\n'))) {
       const frame = compiler.push(buffer);
       buffer = '';
       if (frame) {

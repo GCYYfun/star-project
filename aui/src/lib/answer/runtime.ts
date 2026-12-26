@@ -8,6 +8,8 @@ import {
   validAnswerId,
   validText,
   type AnswerBlock,
+  type AnswerDeclaration,
+  type AnswerExpression,
   type AnswerInput,
   type AnswerItem,
   type AnswerResources,
@@ -22,6 +24,26 @@ function status(value: unknown): value is AnswerStatus {
 }
 
 type Budget = { characters: number; declarations: number; plots: number; limited: boolean };
+
+// Svelte's $state can wrap parsed JSON in proxies that structuredClone rejects.
+// Copy only the bounded expression tree and axes, after validating the declaration.
+function copyExpression(expr: AnswerExpression): AnswerExpression {
+  if (typeof expr !== 'object') return expr;
+  if (expr.length === 2) return [expr[0], copyExpression(expr[1])];
+  return [expr[0], copyExpression(expr[1]), copyExpression(expr[2])];
+}
+
+function detach(block: AnswerDeclaration): AnswerDeclaration {
+  if (block.type === 'metric') return { ...block, value: copyExpression(block.value) };
+  if (block.type === 'plot')
+    return {
+      ...block,
+      domain: [...block.domain],
+      range: [...block.range],
+      value: copyExpression(block.value)
+    };
+  return { ...block };
+}
 
 /** A wire peer can bypass the compiler. Check the entire delta before modifying any live state. */
 function checked(blocks: unknown[], controls: Controls, budget: Budget): AnswerBlock[] | null {
@@ -47,8 +69,7 @@ function checked(blocks: unknown[], controls: Controls, budget: Budget): AnswerB
       }
     } else {
       if (!declare(b, controls) || (b.type === 'plot' && ++budget.plots > limits.plots)) return null;
-      // Detach nested expression arrays from the caller before retaining them.
-      result.push(freeze(structuredClone(b)));
+      result.push(freeze(detach(b)));
     }
     if (++budget.declarations > limits.declarations) return null;
   }

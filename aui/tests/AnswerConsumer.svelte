@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { AnswerView } from 'aui';
-  import { createAnswerStream } from 'aui/answer';
+  import { AnswerCompiler, AnswerRuntime } from 'aui/answer';
 
-  const answer = createAnswerStream('consumer', {
+  const runtime = new AnswerRuntime('consumer', {
     images: { bad: '//invalid.example/secret.png', missing: '/not-found.svg' }
   });
-  answer.push(
+  const frame = new AnswerCompiler('consumer').finish(
+    'complete',
     [
       '<img src="https://invalid.example/literal">',
       '@ui {"type":"slider","id":"n","min":0,"max":4,"step":0.5,"initial":1,"label":"输入"}',
@@ -18,7 +19,9 @@
       '末尾'
     ].join('\n')
   );
-  answer.finish();
+  // Use the same decoded JSON an application would keep in its reactive message list.
+  const history = $state([JSON.parse(JSON.stringify(frame))]);
+  if (!runtime.receive(history[0])) throw new Error('Invalid answer');
   let changes = $state(0);
   let mounted = $state(false);
   onMount(() => {
@@ -27,7 +30,7 @@
 </script>
 
 <section data-ready={mounted}>
-  <AnswerView runtime={answer.runtime} onInput={() => changes++}>
+  <AnswerView {runtime} onInput={() => changes++}>
     {#snippet renderItem(item, defaultView)}
       {#if item.type === 'metric'}
         <output data-custom>{item.label}是 {item.display}</output>

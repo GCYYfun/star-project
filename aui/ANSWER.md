@@ -138,7 +138,9 @@ export async function ask(reader: Connection, runtime: AnswerRuntime, question: 
 
 将返回值放进提供方的 `tools`。工具会把问题与 Agent 指令分开交给生成函数。若需资源，可给 `createAnswerTool` 传第二个参数，即按 `{sender, answerId, question, signal}` 查找本轮已授权数据的函数。客户端也要按本轮授权绑定相同资源名。
 
-调用方在发起动作前创建 runtime 并挂载视图，让进度到达时就能交互。`answerFrameSchema` 是可序列化的 JSON Schema Draft 2020-12。自定义工具可直接使用 `answerContract` 的 delta 模式和分状态 Schema。`streamAnswer` 使用本次 action ID，优先发首段及已完成的行，为可选的 accepted 留一个位置，最多发 30 条 running，余量合入 completed。SWP 的 sequence 与回答修订分别核对。使用适配器的工具不要自行追加其他 running。取消和执行失败沿用 SWP 的非成功结果，客户端分别冻结为 stopped 和 error，业务原因由宿主保留。断线也可能意味着结果未知。
+调用方在发起动作前创建 runtime 并挂载视图，让进度到达时就能交互。`answerFrameSchema` 是可序列化的 JSON Schema Draft 2020-12。自定义工具可直接使用 `answerContract` 的 delta 模式和分状态 Schema。接收端复制并保留校验后的值，允许宿主把 Svelte 响应式状态中保存的帧直接传给 `receive`。
+
+`streamAnswer` 使用本次 action ID，优先发首段、开头的短句及已完成的行。随后逐渐加大每批正文的长度，为可选的 accepted 留一个位置，最多发 30 条 running，余量合入 completed。SWP 的 sequence 与回答修订分别核对。使用适配器的工具不要自行追加其他 running。取消和执行失败沿用 SWP 的非成功结果，客户端分别冻结为 stopped 和 error，业务原因由宿主保留。断线也可能意味着结果未知。
 
 ### 复验
 

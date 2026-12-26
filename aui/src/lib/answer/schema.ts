@@ -81,7 +81,11 @@ function schema(status?: AnswerStatus): Schema {
   };
 }
 
-export const answerFrameSchema = freeze(schema());
+export const answerFrameSchema: Schema = freeze({
+  ...schema(),
+  if: { properties: { status: { const: 'streaming' } } },
+  then: { properties: { blocks: { type: 'array', minItems: 1 } } }
+});
 
 /** Use only on a new SWP capability or revision. Each outcome carries a delta. */
 export const answerContract = freeze({

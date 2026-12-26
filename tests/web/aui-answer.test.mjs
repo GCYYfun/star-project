@@ -184,6 +184,22 @@ test('untrusted input cannot add capabilities or unbounded work', () => {
   assert.ok(host.receive(first));
   first.blocks[1].max = 99;
   assert.equal(host.input('n', 98), null);
+  // A Svelte host may already have wrapped the decoded frame in reactive proxies.
+  const reactive = new sdk.AnswerRuntime('proxy');
+  const plot = '@ui {"type":"plot","label":"值","domain":[0,1],"range":[0,3],"value":["*","$n","$x"]}';
+  const wrapped = structuredClone(
+    new sdk.AnswerCompiler('proxy').finish('complete', [slider, metric, plot].join('\n'))
+  );
+  const [, result, graph] = wrapped.blocks;
+  wrapped.blocks = wrapped.blocks.map((block) => new Proxy(block, {}));
+  result.value = new Proxy(result.value, {});
+  assert.ok(reactive.receive(wrapped));
+  result.value[2] = 120;
+  graph.domain[1] = 0;
+  graph.value[1] = 0;
+  assert.ok(reactive.input('n', 2));
+  assert.equal(reactive.snapshot.items[1].display, '120');
+  assert.equal(reactive.snapshot.items[2].samples.at(-1), 2);
   assert.ok(
     host.receive(
       compiler.finish(
@@ -317,6 +333,25 @@ test('SWP carries ordered frames without resetting answers or replaying input', 
   assert.ok(sdk.receiveAnswer(cancelled, { ...result, status: 'cancelled' }));
   assert.equal(cancelled.snapshot.status, 'stopped');
   assert.equal(sdk.receiveAnswer(cancelled, history[1]), false);
+  const prose = new sdk.AnswerRuntime('short');
+  function* sentences() {
+    yield '第';
+    yield '一句。';
+    assert.equal(prose.snapshot.text, '第一句。');
+    yield '第二句！';
+    assert.equal(prose.snapshot.text, '第一句。第二句！');
+    yield '收尾';
+  }
+  const end = await sdk.streamAnswer(
+    {
+      id: 'short',
+      signal: new AbortController().signal,
+      running: (frame) => assert.ok(prose.receive(frame))
+    },
+    sentences()
+  );
+  assert.ok(prose.receive(end));
+  assert.equal(prose.snapshot.text, '第一句。第二句！收尾');
   const compressed = [];
   const stream = new sdk.AnswerRuntime('long');
   const terminal = await sdk.streamAnswer(

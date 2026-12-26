@@ -1,0 +1,580 @@
+/* Libraries.dev wave-components, desktop and preview (MIT).
+   Scope the four public stage layouts to the Svelte presentation. */
+.aui-wave-demo {
+  width: 100%;
+  min-width: 0;
+  container: aui-wc-stage / inline-size;
+}
+.aui-wave-demo * {
+  box-sizing: border-box;
+}
+.aui-wc-action [data-beam]::before,
+.aui-wc-action [data-beam]::after {
+  box-sizing: content-box;
+}
+.aui-wave-demo p {
+  margin: 0;
+  padding: 0;
+}
+.aui-wc-stage {
+  --wc-font: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wc-border: rgba(235, 235, 235, 0.1);
+  --wc-surface: #202020;
+  --wc-muted: #8f8f8f;
+
+  font-family: var(--wc-font);
+}
+
+.aui-wc-stage {
+  display: grid;
+  place-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* A narrow stage: the cards keep their design size and scale as a whole,
+   from their centre. 380 × 0.84 = 319 fits a 375 phone's stage with 16px
+   each side; below 280 (phones under 352) they go to 0.72 = 274. */
+@container aui-wc-stage (max-width: 420px) {
+  .aui-wc-stage > .aui-wc-card {
+    scale: 0.84;
+  }
+}
+
+@container aui-wc-stage (max-width: 280px) {
+  .aui-wc-stage > .aui-wc-card {
+    scale: 0.72;
+  }
+
+  .aui-wc-stage > .aui-wc-toast {
+    scale: 0.86;
+  }
+}
+
+.aui-wc-stage button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.aui-wc-stage button,
+.aui-wc-stage img,
+.aui-wc-stage svg {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.aui-wc-stage img {
+  display: block;
+  flex: none;
+}
+
+.aui-wc-stage button:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.72);
+  outline-offset: 3px;
+}
+
+/* ── The card: both modals and the document ───────────────────── */
+
+/* The wave's own element. It has no border of its own: the wave draws on
+   the padding box, so a border would hold its edge, and the line that lights
+   up along it, one pixel inside the card's. The design's inside stroke is
+   .aui-wc-hairline instead, on the card's outermost pixel, where the wave's edge
+   now is too. The views carry the padding, with that pixel counted in. */
+.aui-wc-card {
+  --wc-radius: 38px;
+
+  box-sizing: border-box;
+  width: 380px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--wc-radius);
+  background: var(--wc-surface);
+  color: #fff;
+  font: 400 14px/17px var(--wc-font);
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.aui-wc-view {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 21px;
+  background: var(--wc-surface);
+}
+
+/* The design's 1px inside stroke. It sits in the wave's overlay, so it is
+   not pictured and stays put, on top of the wave's own edge line. */
+.aui-wc-hairline {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--wc-radius);
+  box-shadow: inset 0 0 0 1px var(--wc-border);
+  pointer-events: none;
+}
+
+.aui-wc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Details and features: 1 border + 1 padding, the 44px rows and their 1px
+   dividers, 1 padding + 1 border. */
+.aui-wc-box {
+  box-sizing: border-box;
+  border: 1px solid var(--wc-border);
+  border-radius: 24px;
+  padding: 1px 14px;
+  background: rgba(48, 48, 48, 0.5);
+}
+
+.aui-wc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+}
+
+.aui-wc-label {
+  color: var(--wc-muted);
+}
+
+.aui-wc-value {
+  font-weight: 500;
+}
+
+.aui-wc-divider {
+  display: block;
+  height: 1px;
+  background: rgba(235, 235, 235, 0.05);
+}
+
+.aui-wc-feature {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+}
+
+.aui-wc-feature-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── The badge: an avatar or a token turning into the check ───── */
+
+/* Each view keeps a place for the badge, and draws it there on a canvas the
+   wave reads every frame (data-dw-live), so the front bends and tints the
+   badge as it morphs, as it does the rest of the view. The canvas reaches
+   past the place by BADGE_PAD (Components.tsx) for the hop, pop and blur. */
+.aui-wc-badge-slot {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.aui-wc-badge-canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* ── The call to action ───────────────────────────────────────── */
+
+/* Each view keeps the button's place; the button itself sits in the wave's
+   overlay, over that place, so it stays sharp and pressable above the wave. */
+.aui-wc-cta-space {
+  display: block;
+  flex: none;
+  height: 48px;
+}
+
+/* The press scales this wrapper, not the button, so a beam around the button
+   stays on its edge. */
+.aui-wc-action {
+  position: absolute;
+  left: 21px;
+  right: 21px;
+  bottom: 21px;
+  height: 48px;
+  transition: transform 0.28s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+.aui-wc-action:active,
+.aui-wc-action.is-gulp {
+  transform: scale(0.97);
+}
+
+.aui-wc-action:active {
+  transition: transform 0.28s cubic-bezier(0.34, 1, 0.64, 1);
+}
+
+/* Held down through the wave's anticipation. */
+.aui-wc-action.is-gulp {
+  transition: transform var(--wc-gulp, 0.5s) cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.aui-wc-cta {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: #f8f8f8;
+  color: #0d0d0d;
+  font: 500 15px/18px var(--wc-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease-in-out,
+    background-color 0.15s ease-out;
+}
+
+/* A touch darker under the pointer. */
+@media (hover: hover) {
+  .aui-wc-cta:hover {
+    background: #e4e4e4;
+  }
+}
+
+.aui-wc-cta.is-busy {
+  opacity: 0.8;
+}
+
+/* ── Send money: 447 = 31 + 128 + 20 + 247 + 21 ───────────────── */
+
+/* The avatar as far from the top as the credits token. */
+.aui-wc-view--send {
+  padding-top: 31px;
+}
+
+.aui-wc-review-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.aui-wc-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.aui-wc-recipient {
+  display: flex;
+  gap: 4px;
+  color: var(--wc-muted);
+}
+
+.aui-wc-name {
+  color: #d0d0d0;
+}
+
+.aui-wc-sum {
+  font-size: 32px;
+  line-height: 39px;
+  letter-spacing: -0.7px;
+}
+
+/* ── Add credits: 386 = 31 + 111 + 20 + 203 + 21 ──────────────── */
+
+.aui-wc-view--credits {
+  padding-top: 31px;
+}
+
+.aui-wc-credits-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.aui-wc-credits-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The disc and the coins on it, in one cell. */
+
+.aui-wc-title {
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.7px;
+}
+
+.aui-wc-subtitle {
+  color: var(--wc-muted);
+}
+
+/* ── Toast: 296 × 66 ──────────────────────────────────────────── */
+
+/* As the card: no border, the stroke is .aui-wc-hairline. */
+.aui-wc-toast {
+  --wc-radius: 999px;
+
+  box-sizing: border-box;
+  width: 296px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--wc-radius);
+  background: var(--wc-surface);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.2),
+    0 12px 16px rgba(0, 0, 0, 0.32);
+  color: #fff;
+  font: 400 14px/17px var(--wc-font);
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.aui-wc-toast-view {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px 13px 13px;
+  background: var(--wc-surface);
+}
+
+.aui-wc-toast-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aui-wc-toast-title,
+.aui-wc-toast-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aui-wc-toast-title {
+  font-weight: 500;
+}
+
+.aui-wc-toast-meta {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--wc-muted);
+}
+
+/* The spinner's place in the view; the spinner itself turns in the overlay,
+   since a pictured view stands still. */
+.aui-wc-toast-slot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.aui-wc-toast-progress {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.aui-wc-toast-progress.is-done {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.aui-wc-view-button {
+  box-sizing: border-box;
+  flex: none;
+  height: 36px;
+  margin: 0;
+  border: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: 500 13px/16px var(--wc-font);
+  cursor: pointer;
+}
+
+/* ── Document card: 347 = 21 + 40 + 16 + 25 + 16 + 144 + 16 + 48 + 21 */
+
+.aui-wc-view--doc {
+  gap: 16px;
+}
+
+.aui-wc-doc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aui-wc-doc-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 2px 2px -2px rgba(0, 0, 0, 0.04),
+    0 2px 6px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    inset 0 2px 1px -2px rgba(255, 255, 255, 0.24),
+    inset 1px 2px 1px -2px rgba(255, 255, 255, 0.24),
+    inset -1px -2px 1px -2px rgba(255, 255, 255, 0.24),
+    inset 0 -2px 1px -2px rgba(255, 255, 255, 0.24);
+}
+
+.aui-wc-doc-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aui-wc-doc-name {
+  font-weight: 500;
+}
+
+.aui-wc-doc-meta {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--wc-muted);
+}
+
+.aui-wc-doc-heading {
+  overflow: hidden;
+  font-weight: 500;
+  font-size: 21px;
+  line-height: 25px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aui-wc-doc-body {
+  height: 144px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.aui-wc-doc-body p {
+  margin: 0;
+}
+
+.aui-wc-doc-body p + p {
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aui-wc-action,
+  .aui-wc-action:active,
+  .aui-wc-action.is-gulp,
+  .aui-wc-cta,
+  .aui-wc-toast-progress {
+    transition: none;
+  }
+}
+
+.aui-dw-spinner {
+  display: block;
+  flex: none;
+  animation: aui-dw-spin 0.8s linear infinite;
+}
+@keyframes aui-dw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Text swap: out and up, then in from below ── */
+.aui-dw-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.aui-dw-text.is-out {
+  animation: aui-dw-text-out 0.15s ease-in-out both;
+}
+.aui-dw-text.is-in {
+  animation: aui-dw-text-in 0.15s ease-in-out both;
+}
+@keyframes aui-dw-text-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(-4px);
+  }
+}
+@keyframes aui-dw-text-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(4px);
+  }
+}
+.aui-dw-button-title.is-swapped {
+  animation: aui-dw-swap 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes aui-dw-swap {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+.aui-wave-demo[data-paused='true'] .aui-wc-stage * {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aui-dw-text.is-out,
+  .aui-dw-text.is-in,
+  .aui-dw-button-title.is-swapped {
+    animation: none;
+  }
+}
+/* The reference renders an inner beam with a sibling style tag before its
+   wrapper. The outer pulse therefore retains the unconstrained card halo.
+   Keep this choice local to the confirmation button. */
+.aui-wc-action > [data-beam] {
+  --pulse-glow-sx: 1 !important;
+  --pulse-glow-sy: 1 !important;
+}

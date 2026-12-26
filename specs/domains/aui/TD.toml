@@ -1,0 +1,47 @@
+id = "TD-AUI"
+verifies = "AD-AUI"
+
+[A1]
+method = "独立检查包声明和样式依赖的严格类型，不加载预览站的全局类型。使用包入口创建独立消费者，核对服务端标记、水合、按钮事件、展开属性更新后的形状与点击区域、另一实例状态。"
+requirements = ["P-0009/R1"]
+tests = ["tests/web/aui.test.mjs::Svelte consumers compose independent effects"]
+
+[A2]
+method = "对比不同时间与暂停后的可见像素，逐个切换五种边光、九种粒子状态及其标签、十八种头像、三种姿势及五种材质，确认列表状态、组合悬停、对话逐词播放和气泡位置，使用指针和键盘操作菜单、滑块、卡片、融图和金属控件，检查输入内容、文字掩模、相邻反光和关闭反光后的清理，核验四种转场中的按钮、加载、复位和可交互面，检查缺失 WebGL 时的宿主操作。"
+requirements = ["P-0009/R2", "P-0009/R3"]
+tests = ["tests/web/aui.test.mjs::visual effects respond to playback and interaction", "tests/web/aui.test.mjs::wave examples keep triggers and handoffs in their own scene", "tests/web/aui.test.mjs::content stays usable without WebGL"]
+
+[A3]
+method = "使用合成流与拒绝替身，核对聊天框、图标合并与中断恢复、计时、模拟语句、光带和七种声环形态的实际绘制、请求次数、宿主音轨归属、退出和迟到的授权结果。"
+requirements = ["P-0009/R1", "P-0009/R2", "P-0009/R3"]
+tests = ["tests/web/aui.test.mjs::voice inputs and owned tracks follow explicit actions"]
+
+[A4]
+method = "使用可控图像响应及多图列表检查加载帧、目标像素、失败反馈、迟到的旧图、快速显隐和手动重选，关闭 WebGL 后核对普通图像及换源。"
+requirements = ["P-0009/R2", "P-0009/R3"]
+tests = ["tests/web/aui.test.mjs::image reveals handle errors and stale loads", "tests/web/aui.test.mjs::content stays usable without WebGL"]
+
+[A5]
+method = "用指针、键盘和可控时钟检查吸附回弹、声源读数延迟、结账阶段、暂停恢复和手动输入，检查没有设备请求。"
+requirements = ["P-0009/R2", "P-0009/R3"]
+tests = ["tests/web/aui.test.mjs::model views render supplied data without inference", "tests/web/aui.test.mjs::simulated showcases follow the public interaction sequences"]
+
+[A6]
+method = "用独立条目清单逐项核对页面、示例参数与复制结果，模拟小屏和减少动态偏好。"
+requirements = ["P-0009/R1", "P-0009/R2"]
+tests = ["tests/web/aui.test.mjs::catalog and examples stay usable on narrow screens"]
+
+[A7]
+method = "以可控时钟记录实例采样、声强响应与 CSS 动画结束时的宿主回调。升级和移植时另用 aui/scripts/compare-motion.mjs 对照固定的原版源码，逐帧记录九组画面、操作命中和事件轨迹。"
+requirements = ["P-0009/R3"]
+tests = ["tests/web/aui.test.mjs::animation clocks and host events follow actual playback"]
+
+[A8]
+method = "从预览站进入聊天页，核对主题和组件状态。分别尝试空白、输入法确认、换行和发送，等待回复时新建对话，切回检查消息与回复的归属，刷新检查记录清空。在窄屏和减少动态条件下验证布局与操作，核对示例代码、图片显影、重试和本地附件。用合成流核对录音的权限请求、取消、迟到授权、回放和切换会话时的音轨释放。"
+requirements = ["P-0012/R1", "P-0012/R2"]
+tests = ["tests/web/aui.test.mjs::chat preview keeps local conversations independent", "tests/web/aui.test.mjs::chat preview shows images and readable code on small screens", "tests/web/aui.test.mjs::chat preview records voice notes only on request"]
+
+[A9]
+method = "从指南和独立消费者操作 AgentActivity。对照正常和减少动态下的阶段、未知与真实进度、正文增量更新前后的绘制节点、宿主确认和停止重试操作。在窄屏核对交互、复制用法与无横向溢出。"
+requirements = ["P-0009/R4"]
+tests = ["tests/web/aui.test.mjs::agent activity follows the host without restarting on streamed content", "tests/web/aui.test.mjs::interaction patterns keep decisions usable with reduced motion"]

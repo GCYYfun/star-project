@@ -1,0 +1,185 @@
+<script lang="ts">
+  import { BotAvatar, ImageGeneration, ThinkingOrb } from '#lib';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import { onDestroy } from 'svelte';
+  import { usePreferences } from '../preferences.svelte.js';
+  import { assistants, type Turn } from './conversation.js';
+  import MediaPreview from './MediaPreview.svelte';
+
+  let { turn, retry }: { turn: Turn; retry?: () => void } = $props();
+  const prefs = usePreferences();
+  const bot = $derived(assistants[turn.assistant]);
+  const reply = $derived(turn.reply);
+  let copied = $state(false);
+  let failed = $state(false);
+  let reset: number;
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+      failed = false;
+      clearTimeout(reset);
+      reset = window.setTimeout(() => (copied = false), 1800);
+    } catch {
+      failed = true;
+    }
+  }
+
+  onDestroy(() => clearTimeout(reset));
+</script>
+
+<div class="question">
+  {#if turn.attachment}<MediaPreview blob={turn.attachment} />{/if}
+  {#if turn.text}<p>{turn.text}</p>{/if}
+</div>
+<div class="answer" data-answer>
+  <BotAvatar
+    type={turn.assistant}
+    color={bot.color}
+    state={turn.reply ? 'default' : 'working'}
+    size={38}
+    shading="plastic"
+    paused={prefs.paused || !retry}
+    aria-hidden="true"
+  />
+  <div class="body">
+    <strong>{bot.name}</strong>
+    {#if !reply}
+      <div role="status">
+        <ThinkingOrb size={20} paused={prefs.paused} aria-hidden="true" />正在思考…
+      </div>
+    {:else}
+      {#if reply === 'stopped'}
+        <p class="stopped">已停止回复</p>
+      {:else}
+        <p>{reply.text}</p>
+        {#if reply.code}<pre><code>{reply.code}</code></pre>{/if}
+        {#if reply.image}
+          <ImageGeneration
+            images={reply.image.src}
+            alt={reply.image.alt}
+            theme={prefs.theme}
+            paused={prefs.paused}
+            revealed
+            autoReveal={false}
+            borderRadius={16}
+            style="display:grid;width:min(100%,360px);margin-top:14px"
+          >
+            <div class="landscape"></div>
+          </ImageGeneration>
+        {/if}
+      {/if}
+      <div class="tools">
+        {#if reply !== 'stopped'}
+          <button
+            type="button"
+            class="icon-btn"
+            title="复制回复"
+            aria-label={copied ? '已复制' : '复制回复'}
+            onclick={() => copy(reply.code ?? reply.text)}
+          >
+            {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
+          </button>
+        {/if}
+        {#if retry}
+          <button class="icon-btn" title="重新回复" aria-label="重新回复" type="button" onclick={retry}>
+            <RefreshCw size={15} />
+          </button>
+        {/if}
+        {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
+      </div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .question,
+  .answer {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    line-height: 1.8;
+  }
+  .question {
+    margin-left: auto;
+    max-width: min(84%, 580px);
+    width: fit-content;
+    background: var(--tile);
+    border-radius: 21px;
+    flex-direction: column;
+    padding: 10px 18px;
+    margin-bottom: 24px;
+  }
+  .answer {
+    margin-bottom: 30px;
+    scroll-margin-top: 12px;
+  }
+  .body {
+    min-width: 0;
+    flex: 1;
+  }
+  strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 570;
+    line-height: 36px;
+  }
+  p {
+    white-space: pre-wrap;
+  }
+  [role='status'],
+  .tools,
+  .stopped {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  [role='status'],
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tools {
+    margin: 8px 0 0 -6px;
+    gap: 2px;
+  }
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    color: var(--muted);
+  }
+  pre {
+    background: var(--card);
+    border: 1px solid var(--line);
+    padding: 16px 18px;
+    border-radius: 14px;
+    font-size: 14px;
+    max-width: 100%;
+    overflow: auto;
+    margin-top: 12px;
+    line-height: 1.65;
+  }
+  .landscape {
+    aspect-ratio: 4 / 3;
+  }
+  @media (max-width: 580px) {
+    .question,
+    .answer {
+      font-size: 15px;
+    }
+    .answer {
+      gap: 8px;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      padding: 12px;
+    }
+  }
+</style>

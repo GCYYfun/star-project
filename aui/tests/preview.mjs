@@ -1,0 +1,29 @@
+// Separate process so Kit can resolve its working directory independently of node:test.
+import { createServer, preview } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+const options = { host: '127.0.0.1', port: 0 };
+const site = await preview({ preview: options });
+const consumer = await createServer({
+  configFile: false,
+  cacheDir: '.svelte-kit/consumer-vite',
+  plugins: [svelte({ configFile: false })],
+  server: { ...options, hmr: false },
+  optimizeDeps: { noDiscovery: true },
+  appType: 'custom'
+});
+await consumer.listen();
+const { default: Consumer } = await consumer.ssrLoadModule('/tests/Consumer.svelte');
+const { render } = await consumer.ssrLoadModule('svelte/server');
+const { body } = await render(Consumer);
+consumer.middlewares.use('/example', (_, res) => {
+  res.setHeader('content-type', 'text/html');
+  res.end(`<!doctype html><main>${body}</main>
+    <script type="module" src="/tests/mount.js"></script>`);
+});
+const url = (server) => 'http://127.0.0.1:' + server.httpServer.address().port;
+process.send({ site: url(site), consumer: url(consumer) + '/example' });
+process.on('disconnect', async () => {
+  await consumer.close();
+  await site.close();
+});

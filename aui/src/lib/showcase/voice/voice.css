@@ -1,0 +1,685 @@
+/* Svelte presentation of the public voice mocks, Libraries.dev (MIT). */
+.aui-voice-sample {
+  font-family: Inter, var(--font-sans, sans-serif);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.aui-voice-sample[data-type='default'] {
+  width: 371px;
+}
+.aui-voice-sample[data-type='mobile'] {
+  width: 273px;
+}
+.aui-voice-sample * {
+  box-sizing: border-box;
+}
+.aui-voice-sample [data-voice-beam]::before,
+.aui-voice-sample [data-voice-beam]::after {
+  box-sizing: content-box;
+}
+:where(.aui-voice-sample) button {
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+:where(.aui-voice-sample)
+  [data-goo-part='mic']:is([aria-pressed='true'], :has([aria-pressed='true']))::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  height: 2px;
+  width: 19px;
+  pointer-events: none;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.aui-voice-sample[data-still='true'] .mock-word {
+  animation: none !important;
+  transition: none !important;
+}
+.aui-voice-sample[data-still='true'] .mock-phone-text {
+  transition: none;
+}
+.aui-voice-sample .busy {
+  position: absolute;
+  right: 16px;
+  top: 18px;
+  color: #a8a8a8;
+  line-height: 20px;
+  font-size: 12px;
+  z-index: 5;
+}
+.aui-voice-sample .mock-vchat:has(.busy) .mock-vchat-input {
+  right: 80px;
+}
+
+:where(.aui-voice-sample) .mk-ico {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+:where(.aui-voice-sample) .mk-ico-mic {
+  -webkit-mask: url('./assets/mic-16.svg') center / 16px 16px no-repeat;
+  mask: url('./assets/mic-16.svg') center / 16px 16px no-repeat;
+}
+:where(.aui-voice-sample) .mk-ico-chevron {
+  transform: rotate(90deg);
+  -webkit-mask: url('./assets/chevron-16.svg') center / 16px 16px no-repeat;
+  mask: url('./assets/chevron-16.svg') center / 16px 16px no-repeat;
+}
+:where(.aui-voice-sample) .mk-ico-plus::before,
+:where(.aui-voice-sample) .mk-ico-plus::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 1.5px;
+  margin: -0.75px 0 0 -5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+:where(.aui-voice-sample) .mk-ico-plus::after {
+  transform: rotate(90deg);
+}
+:where(.aui-voice-sample) .mk-ico-x {
+  transform: rotate(45deg);
+}
+
+:where(.aui-voice-sample) .mock-vchat {
+  position: relative;
+  width: 371px;
+  max-width: 100%;
+  height: 104px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(48, 48, 48, 0.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(44, 47, 54, 0.52),
+    inset 0 0 50px 0 rgba(255, 255, 255, 0.02);
+  font-family: Inter, var(--font-sans, sans-serif);
+}
+
+:where(.aui-voice-sample) .mock-vchat-input {
+  position: absolute;
+  left: 14px;
+  top: 20px;
+  right: 14px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #eaeaea;
+  caret-color: #eaeaea;
+  z-index: 5;
+}
+:where(.aui-voice-sample) .mock-vchat-input::placeholder {
+  color: #4e4e4e;
+  opacity: 1;
+}
+:where(.aui-voice-sample) .mock-vchat-row {
+  position: absolute;
+  left: 11px;
+  right: 13px;
+  bottom: 13px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+
+  z-index: 5;
+}
+:where(.aui-voice-sample) .mock-vchat-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+:where(.aui-voice-sample) .mock-vchat-btn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border-radius: 36px;
+
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #eaeaea;
+  box-sizing: border-box;
+
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:where(.aui-voice-sample) .mock-vchat-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0);
+  transition: background 0.15s ease;
+  pointer-events: none;
+}
+:where(.aui-voice-sample) .mock-vchat-btn:hover::after {
+  background: rgba(255, 255, 255, 0.02);
+}
+:where(.aui-voice-sample) .mock-vchat-btn:active {
+  transform: scale(0.96);
+}
+:where(.aui-voice-sample) .mock-vchat-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.35);
+  outline-offset: 2px;
+}
+:where(.aui-voice-sample) .mock-vchat-agent {
+  padding: 0 10px 0 14px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  color: #caccd2;
+  white-space: nowrap;
+}
+:where(.aui-voice-sample) .mock-vchat .mk-ico-mic {
+  background: #b2b2b2;
+}
+:where(.aui-voice-sample) .mock-vchat .mk-ico-chevron {
+  background: rgba(255, 255, 255, 0.4);
+
+  -webkit-mask-image: url('./assets/chevron-15.svg');
+  mask-image: url('./assets/chevron-15.svg');
+}
+
+.aui-voice-sample[data-mode='light'] .mock-vchat {
+  background: #ffffff;
+  box-shadow:
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.05),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-input {
+  left: 15px;
+  top: 21px;
+  right: 15px;
+  color: #1a1a1a;
+  caret-color: #1a1a1a;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-input::placeholder {
+  color: #4e4e4e;
+  opacity: 0.5;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-btn:hover::after {
+  background: rgba(0, 0, 0, 0.02);
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-btn:focus-visible {
+  outline-color: rgba(0, 0, 0, 0.25);
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-row {
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-btn {
+  border-radius: 54px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.04),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.08),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  color: #3c3c3c;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-agent {
+  color: #252525;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat-close {
+  color: #3d3d3d;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat .mk-ico-mic {
+  background: #515151;
+}
+.aui-voice-sample[data-mode='light'] .mock-vchat .mk-ico-chevron {
+  background: rgba(17, 17, 17, 0.4);
+}
+
+:where(.aui-voice-sample) .mock-pill {
+  position: relative;
+  width: 149px;
+  height: 44px;
+  border-radius: 106px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  font-family: Inter, var(--font-sans, sans-serif);
+}
+:where(.aui-voice-sample) .mock-pill-mic {
+  position: absolute;
+  left: 13px;
+  top: 14px;
+  background: #b2b2b2;
+  z-index: 5;
+}
+:where(.aui-voice-sample) .mock-pill-time {
+  position: absolute;
+  left: 51px;
+  top: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  z-index: 5;
+}
+:where(.aui-voice-sample) .mock-pill-stop {
+  position: absolute;
+  left: 111px;
+  top: 7px;
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  border-radius: 70px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:where(.aui-voice-sample) .mock-pill-stop::after {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #d9d9d9;
+  opacity: 0.6;
+}
+
+:where(.aui-voice-sample) .mock-phone-scale {
+  width: 273px;
+  height: 357px;
+  position: relative;
+  overflow: hidden;
+}
+
+:where(.aui-voice-sample) .mock-phone-host {
+  align-self: flex-start;
+  margin-top: -48px;
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+:where(.aui-voice-sample) .mock-phone-scale-inner {
+  width: 402px;
+  transform: translateY(-237.7px) scale(0.68);
+  transform-origin: top left;
+}
+:where(.aui-voice-sample) .mock-phone {
+  position: relative;
+  width: 402px;
+  height: 874px;
+  border-radius: 66px;
+  overflow: hidden;
+
+  background: rgba(48, 48, 48, 0.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(44, 47, 54, 0.52),
+    inset 0 0 50px 0 rgba(255, 255, 255, 0.02);
+  font-family: Inter, var(--font-sans, sans-serif);
+}
+
+:where(.aui-voice-sample) .mock-phone-text {
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  bottom: 194px;
+  transition:
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:where(.aui-voice-sample) .mock-phone-text[data-hidden] {
+  opacity: 0;
+  filter: blur(5px);
+  pointer-events: none;
+}
+:where(.aui-voice-sample) .mock-phone-prompt {
+  margin: 0;
+  text-align: center;
+
+  text-wrap: wrap;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 28px;
+  color: #b2b2b2;
+  opacity: 0.6;
+}
+:where(.aui-voice-sample) .mock-phone-prompt--live {
+  color: #e6e6e6;
+  opacity: 0.9;
+}
+:where(.aui-voice-sample) .mock-word {
+  display: inline-block;
+  animation: aui-voice-word-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes aui-voice-word-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.aui-voice-sample) .mock-word {
+    animation: none;
+  }
+}
+:where(.aui-voice-sample) .mock-phone-row {
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  top: 745px;
+  height: 44px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.aui-voice-sample[data-mode='dark'] .mock-phone-agent,
+.aui-voice-sample[data-mode='dark'] .mock-phone-btn {
+  box-shadow:
+    0 2px 2px -2px rgba(0, 0, 0, 0.04),
+    0 2px 6px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    1px 2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    -1px -2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    0 -2px 1px -2px rgba(255, 255, 255, 0.24) inset;
+}
+
+.aui-voice-sample .aui-voice-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  gap: inherit;
+  height: 100%;
+  min-width: 100%;
+  background: transparent;
+}
+.aui-voice-sample .mock-phone-agent {
+  position: relative;
+}
+.aui-voice-sample .aui-voice-control::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.aui-voice-sample .aui-voice-control:focus-visible {
+  outline-offset: -3px;
+}
+
+:where(.aui-voice-sample) .mock-phone-agent {
+  height: 44px;
+  padding: 0 16px 0 20px;
+  border-radius: 70px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 14px;
+  color: #caccd2;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+:where(.aui-voice-sample) .mock-phone-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+  transform: rotate(90deg);
+  background: rgba(255, 255, 255, 0.4);
+  -webkit-mask: url('./assets/chevron-16.svg') center / 16px 16px no-repeat;
+  mask: url('./assets/chevron-16.svg') center / 16px 16px no-repeat;
+}
+:where(.aui-voice-sample) .mock-phone-actions {
+  display: flex;
+  gap: 18px;
+}
+:where(.aui-voice-sample) .mock-phone-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 70px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:where(.aui-voice-sample) .mock-phone-btn img {
+  display: block;
+}
+
+:where(.aui-voice-sample) button.mock-phone-btn,
+:where(.aui-voice-sample) button.mock-pill-stop {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: #efefef;
+  cursor: pointer;
+}
+:where(.aui-voice-sample) button.mock-pill-stop {
+  color: rgba(217, 217, 217, 0.85);
+}
+:where(.aui-voice-sample) .mock-pill-stop[data-closed]::after {
+  content: none;
+}
+.aui-voice-sample[data-mode='light'] button.mock-phone-btn,
+.aui-voice-sample[data-mode='light'] button.mock-pill-stop {
+  color: #0d0d0d;
+}
+:where(.aui-voice-sample) .mock-phone-close {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  transform: rotate(45deg);
+}
+:where(.aui-voice-sample) .mock-phone-close::before,
+:where(.aui-voice-sample) .mock-phone-close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  margin: -1px 0 0 -7px;
+  border-radius: 1px;
+  background: #efefef;
+}
+:where(.aui-voice-sample) .mock-phone-close::after {
+  transform: rotate(90deg);
+}
+
+.aui-voice-sample[data-mode='light'] .mock-pill {
+  background: #ffffff;
+  box-shadow:
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.05),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.aui-voice-sample[data-mode='light'] .mock-pill-mic {
+  background: #676767;
+}
+.aui-voice-sample[data-mode='light'] .mock-pill-time {
+  color: rgba(29, 29, 29, 0.7);
+}
+.aui-voice-sample[data-mode='light'] .mock-pill-stop {
+  border-radius: 54px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.04),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.08),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.aui-voice-sample[data-mode='light'] .mock-pill-stop::after {
+  background: #0f0f0f;
+  opacity: 0.8;
+}
+
+.aui-voice-sample[data-mode='light'] .mock-phone {
+  background: #fbfbfc;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-prompt {
+  color: #6a6a6a;
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-prompt--live {
+  color: #1f1f1f;
+}
+
+.aui-voice-sample[data-mode='light'] .mock-phone-agent,
+.aui-voice-sample[data-mode='light'] .mock-phone-btn {
+  background: rgba(252, 252, 252, 0.3);
+  box-shadow:
+    0 2px 2px -2px rgba(0, 0, 0, 0.04),
+    0 2px 6px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    1px 2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    -1px -2px 1px -2px rgba(255, 255, 255, 0.24) inset,
+    0 -2px 1px -2px rgba(255, 255, 255, 0.24) inset;
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-agent {
+  color: #0d0d0d;
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-chevron {
+  background: rgba(0, 0, 0, 0.4);
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-btn img {
+  filter: invert(1) brightness(0.15);
+}
+.aui-voice-sample[data-mode='light'] .mock-phone-close::before,
+.aui-voice-sample[data-mode='light'] .mock-phone-close::after {
+  background: #0d0d0d;
+}
+
+:where(.aui-voice-sample) [data-voice-look='dither'].mock-phone-host {
+  background: rgba(48, 48, 48, 0.4);
+}
+.aui-voice-sample[data-mode='light'] [data-voice-look='dither'].mock-phone-host {
+  background: #fbfbfc;
+}
+:where(.aui-voice-sample) [data-voice-look='dither'] .mock-phone-scale {
+  z-index: 5;
+}
+
+.aui-voice-sample [data-voice-look='dither'] .mock-phone {
+  background: transparent;
+}
+
+:where(.aui-voice-sample) [data-voice-look='dither'] .mock-vchat-btn,
+:where(.aui-voice-sample) [data-voice-look='dither'] .mock-pill-stop,
+:where(.aui-voice-sample) [data-voice-look='dither'] .mock-phone-agent,
+:where(.aui-voice-sample) [data-voice-look='dither'] .mock-phone-btn {
+  -webkit-backdrop-filter: blur(var(--mock-btn-blur, 10px));
+  backdrop-filter: blur(var(--mock-btn-blur, 10px));
+}
+
+:where(.aui-voice-sample) .mock-goo-host {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+:where(.aui-voice-sample) .mock-vchat-actions > .mock-goo-host {
+  gap: 12px;
+}
+:where(.aui-voice-sample) .mock-goo-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+:where(.aui-voice-sample) .mock-goo {
+  position: absolute;
+  inset: -24px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+:where(.aui-voice-sample) .mock-goo > span {
+  position: absolute;
+  border-radius: 999px;
+  background: #fff;
+}
+
+:where(.aui-voice-sample) .mock-goo-frost {
+  position: absolute;
+  inset: -24px;
+  pointer-events: none;
+  visibility: hidden;
+}
+:where(.aui-voice-sample) .mock-goo-host[data-goo] > .mock-goo,
+:where(.aui-voice-sample) .mock-goo-host[data-goo] > .mock-goo-frost {
+  visibility: visible;
+}
+:where(.aui-voice-sample) .mock-goo-host[data-goo] > [data-goo-part] {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where(.aui-voice-sample) .mock-goo-host > [data-goo-part] {
+  position: relative;
+}
+:where(.aui-voice-sample) .mock-goo-host[data-closed]:not([data-goo]) > [data-goo-part='mic'] {
+  visibility: hidden;
+}
+:where(.aui-voice-sample) .mock-swap-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+:where(.aui-voice-sample) .mock-goo-host[data-closed] [data-icon='x'],
+:where(.aui-voice-sample) .mock-goo-host:not([data-closed]) [data-icon='start'] {
+  opacity: 0;
+}
+:where(.aui-voice-sample) .mock-phone-actions.mock-goo-host {
+  gap: 18px;
+}

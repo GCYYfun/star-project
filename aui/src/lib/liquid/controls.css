@@ -1,0 +1,280 @@
+/* Public Gooey prototypes, Libraries.dev sites/home/public/assets/examples.css (MIT).
+   Use library-specific classes to keep the interactions independent of the host. */
+/* Morph: plus menu (live .aui-pm). */
+.aui-pm {
+  position: relative;
+  width: 200px;
+  height: 140px;
+}
+.aui-pm-slot {
+  position: absolute;
+  left: 80px;
+  top: 80px;
+}
+.aui-pm-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--gd-ink, #fbfbfb);
+  -webkit-tap-highlight-color: transparent;
+}
+.aui-pm-btn:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 2px;
+}
+.aui-pm-sat {
+  pointer-events: none;
+}
+.aui-pm-open .aui-pm-sat {
+  pointer-events: auto;
+}
+.aui-pm-open .aui-pm-sat:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+/* Icons hold back while the blob is merged, then materialise with a soft
+   cross-blur as the satellite pulls clear. */
+.aui-pm-sat-icon {
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity 120ms ease,
+    filter 120ms ease;
+}
+.aui-pm-open .aui-pm-sat-icon {
+  opacity: 1;
+  filter: blur(0);
+  transition-duration: 180ms;
+  /* Remove the delay in the same style change as the closing opacity. */
+  transition-delay: var(--aui-pm-delay);
+}
+/* Close anticipation: the whole liquid layer — and the main button riding
+   it — dips toward the returning satellites' momentum, then settles.
+   Longhands on purpose: WebKit mis-parses var() inside the `animation`
+   shorthand and falls back to 0s. */
+@keyframes aui-pm-anticipate {
+  0% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(var(--pm-anticip, 5px));
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+.aui-pm-anticipating [data-gooey-svg],
+.aui-pm-anticipating .aui-pm-main {
+  animation-name: aui-pm-anticipate;
+  animation-duration: var(--pm-anticip-dur, 700ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+.aui-pm-plus {
+  display: grid;
+  place-items: center;
+  transform: rotate(0deg);
+  transition: transform 250ms ease-in-out;
+}
+.aui-pm-open .aui-pm-plus {
+  transform: rotate(45deg);
+}
+
+/* Move: liquid slider (live .aui-sl). */
+.aui-sl {
+  position: relative;
+  width: 240px;
+  height: 80px;
+}
+.aui-sl-track {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 38px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(115, 115, 115, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  /* Below the goo layer (svg sits at z -1): the liquid thumb and its
+     tail must paint OVER the track, not be sliced by it. */
+  z-index: -2;
+}
+/* The thumb element itself must stay unstyled: its surface AND shadow
+   are the liquid blob below. */
+.aui-sl-thumb {
+  position: absolute;
+  left: 14px;
+  top: 30px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.aui-sl-thumb:active {
+  cursor: grabbing;
+}
+.aui-sl-thumb:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 4px;
+}
+
+/* Bend: drag card (live .aui-dgc — Figma 1221:5117 "Dropdown", 261×46 r54).
+   The pill VISUAL is the liquid blob; this box only sizes and lays out
+   the crisp content. */
+.aui-dgc {
+  width: 100%;
+  max-width: 640px;
+  height: 210px;
+  position: relative;
+  margin: 0 auto;
+}
+.aui-dgc-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 261px;
+  height: 46px;
+  margin: -23px 0 0 -130.5px;
+  border-radius: 54px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 8px;
+  color: var(--gd-ink, #fbfbfb);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.aui-dgc-card:active {
+  cursor: grabbing;
+}
+.aui-dgc-chip {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 40px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.aui-dgc-chip svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.aui-dgc-title {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.aui-dgc-count {
+  font-size: 13px;
+  opacity: 0.5;
+  white-space: nowrap;
+}
+/* Content DEFORMS with the liquid bend: each piece rides the arc
+   (translate, middle most), rotates onto the arc's local tangent and
+   shears with the horizontal cap deformation — driven by the engine's
+   --lg-bend vars, scaled by the Content bend knob (--dgc-cb). */
+.aui-dgc-card > * {
+  --dgc-k: calc(var(--dgc-cb, 0) * var(--dgc-arc, 1));
+  transform: translate(
+      calc(var(--lg-bend-x, 0px) * var(--dgc-k) * 2.4),
+      calc(var(--lg-bend-y, 0px) * var(--dgc-k) * 2.4)
+    )
+    rotate(calc(var(--lg-bend-yn, 0) * var(--dgc-rot, 0) * var(--dgc-cb, 0) * 1deg))
+    skewX(calc(var(--lg-bend-xn, 0) * var(--dgc-cb, 0) * -0.55deg))
+    scaleX(calc(1 - var(--lg-bend-xn, 0) * var(--dgc-cb, 0) * var(--dgc-sqx, 0.006)))
+    scaleY(calc(1 + var(--lg-bend-yn, 0) * var(--dgc-cb, 0) * var(--dgc-sqy, 0)));
+  transform-origin: center;
+}
+.aui-dgc-card > :nth-child(1) {
+  --dgc-arc: 0.45;
+  --dgc-rot: 1.6;
+  --dgc-sqx: 0.014;
+}
+.aui-dgc-card > :nth-child(2) {
+  --dgc-arc: 1;
+  --dgc-rot: 0;
+  --dgc-sqy: 0.01;
+}
+.aui-dgc-card > :nth-child(3) {
+  --dgc-arc: 0.6;
+  --dgc-rot: -1.6;
+}
+
+/* Melt: two draggable photos running molten together (live .aui-mp). */
+.aui-mp {
+  position: relative;
+  margin: 0 auto;
+}
+.aui-mp-card {
+  position: absolute;
+  /* width/height come from the component — see MeltDemo. */
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.aui-mp-card:active {
+  cursor: grabbing;
+}
+.aui-mp-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.aui-pm *,
+.aui-sl *,
+.aui-dgc *,
+.aui-mp * {
+  box-sizing: border-box;
+}
+.aui-dgc .aui-dgc-card,
+.aui-mp-card {
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.aui-dgc .aui-dgc-card {
+  width: min(261px, 100%);
+  margin-left: max(-130.5px, -50%);
+}
+.aui-mp-card {
+  padding: 0;
+}
+.aui-sl-thumb:focus-visible,
+.aui-pm-btn:focus-visible,
+.aui-mp-card:focus-visible,
+.aui-dgc-card:focus-visible {
+  outline: 2px solid var(--gd-ink, #fbfbfb);
+  outline-offset: 2px;
+}
+.aui-pm-still .aui-pm-plus,
+.aui-pm-still .aui-pm-sat-icon {
+  transition: none;
+}
+.aui-pm-still.aui-pm-anticipating [data-gooey-svg],
+.aui-pm-still.aui-pm-anticipating .aui-pm-main {
+  animation: none;
+}

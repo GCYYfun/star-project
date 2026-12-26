@@ -1,0 +1,410 @@
+/* Adapted from Libraries.dev sites/home (MIT). Scoped to AUI demonstration stages. */
+:where(.aui-showcase) .mood-stage {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:where(.aui-showcase) .mood-screen {
+  position: absolute;
+  border-radius: 20px;
+  background: #070707;
+  box-shadow:
+    inset 0 0 0 1px rgba(44, 47, 54, 0.52),
+    inset 0 0 40px 0 rgba(255, 255, 255, 0.015),
+    0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-sans, Inter, sans-serif);
+  transition: opacity 300ms var(--ease-out);
+}
+:where(.aui-showcase) .mood-screen[data-resetting='true'] {
+  opacity: 0;
+}
+
+:where(.aui-showcase) .mood-pay {
+  position: absolute;
+  display: grid;
+  gap: 19px;
+}
+
+:where(.aui-showcase) .mood-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border-radius: 999px;
+  background: #f8f8f8;
+  color: #0d0d0d;
+  font: 500 15px/normal var(--font-sans, Inter, sans-serif);
+  transition: opacity 600ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-btn[data-locked='true'] {
+  opacity: 0.4;
+}
+:where(.aui-showcase) .mood-screen[data-state='2'] .mood-btn[data-locked='true'],
+:where(.aui-showcase) .mood-screen[data-state='3'] .mood-btn[data-locked='true'] {
+  opacity: 0.2;
+}
+
+:where(.aui-showcase) .mood-btn-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-btn-label svg {
+  width: 14px;
+  height: 14px;
+}
+
+:where(.aui-showcase) .mood-btn-paid,
+:where(.aui-showcase) .mood-btn[data-paid='true'] .mood-btn-label:first-child {
+  opacity: 0;
+  filter: blur(3px);
+  transform: translateY(-4px);
+}
+
+:where(.aui-showcase) .mood-btn[data-paid='true'] .mood-btn-paid {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+:where(.aui-showcase) .mood-terms {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #8f8f8f;
+  font: 400 13px/normal var(--font-sans, Inter, sans-serif);
+  white-space: nowrap;
+}
+:where(.aui-showcase) .mood-terms-text {
+  transition: color 600ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-screen[data-state='3'] .mood-pay:not([data-agreed='true']) .mood-terms-text {
+  color: #e8e8e8;
+}
+
+:where(.aui-showcase) .mood-box {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+  transition:
+    background-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-screen[data-state='3'] .mood-pay:not([data-agreed='true']) .mood-box {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
+:where(.aui-showcase) .mood-box svg {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-pay[data-agreed='true'] .mood-box {
+  background: #d3d3d3;
+  box-shadow: inset 0 0 0 1.5px transparent;
+}
+
+:where(.aui-showcase) .mood-pay[data-agreed='true'] .mood-box svg {
+  opacity: 1;
+  transform: none;
+}
+:where(.aui-showcase) .mood-states {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 500 9px/1 var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--hud-2);
+}
+
+:where(.aui-showcase) .mood-states-key {
+  margin-right: 4px;
+}
+
+:where(.aui-showcase) .mood-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--hud-3);
+  font-family: var(--font-sans, Inter, sans-serif);
+  font-size: 11px;
+  letter-spacing: 0;
+  color: var(--hud-2);
+  transition:
+    color 300ms var(--ease-out),
+    background-color 300ms var(--ease-out),
+    box-shadow 300ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-state i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(237, 237, 237, 0.08);
+  font: 500 9px/1 var(--mono);
+  font-style: normal;
+}
+
+:where(.aui-showcase) .mood-state[data-on='true'] {
+  color: var(--hud);
+  background: rgba(237, 237, 237, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(237, 237, 237, 0.28);
+}
+
+:where(.aui-showcase) .mood-state[data-on='true'] i {
+  background: #ededed;
+  color: #0d0d0d;
+}
+:where(.aui-showcase) .mood-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 260ms var(--ease-out);
+  will-change: transform;
+}
+
+:where(.aui-showcase) .mood-arrow {
+  position: absolute;
+  left: -1.5px;
+  top: -1.5px;
+  transform: scale(var(--press, 1));
+  transform-origin: 1.5px 1.5px;
+  transition: transform 90ms var(--ease-out);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+:where(.aui-showcase) .mood-hud {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hud-ink: #f2f2f2;
+  --hud-accent: var(--hud-ink);
+  --hud-halo: rgb(7 7 7 / 0.9);
+  --hud-glow: #070707;
+  --hud-paper: #0d0d0d;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--hud-ink);
+  font:
+    500 9px/11px 'Roboto Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: opacity 150ms ease-out;
+}
+
+:where(.aui-showcase) .mood-hud.is-away {
+  opacity: 0;
+}
+
+:where(.aui-showcase) .mood-hud .hud-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+:where(.aui-showcase) .mood-hud .hud-halo {
+  fill: none;
+  stroke: var(--hud-halo);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+:where(.aui-showcase) .mood-hud .hud-ink {
+  fill: none;
+  stroke: var(--hud-ink);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transition: stroke 200ms var(--ease-out);
+}
+:where(.aui-showcase) .mood-hud .hud-reticle {
+  opacity: 0.5;
+}
+
+:where(.aui-showcase) .mood-hud .hud-scan .hud-ink,
+:where(.aui-showcase) .mood-hud .hud-dust .hud-ink {
+  stroke-width: 0.75;
+}
+:where(.aui-showcase) .mood-hud .hud-dust .hud-tie .hud-ink {
+  stroke-width: 0.5;
+}
+
+:where(.aui-showcase) .mood-hud .hud-dust .hud-tie .hud-halo {
+  stroke-width: 1.5;
+}
+
+:where(.aui-showcase) .mood-hud .hud-scan-dots {
+  fill: var(--hud-ink);
+}
+
+:where(.aui-showcase) .mood-hud .hud-scan,
+:where(.aui-showcase) .mood-hud .hud-scan-dots {
+  opacity: 0.78;
+}
+
+:where(.aui-showcase) .mood-hud .hud-trail {
+  opacity: 0.6;
+}
+
+:where(.aui-showcase) .mood-hud .hud-red-dots {
+  fill: #ff3b30;
+}
+:where(.aui-showcase) .mood-hud .hud-wave .hud-halo {
+  stroke-width: 1.5;
+}
+
+:where(.aui-showcase) .mood-hud .hud-wave .hud-ink {
+  fill: var(--hud-ink);
+  stroke: none;
+}
+
+:where(.aui-showcase) .mood-hud .hud-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 1px;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--hud-glow),
+    0 0 3px var(--hud-glow);
+  will-change: transform;
+}
+:where(.aui-showcase) .mood-hud .hud-l1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  margin-left: -3.75px;
+  padding: 1.25px 5px;
+  font-size: 11.25px;
+  line-height: 13.75px;
+  background: var(--hud-ink);
+  color: var(--hud-paper);
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.aui-showcase) .mood-hud .hud-mark {
+  width: 6.25px;
+  height: 6.25px;
+  border: 1px solid currentColor;
+  transition:
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out);
+}
+
+:where(.aui-showcase) .mood-hud .hud-label.is-mood .hud-mark {
+  border-color: var(--hud-accent);
+  background: var(--hud-accent);
+}
+
+:where(.aui-showcase) .mood-hud .hud-l2 {
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+:where(.aui-showcase) .mood-hud .hud-vals {
+  display: flex;
+  gap: 6px;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.aui-showcase) .mood-hud .hud-vals span {
+  display: inline-flex;
+  gap: 2px;
+}
+
+:where(.aui-showcase) .mood-hud .hud-vals b {
+  font-weight: 500;
+  opacity: 0.45;
+}
+
+:where(.aui-showcase) .mood-hud .hud-vals em {
+  font-style: normal;
+  opacity: 0.6;
+}
+
+:where(.aui-showcase) .mood-hud .hud-vals em.is-hot {
+  opacity: 1;
+}
+:where(.aui-showcase) .mood-hud .hud-at {
+  margin-top: 1px;
+  opacity: 1;
+  color: var(--hud-accent);
+}
+
+:where(.aui-showcase) .mood-hud .hud-at[hidden] {
+  display: none;
+}
+:where(.aui-showcase) .mood-hud .hud-label.is-glitch .hud-l1 {
+  animation: mood-hud-glitch 320ms steps(1) both;
+}
+
+@keyframes mood-hud-glitch {
+  0% {
+    clip-path: inset(0 0 55% 0);
+    transform: translateX(-3px);
+  }
+  20% {
+    clip-path: inset(45% 0 10% 0);
+    transform: translateX(2px);
+  }
+  40% {
+    clip-path: inset(70% 0 0 0);
+    transform: translateX(-1px);
+  }
+  60% {
+    clip-path: inset(10% 0 50% 0);
+    transform: translateX(3px);
+  }
+  80% {
+    clip-path: inset(0);
+    transform: translateX(-1px);
+  }
+  100% {
+    clip-path: inset(0);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.aui-showcase) .mood-hud .hud-label .hud-l1 {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="810" viewBox="0 0 1080 810">
+<title>Sunset dunes</title>
+<defs>
+  <linearGradient id="air" x2=".16" y2=".72"><stop stop-color="#562453"/><stop offset=".45" stop-color="#ef7473"/><stop offset=".8" stop-color="#ffb261"/><stop offset="1" stop-color="#ffd789"/></linearGradient>
+  <linearGradient id="dune" x2=".82" y2=".64"><stop stop-color="#fff4b3"/><stop offset=".42" stop-color="#ffab60"/><stop offset=".78" stop-color="#df5440"/><stop offset="1" stop-color="#611b38"/></linearGradient>
+  <linearGradient id="shadow" x2=".1" y2=".94"><stop stop-color="#b93c28"/><stop offset="1" stop-color="#361126"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#fffeda" stop-opacity=".9"/><stop offset="1" stop-color="#ffbf69" stop-opacity="0"/></radialGradient>
+  <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="4"/></filter>
+</defs>
+<path fill="url(#air)" d="M0 0h1080v810H0z"/>
+<circle cx="350" cy="317" r="320" fill="url(#glow)"/><circle cx="350" cy="317" r="103" fill="#fff3c6"/>
+<path fill="#e5835c" d="M0 470Q305 437 431 450T720 432T1080 391V810H0Z"/>
+<path fill="#cb5645" d="M0 409Q189 403 409 494T1080 428V810H0Z"/>
+<path fill="url(#dune)" d="M0 545C383 500 485 435 632 423C717 416 813 458 1080 514V810H0Z"/>
+<path fill="url(#shadow)" d="M632 423C686 432 685 559 560 638L1080 771V514C810 453 721 415 632 423Z"/>
+<path fill="url(#dune)" d="M0 493Q249 536 346 572C541 650 715 668 1080 604V810H0Z"/>
+<path fill="#912338" d="M0 493C381 572 320 608 184 669S94 745 264 810H0Z"/>
+<path fill="url(#dune)" d="M0 778C365 724 547 690 802 548C875 507 947 514 1080 503V810H0Z"/>
+<path fill="url(#shadow)" d="M1080 503Q900 510 877 521C829 545 907 582 834 642C769 696 586 693 522 810H1080Z"/>
+<path fill="#3e162c" d="M0 705Q438 712 620 810H0Z"/>
+<path filter="url(#noise)" opacity=".12" d="M0 0h1080v810H0z"/>
+</svg>

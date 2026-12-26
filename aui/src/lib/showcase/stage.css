@@ -1,0 +1,106 @@
+/* Adapted from Libraries.dev sites/home (MIT). Scoped to AUI demonstration stages. */
+.aui-showcase {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #ededed;
+  background: #171717;
+  --font-sans: Inter, sans-serif;
+}
+.aui-showcase *,
+.aui-showcase *::before,
+.aui-showcase *::after {
+  box-sizing: border-box;
+}
+.aui-showcase p {
+  margin: 0;
+}
+.aui-showcase button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+:where(.aui-showcase) .mui-play {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+:where(.aui-showcase):hover .mui-play,
+:where(.aui-showcase) .mui-play:focus-visible,
+:where(.aui-showcase):has([data-paused-by-user='true']) .mui-play {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  :where(.aui-showcase) .mui-play {
+    opacity: 1;
+    transform: none;
+  }
+}
+:where(.aui-showcase) .mui-play svg {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+:where(.aui-showcase) .mui-play[data-playing='true'] .mui-ico-play,
+:where(.aui-showcase) .mui-play[data-playing='false'] .mui-ico-pause {
+  opacity: 0;
+  transform: scale(0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.aui-showcase) .mui-play,
+  :where(.aui-showcase) .mui-play svg {
+    transition: none;
+  }
+}
+
+:where(.aui-showcase) .vp-fit {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+:where(.aui-showcase) .vp-stage[data-paused='true'],
+:where(.aui-showcase) .vp-stage[data-paused='true'] * {
+  animation-play-state: paused !important;
+}
+:where(.aui-showcase) .vp-fit .mui-play {
+  z-index: 2;
+  top: 16px;
+  bottom: auto;
+}
+
+:where(.aui-showcase) .vp-stage {
+  transform-origin: 0 0;
+  --hud: rgba(237, 237, 237, 0.9);
+  --hud-2: rgba(237, 237, 237, 0.45);
+  --hud-3: rgba(237, 237, 237, 0.16);
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 100% at 50% 50%, transparent 40%, #171717 85%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.7px, transparent 1px) 0 0 / 14px 14px,
+    #171717;
+}

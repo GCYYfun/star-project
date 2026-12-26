@@ -1,0 +1,71 @@
+{
+  "name": "aui",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist",
+    "PATTERNS.md",
+    "UPSTREAM.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "svelte": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "peerDependencies": {
+    "svelte": "^5.57.3"
+  },
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build && svelte-package",
+    "package": "svelte-kit sync && svelte-package",
+    "prepack": "pnpm run package",
+    "test": "cd .. && node --test tests/web/aui.test.mjs",
+    "preview": "vite preview",
+    "prepare": "svelte-kit sync || echo ''",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@lucide/svelte": "1.66.0",
+    "@sveltejs/adapter-auto": "^8.0.1",
+    "@sveltejs/kit": "^3.2.0",
+    "@sveltejs/package": "3.0.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/three": "0.149.0",
+    "svelte": "^5.57.3",
+    "svelte-check": "^4.7.8",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^10.24.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^25.2.1",
+      "onFail": "download"
+    }
+  },
+  "dependencies": {
+    "@paper-design/shaders": "0.0.80",
+    "three": "0.149.0"
+  }
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>AUI · 动画与交互对照</title>
+    <style>
+      /* styles */
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="brand"
+        ><svg width="29" height="23" viewBox="0 0 30 24" fill="currentColor" aria-hidden="true">
+          <path d="M0 24 12 0h6L6 24zm10 0L19 6l11 18h-7l-4-7-3 7z" /></svg
+        >AUI</span
+      >
+      <h1>动画与交互对照</h1>
+      <a id="movie" hidden href="film/AUI.mp4">▶ 并排视频</a>
+      <a id="source">Libraries.dev</a>
+    </header>
+    <main>
+      <div class="summary" id="summary"></div>
+      <div class="selection">
+        <label>组件<select id="family"></select></label>
+        <label>输入与场景<select id="scene"></select></label>
+        <label
+          >对照方式<select id="mode">
+            <option value="pair">左右并排</option>
+            <option value="overlay">叠加滑动</option>
+          </select></label
+        >
+        <button id="nextCase" type="button">下一组 <span>↗</span></button>
+      </div>
+      <section aria-label="对照画面" id="compare">
+        <div class="sides"><strong id="baseline">原版</strong><strong>AUI · Svelte</strong></div>
+        <div id="views">
+          <div class="view">
+            <img id="original" alt="原版画面" /><canvas
+              width="640"
+              height="864"
+              aria-label="原版位移示意图"
+            ></canvas>
+          </div>
+          <div class="view">
+            <img id="svelte" alt="Svelte 画面" /><canvas
+              width="640"
+              height="864"
+              aria-label="Svelte 位移示意图"
+            ></canvas>
+          </div>
+          <div id="divider"></div>
+        </div>
+        <label id="scrub" hidden
+          >分界<input type="range" id="split" value="50" aria-label="叠加分界线"
+        /></label>
+        <div class="toolbar">
+          <button id="play" type="button">播放采样</button>
+          <button id="prev" type="button" aria-label="上一帧">←</button>
+          <button id="next" type="button" aria-label="下一帧">→</button>
+          <input type="range" id="time" min="0" aria-label="采样时间点" />
+          <output id="at"></output>
+        </div>
+        <div class="note"><span id="action"></span><b id="diff"></b></div>
+      </section>
+      <button hidden type="button" id="peak">查看最大差异</button>
+      <p id="mechanism"><strong>交互机制</strong><span id="observation"></span></p>
+      <p id="explain"></p>
+      <details>
+        <summary>查看当前参数与状态</summary>
+        <pre id="details"></pre>
+      </details>
+      <details hidden id="timeline">
+        <summary id="totals">视频逐帧对照</summary>
+        <p>
+          选择片段可跳到对应的播放位置。先看输入响应和阶段切换，再通过色差定位绘制问题。下表统计两张原始截图，画面加上指针和文字前已完成比较。最大色差取
+          RGB 各通道最大绝对差值，范围为 0 到 255。
+        </p>
+        <ol id="clips"></ol>
+        <a href="film/timeline.json">查看每一帧的差异记录 ↗</a>
+      </details>
+      <footer><span id="env"></span><a id="raw">查看原始数据 ↗</a></footer>
+    </main>
+    <script id="runs" type="application/json">
+      /* data */
+    </script>
+    <script>
+      /* application */
+    </script>
+  </body>
+</html>

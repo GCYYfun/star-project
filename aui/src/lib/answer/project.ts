@@ -59,7 +59,8 @@ function evaluate(expr: AnswerExpression, values: Values, x?: number): number {
 
 export function formatValue(value: number, unit?: string) {
   if (!Number.isFinite(value)) return '无法计算';
-  return String(Number(value.toPrecision(10))) + (unit ? ' ' + unit : '');
+  // Keep every supported slider step distinguishable (nine integer and six fractional digits).
+  return String(Number(value.toPrecision(15))) + (unit ? ' ' + unit : '');
 }
 
 function time(minutes: number) {

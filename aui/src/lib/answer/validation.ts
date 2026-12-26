@@ -24,17 +24,22 @@ function axis(value: unknown) {
   );
 }
 
-// Validate the step on a decimal grid, including negative minima and fractional inputs.
-function ticks(value: unknown): value is number {
-  return scalar(value) && Math.round(value * 1e6) / 1e6 === value;
+// Convert each endpoint before subtracting. Near ±1e9, subtracting floats first
+// can make a legal 10,000-step interval look longer than the allowed range.
+function ticks(value: number) {
+  return Math.round(value * 1e6);
+}
+
+function decimal(value: unknown): value is number {
+  return scalar(value) && ticks(value) / 1e6 === value;
 }
 
 export function onGrid(
   value: unknown,
   slider: Pick<AnswerSlider, 'min' | 'max' | 'step'>
 ): value is number {
-  if (!ticks(value) || value < slider.min || value > slider.max) return false;
-  return (Math.round(value * 1e6) - Math.round(slider.min * 1e6)) % Math.round(slider.step * 1e6) === 0;
+  if (!decimal(value) || value < slider.min || value > slider.max) return false;
+  return (ticks(value) - ticks(slider.min)) % ticks(slider.step) === 0;
 }
 
 function expression(input: unknown, controls: Controls, plot: boolean) {
@@ -74,12 +79,12 @@ export function declare(v: unknown, controls: Controls): v is AnswerDeclaration 
       if (
         !keys(v, 'type id label min max step initial unit') ||
         !validKey(v.id) ||
-        !ticks(v.min) ||
-        !ticks(v.max) ||
+        !decimal(v.min) ||
+        !decimal(v.max) ||
         v.min >= v.max ||
-        !ticks(v.step) ||
+        !decimal(v.step) ||
         v.step <= 0 ||
-        (v.max - v.min) / v.step > 10000.000001
+        (ticks(v.max) - ticks(v.min)) / ticks(v.step) > 10000
       )
         return false;
       const grid = { min: v.min, max: v.max, step: v.step };

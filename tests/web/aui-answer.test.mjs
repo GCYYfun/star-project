@@ -32,6 +32,8 @@ const resources = {
   }
 };
 const slider = '@ui {"type":"slider","id":"n","label":"长度","min":-1,"max":3,"step":0.25,"initial":1}';
+const fine =
+  '@ui {"type":"slider","id":"n","label":"读数","min":999999900.000009,"max":999999900.010009,"step":0.000001,"initial":999999900.000009}';
 const metric = '@ui {"type":"metric","label":"结果","value":["*","$n",60]}';
 const example = (options) => sdk.createAnswerPrompt(options).split('示例输出\n')[1];
 
@@ -142,6 +144,11 @@ test('untrusted input cannot add capabilities or unbounded work', () => {
   for (const n of [NaN, Infinity, 3.25, -1.01, '2', 0.01, 1]) assert.equal(runtime.input('n', n), null);
   assert.equal(runtime.input('n', -0.25).value, -0.25);
   assert.match(runtime.snapshot.text, /-15/);
+  const precise = compile([fine + '\n@ui {"type":"metric","label":"当前","value":"$n"}']);
+  assert.equal(precise.input('n', 999999900.00001)?.value, 999999900.00001);
+  assert.equal(precise.snapshot.text, '读数  999999900.00001\n当前  999999900.00001');
+  assert.equal(precise.input('n', 999999900.0000105), null);
+  assert.equal(compile([fine.replace('.010009', '.010010')]).snapshot.items[0].type, 'notice');
   const large = '行'.repeat(40000);
   assert.equal(
     compile([large]).snapshot.text,
@@ -433,6 +440,12 @@ test('packaged renderer hydrates and rejects untrusted resources', async (t) => 
   await button(page, '更新预览').click();
   await page.getByRole('slider', { name: '长度' }).press('ArrowRight');
   assert.match(await reading(page).innerText(), /75/);
+  await page.getByRole('textbox', { name: '回答内容' }).fill(fine);
+  await button(page, '更新预览').click();
+  const precise = page.getByRole('slider', { name: '读数' });
+  await precise.press('ArrowRight');
+  assert.equal(await precise.getAttribute('aria-valuetext'), '999999900.00001');
+  assert.ok((await reading(page).innerText()).includes('999999900.00001'));
   await fits(page);
 });
 

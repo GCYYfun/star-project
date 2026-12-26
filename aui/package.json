@@ -38,6 +38,7 @@
     "build": "vite build && svelte-package",
     "package": "svelte-kit sync && svelte-package",
     "prepack": "pnpm run package",
+    "sdk:answer": "pnpm pack --pack-destination .svelte-kit/answer-sdk && node examples/answer/build.mjs",
     "test": "cd .. && node --test --test-concurrency=1 tests/web/aui*.test.mjs",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",

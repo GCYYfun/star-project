@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,6 +14,11 @@ if (existsSync(local)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= local;
 let sdk, browser, server, urls;
 before(async () => {
   execFileSync('pnpm', ['build'], { cwd, stdio: 'inherit', timeout: 240000 });
+  execFileSync(process.execPath, ['examples/answer/build.mjs'], {
+    cwd,
+    stdio: 'inherit',
+    timeout: 90000
+  });
   const consumer = createRequire(resolve(cwd, 'package.json'));
   sdk = await import(pathToFileURL(consumer.resolve('aui/answer')));
 });
@@ -436,6 +441,44 @@ async function chat(t, options) {
   await page.clock.pauseAt(new Date(Date.now() + 5000));
   return page;
 }
+
+test('offline SDK example replays frames and preserves input without a server', async (t) => {
+  const file = (name) => resolve(cwd, '.svelte-kit/answer-sdk', name);
+  const contents = (name) => readFileSync(file(name), 'utf8').trimEnd();
+  assert.equal(contents('agent-instructions.txt'), sdk.createAnswerPrompt());
+  assert.deepEqual(JSON.parse(contents('aui-1.schema.json')), sdk.answerFrameSchema);
+  const reader = new sdk.AnswerRuntime('external-reader');
+  let changed;
+  for (const line of contents('example.ndjson').split('\n')) {
+    assert.ok(reader.receive(JSON.parse(line)));
+    changed ??= reader.input('hours', 5);
+  }
+  assert.equal(reader.snapshot.status, 'complete');
+  assert.match(reader.snapshot.text, /300 分钟/);
+
+  const page = await visit(t, narrow);
+  await page.context().setOffline(true);
+  const requests = [];
+  page.on('request', (request) => {
+    if (/^https?:/.test(request.url())) requests.push(request.url());
+  });
+  await page.goto(pathToFileURL(file('answer-demo.html')).href);
+  await button(page, '分步回放').click();
+  const view = reading(page);
+  assert.equal(await view.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await view.locator('[data-block=plot]').count(), 0);
+  await view.getByRole('slider', { name: '频率' }).press('ArrowRight');
+  await button(page, '接收下一帧').click();
+  await view.locator('[data-block=plot]').waitFor();
+  await button(page, '协议帧').click();
+  assert.match(await page.locator('pre').innerText(), /"revision": 3/);
+  await button(page, '接收下一帧').click();
+  await button(page, '接收下一帧').click();
+  await button(page, '纯文本').click();
+  assert.match(await page.locator('pre').innerText(), /3 Hz[\s\S]*6 个/);
+  await fits(page);
+  assert.deepEqual(requests, []);
+});
 
 test('packaged renderer hydrates and rejects untrusted resources', async (t) => {
   const page = await visit(t, narrow);

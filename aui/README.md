@@ -23,6 +23,8 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 [回答 SDK 与 aui/1 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
 
+执行 `pnpm --dir aui sdk:answer`，在 `aui/.svelte-kit/answer-sdk/` 获取安装包、Agent 提示、JSON Schema、示例帧和[独立使用方](examples/answer/README.md)。直接打开其中的 `answer-demo.html`，可离线逐帧接收回答、编辑声明并对照文字结果。
+
 从顶部导航进入聊天页，点击头像切换助手，选择快捷提问后可以修改内容。按 Enter 发送，Shift+Enter 换行。加号可添加图片，麦克风可录制和试听语音。右上角可以新建对话、查看历史、暂停动效或切换主题。
 
 [聊天页源码](src/routes/chat/)用 `BotAvatar`、`VoiceBeam`、`ThinkingOrb` 和 `ImageGeneration` 展示输入、等待和回复。回复来自本地示例，图片和录音不会上传。消息和草稿只保留在当前页面，离开或刷新后清空。
@@ -94,6 +96,7 @@ pnpm add aui@file:../../../aui
 
 | 导出 | 常用输入和操作 |
 | --- | --- |
+| [AnswerView](src/lib/AnswerView.svelte) | 把 `aui/answer` 的 `AnswerRuntime` 作为 `runtime` 传入。通过 `onInput` 收取本地改值，`renderItem` 替换选定的展示组件。 |
 | [AgentActivity](src/lib/AgentActivity.svelte) | AUI 组合组件。传入 `phase`、`label` 和可选的 `progress`，用默认插槽渲染正文，`actions` 放宿主按钮。公开类型为 `AgentPhase`、`AgentActivityProps`。 |
 | [ToolCall](src/lib/ToolCall.svelte) | 传入 `name`、`status` 和可公开的文本摘要。支持 `bind:open`、成功结果插槽和失败时的 `onRetry`。 |
 | [PermissionRequest](src/lib/PermissionRequest.svelte) | 传入 `title`、`scope`、`status` 和 `onDecision`。宿主校验 `allow` 或 `deny` 后更新状态。 |

@@ -72,9 +72,9 @@ requirements = ["P-0021/R2", "P-0021/R3"]
 tests = ["tests/web/aui-answer.test.mjs::untrusted input cannot add capabilities or unbounded work", "tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources"]
 
 [A36]
-method = "用 SWP SDK 校验和传递业务帧，交叉输入重放、跳版、错误身份和后续表达式，检查运行时快照、输入事件与文本。"
+method = "用 SWP SDK 校验和传递业务帧，交叉输入重放、跳版、错误身份和后续表达式，检查运行时快照、输入事件与文本。断网打开 SDK 示例，逐帧核对图表、协议和文字结果。"
 requirements = ["P-0021/R3", "P-0021/R4"]
-tests = ["tests/web/aui-answer.test.mjs::SWP carries ordered frames without resetting answers or replaying input"]
+tests = ["tests/web/aui-answer.test.mjs::SWP carries ordered frames without resetting answers or replaying input", "tests/web/aui-answer.test.mjs::offline SDK example replays frames and preserves input without a server"]
 
 [A37]
 method = "用独立宿主水合，Chat 在图解完成前调节滑块，切换会话、停止和重新生成，检查之前轮次的选择与复制内容。"

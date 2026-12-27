@@ -100,7 +100,7 @@
           <ProgramView
             {runtime}
             label={item.label}
-            source={item.source}
+            program={item}
             {disabled}
             {still}
             intro={i >= instance.existing}

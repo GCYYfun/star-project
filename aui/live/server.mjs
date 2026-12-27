@@ -9,6 +9,7 @@ import { preview } from 'vite';
 import {
   chatAnswerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
   createChatAnswerTool,
   createChatInstructions,
   hasAnswerContent,
@@ -45,7 +46,8 @@ function context() {
 
 const authoring = {
   [chatAnswerVersion]: createChatInstructions(context()),
-  [programAnswerVersion]: createChatInstructions(context(), programAnswerVersion)
+  [programAnswerVersion]: createChatInstructions(context(), programAnswerVersion),
+  [sceneAnswerVersion]: createChatInstructions(context(), sceneAnswerVersion)
 };
 
 function worker(host, file) {
@@ -77,7 +79,7 @@ function worker(host, file) {
 
 // One spare pair per explicitly started host. No thread, socket or ticket is
 // shared across actions, including concurrent submissions and retries.
-function prepare(host, version = programAnswerVersion) {
+function prepare(host, version = sceneAnswerVersion) {
   const hub = worker(host, 'gateway.py');
   const model = worker(host, host.modelScript);
   model.prepare(
@@ -85,11 +87,12 @@ function prepare(host, version = programAnswerVersion) {
       provider: host.provider,
       model: host.model,
       instructions: authoring[version],
-      textFirst: host.textFirst && version === programAnswerVersion,
+      textFirst: host.textFirst && version !== chatAnswerVersion,
+      progressive: version === sceneAnswerVersion,
       prewarm: host.prewarm
     })
   );
-  const warmLink = host.prewarm && host.textFirst && version === programAnswerVersion;
+  const warmLink = host.prewarm && host.textFirst && version !== chatAnswerVersion;
   let writer, active;
   let closed = false;
   function stop() {
@@ -185,7 +188,7 @@ function standby(host) {
   return {
     take(version) {
       // Older clients never borrow a thread with program authoring instructions.
-      if (version !== programAnswerVersion) return prepare(host, version);
+      if (version !== sceneAnswerVersion) return prepare(host, version);
       const pair = spare ?? prepare(host);
       spare = undefined;
       return pair;
@@ -213,6 +216,8 @@ async function* modelStream(model, request, timing, host, version) {
       if (typeof value === 'string') {
         if (value.trim()) timing.deltaMs ??= timing.now();
         yield value;
+      } else if (value?.stage === 'scene' && version === sceneAnswerVersion) {
+        timing.sceneSelectedMs ??= timing.now();
       } else if (value?.stage === 'ack' && timing.ackMs === undefined) {
         timing.ackMs = timing.now();
         // Dispatch the current turn before spawning workers for a future one.
@@ -265,6 +270,10 @@ async function exchange(host, input, signal, emit, timing, version) {
         hasAnswerContent(outcome.data.blocks)
       )
         timing.contentMs = timing.now();
+      for (const block of outcome.data?.blocks ?? []) {
+        if (block.type === 'stage') (timing.sceneStagesMs ??= []).push(timing.now());
+        if (block.type === 'app') timing.sceneClosedMs ??= timing.now();
+      }
       emit(outcome);
       if (!['accepted', 'running'].includes(outcome.status)) return;
     }
@@ -312,7 +321,7 @@ function middleware(host) {
       req.method !== 'POST' ||
       req.headers.origin !== 'http://' + address ||
       req.headers['content-type'] !== 'application/json' ||
-      !['2', '3'].includes(req.headers['x-aui-chat'])
+      !['2', '3', '4'].includes(req.headers['x-aui-chat'])
     )
       return res.writeHead(403).end();
     const start = performance.now();
@@ -341,7 +350,11 @@ function middleware(host) {
         controller.signal,
         (outcome) => res.write(JSON.stringify(outcome) + '\n'),
         timing,
-        req.headers['x-aui-chat'] === '3' ? programAnswerVersion : chatAnswerVersion
+        req.headers['x-aui-chat'] === '4'
+          ? sceneAnswerVersion
+          : req.headers['x-aui-chat'] === '3'
+            ? programAnswerVersion
+            : chatAnswerVersion
       );
     } catch {
       // EOF without a terminal is explicitly "unknown" on the client, never success.

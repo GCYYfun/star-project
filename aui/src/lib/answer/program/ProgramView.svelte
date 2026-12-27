@@ -4,36 +4,99 @@
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import { tick, untrack } from 'svelte';
   import type { AnswerRuntime } from '../runtime.js';
-  import { openProgram, localScene, resetProgram } from './controller.js';
-  import type { ProgramEvent, Scene } from './scene.js';
+  import type { ProgramItem } from '../protocol.js';
+  import { openProgram, localScene, resetProgram, type LiveScene } from './controller.js';
+  import type { ProgramEvent } from './scene.js';
 
   let {
     runtime,
     label,
-    source,
+    program,
     disabled,
     still,
     intro
   }: {
     runtime: AnswerRuntime;
     label: string;
-    source: string;
+    program: ProgramItem;
     disabled: boolean;
     still: boolean;
     intro: boolean;
   } = $props();
 
-  let scene = $state.raw<Scene | null | undefined>(untrack(() => localScene(runtime)));
+  let scene = $state.raw<LiveScene | null | undefined>(untrack(() => localScene(runtime)));
   let control: ReturnType<typeof openProgram> | undefined;
   let container: HTMLDivElement;
   let popup: HTMLDialogElement;
   let expanded = $state(false);
   let reveal = untrack(() => intro && !scene);
+  let existingSteps = untrack(() => (intro ? 0 : (program.steps?.length ?? 0)));
   const entries = new Set<Animation>();
   function cancelIntro() {
     for (const entry of entries) entry.cancel();
     entries.clear();
   }
+  function track(entry: Animation) {
+    entries.add(entry);
+    entry.onfinish = entry.oncancel = () => entries.delete(entry);
+  }
+
+  // Keep existing DOM and hit targets in place. Only a newly committed
+  // prefix can reveal layers; a drag, tick, or remount must not replay them.
+  async function revealLayers(previous: LiveScene, next: LiveScene) {
+    await tick();
+    if (still || disabled || !container?.isConnected || scene?.step !== next.step) return;
+    const root = expanded ? popup : container;
+    function reveal(selector: string, offset: number, count: number) {
+      const parts = Array.from(root.querySelectorAll(selector)).slice(
+        offset,
+        offset + Math.min(64, count)
+      );
+      parts.forEach((part, i) => {
+        if (!part.animate) return;
+        let frames: Keyframe[] = [
+          { opacity: 0.18, transform: 'translateY(4px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ];
+        if (part instanceof SVGElement) {
+          frames = [{ opacity: 0.12 }, { opacity: 1 }];
+          if (part instanceof SVGPathElement && part.getAttribute('fill') === 'none' && i < 16) {
+            const length = part.getTotalLength();
+            if (length > 0)
+              frames = [
+                { opacity: 0.4, strokeDasharray: String(length), strokeDashoffset: String(length) },
+                { opacity: 1, strokeDasharray: String(length), strokeDashoffset: '0' }
+              ];
+          }
+        }
+        track(
+          part.animate(frames, {
+            duration: 360,
+            delay: Math.min(100, i * 22),
+            fill: 'backwards',
+            easing: 'cubic-bezier(.2,.76,.25,1)'
+          })
+        );
+      });
+    }
+    reveal(
+      ':scope > div > .stage svg > *',
+      previous.shapes.length,
+      next.shapes.length - previous.shapes.length
+    );
+    reveal(
+      ':scope > div > .controls > *',
+      previous.controls.length,
+      next.controls.length - previous.controls.length
+    );
+    reveal(
+      ':scope > div > dl > div',
+      previous.metrics.length,
+      next.metrics.length - previous.metrics.length
+    );
+    if (previous.caption !== next.caption) reveal(':scope > .caption', 0, 1);
+  }
+
   async function expand() {
     expanded = true;
     await tick();
@@ -64,17 +127,16 @@
           easing: 'cubic-bezier(.2,.76,.25,1)'
         }
       );
-      entries.add(entry);
-      entry.onfinish = entry.oncancel = () => entries.delete(entry);
+      track(entry);
     });
     return cancelIntro;
   }
   $effect(() => {
-    if (still) cancelIntro();
+    if (still || disabled) cancelIntro();
   });
   let visible = $state(false);
   let generation = $state(0);
-  const running = $derived(visible && !still && !!scene?.animate);
+  const running = $derived(visible && !disabled && !still && !!scene?.animate);
 
   $effect(() => {
     const node = container;
@@ -101,14 +163,23 @@
     // or discard pointer events already queued behind an in-flight draw.
     void generation;
     control = untrack(() =>
-      openProgram(runtime, source, (next) => {
+      openProgram(runtime, program, (next) => {
+        const previous = scene;
         scene = next;
+        if (previous && next && next.step > Math.max(previous.step, existingSteps) && !still) {
+          void revealLayers(previous, next);
+        }
       })
     );
     return () => {
       control?.close();
       control = undefined;
     };
+  });
+
+  $effect(() => {
+    const next = program;
+    untrack(() => control?.update(next));
   });
 
   $effect(() => {
@@ -130,6 +201,7 @@
     control?.close();
     pointer = undefined;
     cursor = { x: 240, y: 150 };
+    existingSteps = program.steps?.length ?? 0;
     resetProgram(runtime);
     scene = undefined;
     generation++;
@@ -199,6 +271,10 @@
 <div
   class={{ scene: true, still }}
   data-program={scene ? 'ready' : scene === null ? 'failed' : 'loading'}
+  data-scene-step={scene?.step}
+  data-scene-target={program.steps?.length}
+  data-scene-pending={!!program.pending && !disabled && scene !== null && scene?.failed !== 'stage'}
+  data-scene-fault={scene?.failed ? true : undefined}
   bind:this={container}
 >
   {@render content(false)}
@@ -245,6 +321,14 @@
       {/if}
     </div>
   </header>
+  {#if scene?.failed}
+    <p role="status">
+      {scene.failed === 'stage' ? '未能更新交互图' : '这次操作未生效'}，保留上一次可用的画面。
+    </p>
+  {/if}
+  {#if scene?.caption}
+    <p class="caption" role="status">{scene.caption}</p>
+  {/if}
   {#if scene}
     <div {@attach (node) => untrack(() => enter(node))}>
       {#if scene.shapes.length}
@@ -356,9 +440,16 @@
       {#if scene.metrics.length}
         <dl>
           {#each scene.metrics as m}
-            <div>
+            <div class={{ meter: m.ratio !== undefined }}>
               <dt>{m.label}</dt>
-              <dd>{m.value}</dd>
+              <dd>
+                {m.value}
+                {#if m.ratio !== undefined}
+                  <span aria-hidden="true" class="track">
+                    <span style:background={m.color} style:transform={'scaleX(' + m.ratio + ')'}></span>
+                  </span>
+                {/if}
+              </dd>
             </div>
           {/each}
         </dl>
@@ -387,6 +478,34 @@
     font-size: 14px;
     min-width: 0;
   }
+  .caption {
+    line-height: 1.55;
+    margin: 2px 0 6px;
+    text-wrap: pretty;
+  }
+  .scene[data-scene-pending='true'] strong::after {
+    content: '';
+    display: inline-block;
+    vertical-align: middle;
+    margin-inline-start: 9px;
+    width: 28px;
+    height: 2px;
+    border-radius: 4px;
+    background: var(--scene-grid);
+  }
+  .scene:not(.still)[data-scene-pending='true'] strong::after {
+    background: linear-gradient(90deg, var(--scene-grid) 20%, var(--scene-blue), var(--scene-grid) 80%)
+      100% center/240% 100%;
+    animation: developing 1.6s ease-in-out infinite;
+  }
+  @keyframes developing {
+    to {
+      background-position: -70% center;
+    }
+  }
+  /* Removing a duration alone leaves transition-property: all, which
+     lets an in-flight meter keep moving after playback has been paused. */
+  .still .track span,
   .still button {
     transition: none;
   }
@@ -523,6 +642,32 @@
   }
   dl div {
     min-width: 0;
+  }
+  .meter {
+    flex: 1 1 145px;
+  }
+  .meter dd {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .track {
+    flex: 1;
+    min-width: 52px;
+    overflow: hidden;
+    background: var(--scene-grid);
+    height: 6px;
+    border-radius: 999px;
+  }
+  .track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    transform-origin: left;
+  }
+  .scene:not(.still) .track span {
+    transition: transform 220ms cubic-bezier(0.2, 0.76, 0.25, 1);
   }
   dt,
   p {

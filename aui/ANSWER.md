@@ -1,4 +1,4 @@
-# AUI 回答 SDK · aui/1、aui/2 与 aui/3
+# AUI 回答 SDK · aui/1 到 aui/4
 
 一轮回答可以先显示结论，再给读者一个滑块，接着画出由这个滑块控制的曲线。读者在曲线到达前改了数值，曲线第一次出现就采用新值。只读端可以直接展示同一轮的文字投影。
 
@@ -246,6 +246,34 @@ metric('长度', Math.round(s.x - 40));
 - 状态限 16,384 个 UTF-16 单元，输出 JSON 限 192 Ki 单元。每帧最多 1,024 条命令、5,000 个折线顶点、32 个控件和 16 个读数。返回值通过白名单重建，宿主只创建固定 SVG 元素和原生控件。失败时显示局部提示，保留其他回答，支持重置。宿主不验证模型编写的领域算法是否正确。
 - 复制和追问采用标题及可见读数，最多 1,024 个单元的程序摘要。无图形的使用方可只展示标题。自定义可信渲染器可调用 `runtime.updateProgramSummary(text)` 更新可见读数，不向模型发送源代码、内部状态或操作过程。
 
+## 可选的渐进式场景修订 4
+
+[ADR-AUI-0022](../specs/domains/aui/adrs/ADR-0022.md) 对应 `sceneAnswerVersion`、`sceneAnswerContract` 和 `sceneAnswerFrameSchema`。把上例的版本统一改成 `sceneAnswerVersion`，SWP 工具修订为 `4`。使用 `createChatInstructions(context, sceneAnswerVersion)` 获取完整规范。只想本地接入时用 `createAnswerStream(id, resources, sceneAnswerVersion)`。旧修订继续按原约定交付。
+
+```text
+拖动图形，观察宽度变化。
+@app 线段
+s.x ??= 240;
+if (e.type==='drag') s.x=Math.min(460,Math.max(40,s.x+e.dx));
+line(20,150,s.x,150,'blue',3);
+@show 左右拖动，改变终点位置
+circle(s.x,150,7,'accent');
+if(button('more','延长')) s.x=Math.min(460,s.x+20);
+@show 也可以逐次延长
+metric('长度',Math.round(s.x-20));
+@end
+```
+
+- 第一段在 `@app` 标题后开始。在独占一行的 `@show` 前闭合所有语句，确保到这里为止程序能执行并产生可见结果。可附 120 个 UTF-16 单元以内的一句说明。每段只写新增代码，变量共享同一词法作用域。首段可直接操作，后续更新用同一组稳定的控件 ID。
+- 新增的块为 `{type:'stage', label, index, source, caption?}`。标题必须匹配，编号从 1 连续增长，非空增量以换行结尾。最多七次 `@show`，加上 `@end` 提交的尾段。`app.source` 只包含最后的增量，有前段才允许空串收尾。没有 `@show` 时仍要等整个程序闭合。所有段共用一个程序预算。回执预算保留标题、各段和结尾，超出其余额度的正文合入后续帧。
+- 第一段之后可在程序行间用 `@say ` 加一段原样文字和换行，由宿主串行写入并行生成的解释。它只产生普通 `text` 块，内容不会被当作 JS 或再次编译为指令。同一图下方的解释持续增长，后续段仍更新原图。未明确分隔的程序体不作为正文。
+- 运行时在同一 `ProgramItem` 保留累计 `source`、分段结束位置 `steps` 和 `pending`。多个段共用一个回执也要按序验证。初始事件为 `init`，扩展用 `render`，只在真实输入时执行相应修改。用 `??=` 初始化状态，单个动作只处理一次。后段改变已有状态后在同一调度时限内以 `render` 重绘，保持之前的图层与新读数一致。普通手动交互不重播入场。减少动态、暂停或停止会取消入场。
+- 一段失败则放弃该段和依赖它的后续段，保留最后有效的画面和状态，允许手动操作。单次操作失败只回滚这次输入，后续有效段仍可到达。自动更新出错后暂停，直至有新的有效输入或场景段。没有可用段时提示局部错误。停止或传输失败冻结最后一帧。跨轮只投影标题、可见讲解和读数。宿主可以监测 `data-scene-step`、`data-scene-target`、`data-scene-pending` 和 `data-scene-fault`，首个 `ready` 表示第一段已经可用。
+- 通用正交投影 `const P=orbit()` 支持 `P.axes(length, labels)`、`P.vector(v, color, width)`、`P.ring(normal, radius, color, width, center)`、`P.box(size, center, color)`、`P.ellipsoid(radii, center, color)`。长方体尺寸和椭球半轴按三个方向给出，中心默认原点。它们在原来的虚拟机内生成路径，沿用同一输出校验和预算。
+
+- `flow(labels, y, selected, color)` 在指定高度排布至多 12 个短标签及其连线，返回节点中心坐标。`meter(label, fraction, color)` 在画布外显示有数值的横条，比例限 0 至 1，与 `metric` 共享 16 项读数预算。
+- `sequence(id, initial, operations, preset = [])` 从一组具名纯函数创建添加、删除末项和清空按钮，按当前顺序对初值依次应用函数。返回 `{steps, value}`。`id` 用字母开头，至多 39 位，允许英文字母、数字、下划线和短横线。至多 16 种变换和 8 个步骤，仍适用全图的控件总数限制。函数仅在虚拟机内有效，只有有序步骤名保存在本地状态中。
+
 ### 复验
 
-在完整 Star Space 工作区安装锁定依赖，执行 `pnpm --filter @star/swp build` 和 `uv run --frozen star-verify run P-0021`。分离工作树的直接测试可以把 `STAR_SWP_WORKSPACE` 指向有已构建 SWP SDK 和 Python 环境的工作区，执行 `node --test tests/web/aui-answer.test.mjs`。浏览器验收还需根项目的 Playwright 及 Chromium。实验依赖位于独立的 `experiments/openui`，不参与 SDK 的构建和运行。
+在完整 Star Space 工作区安装锁定依赖，执行 `pnpm --filter @star/swp build` 和 `uv run --frozen star-verify run P-0021`。分离工作树的直接测试可以把 `STAR_SWP_WORKSPACE` 指向有已构建 SWP SDK 和 Python 环境的工作区，执行 `node --test tests/web/aui-answer.test.mjs`。修订 4 另用 `uv run --frozen star-verify run P-0029`，覆盖分段、连续交互和并行解释。浏览器验收还需根项目的 Playwright 及 Chromium。实验依赖位于独立的 `experiments/openui`，不参与 SDK 的构建和运行。

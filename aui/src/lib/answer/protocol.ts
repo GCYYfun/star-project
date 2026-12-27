@@ -2,10 +2,17 @@
 export const answerVersion = 'aui/1' as const;
 export const chatAnswerVersion = 'aui/2' as const;
 export const programAnswerVersion = 'aui/3' as const;
-export type ChatAnswerVersion = typeof chatAnswerVersion | typeof programAnswerVersion;
+export const sceneAnswerVersion = 'aui/4' as const;
+export type ChatAnswerVersion =
+  typeof chatAnswerVersion | typeof programAnswerVersion | typeof sceneAnswerVersion;
 export type AnswerVersion = typeof answerVersion | ChatAnswerVersion;
 export function checkVersion(version: AnswerVersion): AnswerVersion {
-  if (version !== answerVersion && version !== chatAnswerVersion && version !== programAnswerVersion)
+  if (
+    version !== answerVersion &&
+    version !== chatAnswerVersion &&
+    version !== programAnswerVersion &&
+    version !== sceneAnswerVersion
+  )
     throw new TypeError('Unsupported answer version');
   return version;
 }
@@ -49,11 +56,27 @@ export type AnswerDeclaration =
   | { type: 'detail'; selection: string; label: string };
 
 export type AnswerProgram = { type: 'app'; label: string; source: string };
+/** One complete contribution to the single drawing in an aui/4 answer. */
+export type AnswerStage = {
+  type: 'stage';
+  label: string;
+  index: number;
+  source: string;
+  caption?: string;
+};
+/** Local offsets make it possible to validate each prefix even for a batched frame. */
+export type SceneStep = { end: number; caption?: string };
+export type ProgramItem = AnswerProgram & {
+  steps?: readonly SceneStep[];
+  pending?: boolean;
+  summary?: string;
+};
 type Building = { type: 'building'; label: string };
 
 export type AnswerBlock =
   | Building
   | AnswerProgram
+  | AnswerStage
   | { type: 'text'; text: string }
   | { type: 'notice'; reason: 'invalid' | 'limit' | 'incomplete' }
   | AnswerDeclaration;
@@ -88,7 +111,7 @@ export type AnswerInput = {
 
 export type AnswerItem =
   | Building
-  | (AnswerProgram & { summary?: string })
+  | ProgramItem
   | { type: 'text'; text: string }
   | AnswerBars
   | { type: 'notice'; text: string }
@@ -124,6 +147,7 @@ export type AnswerSnapshot = {
 export const limits = {
   source: 32768,
   program: 16384,
+  stages: 7,
   summary: 1024,
   declaration: 2048,
   declarations: 64,
@@ -131,6 +155,12 @@ export const limits = {
   slots: 12,
   bars: 12
 };
+
+export function blockLimit(version: AnswerVersion) {
+  const extra =
+    version === sceneAnswerVersion ? 3 + 2 * limits.stages : version === programAnswerVersion ? 3 : 2;
+  return 2 * limits.declarations + extra;
+}
 
 export function validAnswerId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-zA-Z0-9][\w.:-]{0,127}$/.test(id);

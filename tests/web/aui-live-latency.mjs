@@ -83,6 +83,26 @@ try {
             }
             return false;
           }
+          function visibleDrawing(program) {
+            const bounds = program.closest('[role=log]').getBoundingClientRect();
+            return Array.from(program.querySelectorAll('button.stage svg > *')).some((node) => {
+              if (!node.checkVisibility({ opacityProperty: true })) return false;
+              const box = node.getBoundingClientRect();
+              const style = getComputedStyle(node);
+              if (
+                style.fill === 'none' &&
+                (style.stroke === 'none' || Number.parseFloat(style.strokeWidth) === 0)
+              )
+                return false;
+              return (
+                (box.width || box.height) &&
+                box.bottom >= Math.max(bounds.top, 0) &&
+                box.top <= Math.min(bounds.bottom, innerHeight) &&
+                box.left < innerWidth &&
+                box.right > 0
+              );
+            });
+          }
           document.addEventListener(
             'keydown',
             (event) => {
@@ -98,7 +118,26 @@ try {
                   )
                     sample.visibleMs = ms;
                   if (answer.querySelector('[data-block="building"]')) sample.buildingMs ??= ms;
-                  if (answer.querySelector('[data-program="ready"]')) sample.programReadyMs ??= ms;
+                  const program = answer.querySelector('[data-program]');
+                  const scene = program?.dataset;
+                  const step = Number(scene?.sceneStep);
+                  const target = Number(scene?.sceneTarget);
+                  if (scene?.program === 'ready') {
+                    sample.programReadyMs ??= ms;
+                    if (sample.drawingMs === undefined && visibleDrawing(program)) sample.drawingMs = ms;
+                    if (target > 0 && step > 0) {
+                      (sample.stagesMs ??= {})[step] ??= ms;
+                      if (scene.scenePending === 'false' && step === target && !scene.sceneFault)
+                        sample.lastStageMs ??= sample.stagesMs[step];
+                    }
+                    if (
+                      !sample.narrationMs &&
+                      firstGlyphVisible(
+                        answer.querySelector('[data-block=app] ~ [data-block=text] .text')
+                      )
+                    )
+                      sample.narrationMs = ms;
+                  }
                   if (
                     answer.querySelector(
                       '[data-block]:not([data-block="text"],[data-block="app"],[data-block="building"],[data-block="notice"])'
@@ -107,14 +146,22 @@ try {
                     sample.componentMs ??= ms;
                   if (answer.dataset.auiAnswer !== 'streaming') {
                     sample.finishedMs ??= ms;
-                    const program = answer.querySelector('[data-program]');
+                    const waitingForStage =
+                      answer.dataset.auiAnswer === 'complete' &&
+                      scene?.program === 'ready' &&
+                      !scene.sceneFault &&
+                      target > step;
                     // A short answer may finish before the first visible animation frame.
                     const waitForPaint =
                       sample.visibleMs === undefined &&
                       ms - sample.finishedMs < 500 &&
                       answer.querySelector('[data-block="text"] .text')?.textContent.trim();
-                    if (!waitForPaint && (!program || program.dataset.program !== 'loading')) {
-                      sample.programFailed = program?.dataset.program === 'failed';
+                    if (
+                      !waitForPaint &&
+                      !waitingForStage &&
+                      (answer.dataset.auiAnswer !== 'complete' || scene?.program !== 'loading')
+                    ) {
+                      sample.programFailed = scene?.program === 'failed' || !!scene?.sceneFault;
                       sample.measured = true;
                       return;
                     }

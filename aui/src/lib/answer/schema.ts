@@ -2,6 +2,8 @@ import {
   answerVersion,
   chatAnswerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
+  blockLimit,
   freeze,
   limits,
   type AnswerVersion,
@@ -98,12 +100,26 @@ function schema(status?: AnswerStatus, version: AnswerVersion = answerVersion): 
               oneOf: [
                 ...definitions.block.oneOf,
                 bars,
-                ...(version === programAnswerVersion
+                ...(version === sceneAnswerVersion
                   ? [
                       block('building', { label }),
-                      block('app', { label, source: string(limits.program) })
+                      block(
+                        'stage',
+                        {
+                          label,
+                          index: { type: 'integer', minimum: 1, maximum: limits.stages },
+                          source: string(limits.program)
+                        },
+                        { caption: label }
+                      ),
+                      block('app', { label, source: { type: 'string', maxLength: limits.program } })
                     ]
-                  : [])
+                  : version === programAnswerVersion
+                    ? [
+                        block('building', { label }),
+                        block('app', { label, source: string(limits.program) })
+                      ]
+                    : [])
               ]
             }
           },
@@ -118,7 +134,7 @@ function schema(status?: AnswerStatus, version: AnswerVersion = answerVersion): 
       blocks: {
         type: 'array',
         minItems: status === 'streaming' ? 1 : 0,
-        maxItems: 2 * limits.declarations + (version === programAnswerVersion ? 3 : 2),
+        maxItems: blockLimit(version),
         items: { $ref: '#/$defs/block' }
       }
     }
@@ -151,3 +167,9 @@ export const programAnswerContract = freeze({
   output_schema: schema('complete', programAnswerVersion)
 });
 export const programAnswerFrameSchema = frameSchema(programAnswerVersion);
+
+export const sceneAnswerContract = freeze({
+  update: { mode: 'delta' as const, schema: schema('streaming', sceneAnswerVersion) },
+  output_schema: schema('complete', sceneAnswerVersion)
+});
+export const sceneAnswerFrameSchema = frameSchema(sceneAnswerVersion);

@@ -6,6 +6,7 @@
     AnswerRuntime,
     answerVersion,
     programAnswerVersion,
+    sceneAnswerVersion,
     type AnswerFrame,
     type AnswerResources,
     type AnswerVersion
@@ -102,6 +103,26 @@
         '@end',
         '底面每增加一条边，上下各多一条棱，连接两个底面的侧棱也多一条。'
       ]
+    },
+    {
+      name: '分段几何',
+      version: sceneAnswerVersion,
+      question: '改变长方体的宽度，内切椭球占比会变吗？',
+      source: [
+        '先拖动观察长方体，再试试改变宽度。',
+        '@app 空间几何',
+        's.w=slider("width","宽度",1,2,0.1,s.w??1.6);',
+        'const P=orbit(240,150,87);',
+        'P.box([s.w,1.2,1]);',
+        '@show 拖动旋转，或调整宽度',
+        'P.ellipsoid([s.w/2,.6,.5],[0,0,0],"accent");',
+        '@show 椭球与六个面相切',
+        'metric("长方体体积",(s.w*1.2).toFixed(2));',
+        'metric("内切椭球体积",(Math.PI*s.w*.2).toFixed(2));',
+        'metric("体积比",(100*Math.PI/6).toFixed(2)+"%");',
+        '@end',
+        '三个方向的尺度在比值中约去，体积比始终为 π/6。'
+      ]
     }
   ];
   const panels = ['模型输出', '协议帧', '纯文本'];
@@ -130,7 +151,10 @@
     const control = output.findIndex((frame) =>
       frame.blocks.some(
         (block) =>
-          block.type === 'slider' || block.type === 'app' || (block.type === 'intervals' && block.id)
+          block.type === 'slider' ||
+          block.type === 'stage' ||
+          block.type === 'app' ||
+          (block.type === 'intervals' && block.id)
       )
     );
     const count = step ? Math.max(1, control + 1) : output.length;
@@ -148,7 +172,7 @@
   function select(exampleToShow: Example) {
     example = exampleToShow;
     source = example.source.join('\n');
-    start();
+    start(example.version === sceneAnswerVersion);
   }
   untrack(() => start());
 </script>
@@ -172,7 +196,7 @@
   <div class="workspace">
     <article>
       <h1>{applied === example.source.join('\n') ? example.question : '自定义回答'}</h1>
-      <AnswerView {runtime} paused />
+      <AnswerView {runtime} paused={example.version === sceneAnswerVersion ? undefined : true} />
       <div class="controls">
         {#if pending}
           <button class="solid" onclick={receiveNext}>接收下一帧</button>
@@ -202,9 +226,11 @@
           <span>
             {dirty
               ? '有未应用的修改'
-              : example.version === programAnswerVersion
-                ? '可编辑正文、@ui 和 @app'
-                : '可编辑正文和 @ui 指令'}
+              : example.version === sceneAnswerVersion
+                ? '可编辑分段程序和 @show 讲解'
+                : example.version === programAnswerVersion
+                  ? '可编辑正文、@ui 和 @app'
+                  : '可编辑正文和 @ui 指令'}
           </span>
           <button class="quiet" disabled={!source.trim()} onclick={() => start()}>应用并重放</button>
         </div>

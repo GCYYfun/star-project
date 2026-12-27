@@ -46,6 +46,9 @@
             {names[item.type]}{#if 'label' in item}
               · {item.label}{:else if item.type === 'image'}
               · {item.alt}{/if}
+            {#if item.type === 'app' && item.steps}
+              · 已接收 {item.steps.length} 段{item.pending ? '，仍在生成' : ''}
+            {/if}
           </span>
         </li>
       {/each}

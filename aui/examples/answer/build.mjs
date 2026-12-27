@@ -6,6 +6,8 @@ import {
   answerFrameSchema,
   chatAnswerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
+  sceneAnswerFrameSchema,
   programAnswerFrameSchema,
   chatAnswerFrameSchema,
   createAnswerPrompt,
@@ -79,6 +81,8 @@ write('AnswerLab.svelte', read('examples/answer/AnswerLab.svelte'));
 write('agent-instructions.txt', prompt + '\n');
 write('agent-instructions-v2.txt', createAnswerPrompt({}, chatAnswerVersion) + '\n');
 write('agent-instructions-v3.txt', createAnswerPrompt({}, programAnswerVersion) + '\n');
+write('agent-instructions-v4.txt', createAnswerPrompt({}, sceneAnswerVersion) + '\n');
+write('aui-4.schema.json', JSON.stringify(sceneAnswerFrameSchema, null, 2) + '\n');
 write('aui-3.schema.json', JSON.stringify(programAnswerFrameSchema, null, 2) + '\n');
 write('aui-1.schema.json', JSON.stringify(answerFrameSchema, null, 2) + '\n');
 write('aui-2.schema.json', JSON.stringify(chatAnswerFrameSchema, null, 2) + '\n');

@@ -82,6 +82,7 @@
 | [P-0026 Responses 直连](proposals/P-0026-aui-responses.md) · accepted | [RFC-AUI-0019 模型路径](domains/aui/rfcs/RFC-0019.md) · accepted | [ADR-AUI-0019 显式直连](domains/aui/adrs/ADR-0019.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B21、B24、B25、A44 · [在线复测](../aui/LIVE.md) |
 | [P-0027 可编程回答](proposals/P-0027-aui-programs.md) · accepted | [RFC-AUI-0020 隔离计算](domains/aui/rfcs/RFC-0020.md) · accepted | [ADR-AUI-0020 可选修订](domains/aui/adrs/ADR-0020.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B19、B22、B26–B27、A45–A47 · [回答协议](../aui/ANSWER.md) |
 | [P-0028 文字先行](proposals/P-0028-aui-text-first.md) · accepted | [RFC-AUI-0021 生成时序](domains/aui/rfcs/RFC-0021.md) · accepted | [ADR-AUI-0021 有序续写](domains/aui/adrs/ADR-0021.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B21、B23–B26、B28、A48–A49 · [首字实测](../aui/LIVE.md) |
+| [P-0029 渐进式场景](proposals/P-0029-aui-progressive-scenes.md) · accepted | [RFC-AUI-0022 交付顺序](domains/aui/rfcs/RFC-0022.md) · accepted | [ADR-AUI-0022 闭合段](domains/aui/adrs/ADR-0022.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B19、B23、B26–B29、A50–A52 · [回答协议](../aui/ANSWER.md) |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

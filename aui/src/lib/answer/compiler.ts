@@ -1,6 +1,7 @@
 import {
   answerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
   validText,
   checkVersion,
   type AnswerVersion,
@@ -31,7 +32,7 @@ export class AnswerCompiler {
   #sent = 0;
   #fence = '';
   #started = false;
-  #app?: { label: string; source: string };
+  #app?: { label: string; source: string; index: number; size: number };
   #blocks: AnswerBlock[] = [];
 
   constructor(answerId: string, version: AnswerVersion = answerVersion) {
@@ -40,8 +41,13 @@ export class AnswerCompiler {
     this.#version = checkVersion(version);
   }
 
-  push(delta: string): AnswerFrame | null {
+  push(delta: string, options?: { waitForScene?: boolean }): AnswerFrame | null {
     this.#read(delta);
+    if (
+      options?.waitForScene &&
+      !this.#blocks.some((b) => b.type === 'stage' || b.type === 'app' || b.type === 'building')
+    )
+      return null;
     return this.#blocks.length ? this.#frame('streaming') : null;
   }
 
@@ -95,20 +101,66 @@ export class AnswerCompiler {
   // Hide unfinished programs, including malformed and duplicate ones. A code
   // line can never be mistaken for another UI declaration or normal prose.
   #program(end: AnswerStatus | 'newline') {
-    if (this.#version !== programAnswerVersion || this.#fence) return false;
-    const line = this.#line;
+    const progressive = this.#version === sceneAnswerVersion;
+    if ((!progressive && this.#version !== programAnswerVersion) || this.#fence) return false;
+    const line = progressive && !this.#app ? this.#line.trimStart() : this.#line;
     if (end === 'streaming' && (this.#app || appMarker.startsWith(line) || line.startsWith(appMarker)))
       return true;
     if (this.#app) {
-      if (line.trim() !== '@end') {
-        this.#app.source += line.replace(/\r$/, '') + '\n';
+      const app = this.#app;
+      const marker = line.trim();
+      // A parallel explanation is plain text. Only explicit, complete
+      // narration lines can cross the boundary while the program is open.
+      if (progressive && app.index && line.startsWith('@say ')) {
+        if (app.label && end === 'newline')
+          this.#text(
+            line
+              .slice(5)
+              .replace(/\r$/, '')
+              .replace(/[\uD800-\uDFFF]/gu, '\uFFFD')
+          );
         return true;
       }
-      const { label: name, source } = this.#app;
+      if (progressive && /^@show(?:\s|$)/u.test(marker)) {
+        if (end === 'stopped' || end === 'error') return true;
+        const caption = marker.slice(5).trim();
+        const source = app.source;
+        app.source = '';
+        // A bad segment poisons the remaining source, never the prose after
+        // @end. In particular don't join later code across a missing stage.
+        if (
+          !app.label ||
+          !validText(source, limits.program - app.size) ||
+          !source.trim() ||
+          app.index >= limits.stages ||
+          (caption && !label(caption))
+        ) {
+          app.label = '';
+          return true;
+        }
+        app.size += source.length;
+        this.#blocks.push({
+          type: 'stage',
+          label: app.label,
+          index: ++app.index,
+          source,
+          ...(caption ? { caption } : {})
+        });
+        return true;
+      }
+      if (marker !== '@end') {
+        app.source += line.replace(/\r$/, '') + '\n';
+        return true;
+      }
+      const name = app.label;
+      const source = app.index && !app.source.trim() ? '' : app.source;
       this.#app = undefined;
       if (end === 'stopped' || end === 'error')
         this.#blocks.push({ type: 'notice', reason: 'incomplete' });
-      else if (name && validText(source, limits.program) && source.trim())
+      else if (
+        name &&
+        ((app.index && !source) || (validText(source, limits.program - app.size) && source.trim()))
+      )
         this.#blocks.push({ type: 'app', label: name, source });
       else this.#blocks.push({ type: 'notice', reason: 'invalid' });
       return true;
@@ -120,10 +172,17 @@ export class AnswerCompiler {
     }
     const name = line.slice(appMarker.length).trim();
     const valid = !this.#started && label(name);
-    this.#app = { label: valid ? name : '', source: '' };
+    this.#app = { label: valid ? name : '', source: '', index: 0, size: 0 };
     this.#started = true;
     if (valid) this.#blocks.push({ type: 'building', label: name });
     return true;
+  }
+
+  #text(text: string) {
+    if (!text) return;
+    const last = this.#blocks.at(-1);
+    if (last?.type === 'text') last.text += text;
+    else this.#blocks.push({ type: 'text', text });
   }
 
   #flush(end: AnswerStatus | 'newline') {
@@ -163,11 +222,7 @@ export class AnswerCompiler {
       line.slice(this.#sent, count).replace(/[\uD800-\uDFFF]/gu, '\uFFFD') +
       (end === 'newline' ? '\n' : '');
     this.#sent = count;
-    if (text) {
-      const last = this.#blocks.at(-1);
-      if (last?.type === 'text') last.text += text;
-      else this.#blocks.push({ type: 'text', text });
-    }
+    this.#text(text);
 
     if (end === 'newline') {
       const run = /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ''));

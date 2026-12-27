@@ -454,6 +454,11 @@ test('offline SDK example replays frames and preserves input without a server', 
     sdk.createAnswerPrompt({}, sdk.programAnswerVersion)
   );
   assert.deepEqual(JSON.parse(contents('aui-3.schema.json')), sdk.programAnswerFrameSchema);
+  assert.deepEqual(JSON.parse(contents('aui-4.schema.json')), sdk.sceneAnswerFrameSchema);
+  assert.equal(
+    contents('agent-instructions-v4.txt'),
+    sdk.createAnswerPrompt({}, sdk.sceneAnswerVersion)
+  );
   const reader = new sdk.AnswerRuntime('external-reader');
   let changed;
   for (const line of contents('example.ndjson').split('\n')) {
@@ -503,6 +508,18 @@ test('offline SDK example replays frames and preserves input without a server', 
   assert.deepEqual(await values.allInnerTexts(), ['12', '18', '8']);
   assert.match(await page.locator('pre').innerText(), /棱\s+18/);
   assert.doesNotMatch(await page.locator('pre').innerText(), /@app|s\.n|orbit/);
+  await button(page, '分段几何').click();
+  await app.locator('input[aria-label="宽度"]').press('ArrowRight');
+  await app.getByText('1.7', { exact: true }).waitFor();
+  const before = await drawing.locator('path').count();
+  await button(page, '接收下一帧').click();
+  await app.getByText('椭球与六个面相切').waitFor();
+  assert.ok((await drawing.locator('path').count()) > before);
+  await button(page, '接收下一帧').click();
+  await app.locator('dd').getByText('52.36%', { exact: true }).waitFor();
+  assert.deepEqual(await values.allInnerTexts(), ['2.04', '1.07', '52.36%']);
+  await button(page, '接收下一帧').click();
+  assert.equal(await view.getAttribute('data-aui-answer'), 'complete');
   await fits(page);
   assert.deepEqual(requests, []);
 });

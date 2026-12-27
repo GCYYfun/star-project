@@ -245,3 +245,18 @@ tests = ["tests/web/aui-live.test.mjs::text first overlaps explanation and full 
 method = "投递首段伪指令、跳过开场、上游出错和中途停止，检查终态、已读文字、请求数与权限，复核旧单请求入口。"
 requirements = ["P-0028/R1", "P-0028/R2"]
 tests = ["tests/web/aui-live.test.mjs::text first never executes opening directives or retries interrupted calls", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]
+
+[A50]
+method = "用与实测无关的图形逐字符切分，对照整段、混排和围栏。检查累计预算、闭合、序号、版本隔离及 SWP 剩余回执。"
+requirements = ["P-0029/R1", "P-0029/R2"]
+tests = ["tests/web/aui-live.test.mjs::scene stages are bounded append-only deltas across arbitrary splits"]
+
+[A51]
+method = "在真实 SWP、浏览器和隔离 VM 之间挂起分片。操作局部控件并跨段检查状态、焦点、动画、放大、错误保留、重置与取消。"
+requirements = ["P-0029/R1", "P-0029/R2"]
+tests = ["tests/web/aui-live.test.mjs::live scene upgrades preserve manual input, motion and the last good frame"]
+
+[A52]
+method = "固定 Responses 分片验证绘制与解释并行、旧版、权限和继续提问。按 LIVE.md 在真实 Luna 会话验证两题，记录首次可见与操作，原速查看动作与逻辑偏差。"
+requirements = ["P-0029/R1", "P-0029/R2", "P-0029/R3"]
+tests = ["tests/web/aui-live.test.mjs::Luna can select a progressive scene and explain it within one SWP answer", "tests/web/aui-live.test.mjs::text first never executes opening directives or retries interrupted calls"]

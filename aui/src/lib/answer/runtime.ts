@@ -2,6 +2,9 @@ import { AnswerCompiler } from './compiler.js';
 import {
   answerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
+  blockLimit,
+  type ProgramItem,
   checkVersion,
   type AnswerVersion,
   freeze,
@@ -31,6 +34,8 @@ type Budget = {
   declarations: number;
   plots: number;
   limited: boolean;
+  stages: number;
+  programSize: number;
   program?: string | null; // undefined → pending label → null (resolved)
 };
 
@@ -65,10 +70,17 @@ function checked(
   const result: AnswerBlock[] = [];
   for (const b of blocks) {
     if (budget.limited || !record(b)) return null;
-    if (typeof budget.program === 'string' && b.type !== 'app' && b.type !== 'notice') return null;
+    if (
+      typeof budget.program === 'string' &&
+      b.type !== 'app' &&
+      b.type !== 'stage' &&
+      !(b.type === 'text' && version === sceneAnswerVersion && budget.stages > 0) &&
+      b.type !== 'notice'
+    )
+      return null;
     if (b.type === 'building') {
       if (
-        version !== programAnswerVersion ||
+        (version !== programAnswerVersion && version !== sceneAnswerVersion) ||
         budget.program !== undefined ||
         !keys(b, 'type label') ||
         !label(b.label)
@@ -84,17 +96,39 @@ function checked(
       result.push({ type: 'text', text: b.text });
       continue;
     }
-    if (b.type === 'app') {
+    if (b.type === 'stage' || b.type === 'app') {
+      const stage = b.type === 'stage';
+      const closeOnly = !stage && budget.stages > 0 && b.source === '';
       if (
-        version !== programAnswerVersion ||
         typeof budget.program !== 'string' ||
         b.label !== budget.program ||
-        !keys(b, 'type label source') ||
-        !validText(b.source, limits.program) ||
-        !b.source.trim() ||
-        (budget.characters += b.source.length) > limits.source
+        typeof b.source !== 'string' ||
+        !keys(b, stage ? 'type label index source caption' : 'type label source') ||
+        (!closeOnly && (!validText(b.source, limits.program - budget.programSize) || !b.source.trim()))
       )
         return null;
+      budget.programSize += b.source.length;
+      if ((budget.characters += b.source.length) > limits.source) return null;
+      if (stage) {
+        if (
+          version !== sceneAnswerVersion ||
+          b.index !== budget.stages + 1 ||
+          budget.stages >= limits.stages ||
+          !b.source.endsWith('\n') ||
+          (Object.hasOwn(b, 'caption') && !label(b.caption))
+        )
+          return null;
+        const caption = typeof b.caption === 'string' ? b.caption : '';
+        if ((budget.characters += caption.length) > limits.source) return null;
+        result.push({
+          type: 'stage',
+          label: budget.program,
+          index: ++budget.stages,
+          source: b.source,
+          ...(caption ? { caption } : {})
+        });
+        continue;
+      }
       budget.program = null;
       result.push({ type: 'app', label: b.label, source: b.source });
     } else if (b.type === 'notice') {
@@ -129,9 +163,16 @@ export class AnswerRuntime {
   readonly #resources: ReturnType<typeof bindResources>;
   readonly #values: Values = new Map();
   readonly #subscribers = new Set<Subscriber>();
-  readonly #blocks: AnswerBlock[] = [];
+  readonly #blocks: (Exclude<AnswerBlock, { type: 'stage' | 'app' }> | ProgramItem)[] = [];
   #controls: Controls = new Map();
-  #budget: Budget = { characters: 0, declarations: 0, plots: 0, limited: false };
+  #budget: Budget = {
+    characters: 0,
+    declarations: 0,
+    plots: 0,
+    limited: false,
+    stages: 0,
+    programSize: 0
+  };
   #snapshot: AnswerSnapshot;
   #summary?: string;
 
@@ -171,7 +212,7 @@ export class AnswerRuntime {
       !status(frame.status) ||
       !Array.isArray(frame.blocks) ||
       (!frame.blocks.length && frame.status === 'streaming') ||
-      frame.blocks.length > 2 * limits.declarations + (this.#version === programAnswerVersion ? 3 : 2)
+      frame.blocks.length > blockLimit(this.#version)
     )
       return false;
     const controls = new Map(this.#controls);
@@ -193,6 +234,33 @@ export class AnswerRuntime {
         items.pop();
       }
       const last = this.#blocks.at(-1);
+      // Narration can grow below the same card while more stages arrive.
+      const slot = this.#blocks.length - (last?.type === 'text' ? 2 : 1);
+      const candidate = this.#blocks[slot];
+      const prior = candidate?.type === 'app' && candidate.pending ? candidate : undefined;
+      if (block.type === 'stage' || (prior && (block.type === 'app' || block.type === 'notice'))) {
+        // Keep the original card, including its virtual machine and input
+        // bindings. Frames contain deltas, snapshots contain replay boundaries.
+        const tail = block.type === 'stage' || block.type === 'app' ? block.source : '';
+        const source = (prior?.source ?? '') + tail;
+        const steps = [...(prior?.steps ?? [])];
+        if (tail)
+          steps.push({
+            end: source.length,
+            ...(block.type === 'stage' && block.caption ? { caption: block.caption } : {})
+          });
+        const app: ProgramItem = {
+          type: 'app',
+          label: block.type === 'stage' ? block.label : prior!.label,
+          source,
+          steps,
+          pending: block.type === 'stage'
+        };
+        const position = prior ? slot : this.#blocks.length;
+        this.#blocks[position] = app;
+        items[position] = this.#summary ? { ...app, summary: this.#summary } : app;
+        if (block.type !== 'notice') continue;
+      }
       if (last?.type === 'text' && block.type === 'text') {
         this.#blocks.pop();
         items.pop();
@@ -258,7 +326,11 @@ export class AnswerRuntime {
     if (this.#snapshot.status === 'streaming')
       this.#publish(
         this.#snapshot.items.map((item) =>
-          item.type === 'building' ? { type: 'notice', text: '这部分内容未接收完整' } : item
+          item.type === 'building'
+            ? { type: 'notice', text: '这部分内容未接收完整' }
+            : item.type === 'app' && item.pending
+              ? { ...item, pending: false }
+              : item
         ),
         reason,
         this.#snapshot.revision

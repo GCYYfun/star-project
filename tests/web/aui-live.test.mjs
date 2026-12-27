@@ -414,10 +414,10 @@ test('cold startup fails promptly and waits for explicit retry', async (t) => {
     await closed;
   });
   const url = await address(child);
-  async function askCold() {
+  async function askCold(revision = '2') {
     const result = await fetch(url + '/__aui/answer', {
       method: 'POST',
-      headers: { origin: url, 'content-type': 'application/json', 'x-aui-chat': '2' },
+      headers: { origin: url, 'content-type': 'application/json', 'x-aui-chat': revision },
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         id: 'chat-' + randomUUID(),
@@ -447,6 +447,19 @@ test('cold startup fails promptly and waits for explicit retry', async (t) => {
       .split('\n')
       .map((line) => line.split(' ')[1]),
     ['prepared', 'turn', 'closed']
+  );
+  writeFileSync(
+    join(dir, 'plan.json'),
+    JSON.stringify({ key: 'legacy', steps: ['@app 图\n', 'circle(20,20,10);\n@end\n'] })
+  );
+  const legacy = await askCold('3');
+  assert.equal(legacy.at(-1).status, 'completed');
+  assert.equal(legacy.at(-1).data.version, 'aui/3');
+  assert.ok(
+    legacy
+      .slice(1)
+      .flatMap((r) => r.data.blocks)
+      .some((b) => b.type === 'app')
   );
 });
 
@@ -531,7 +544,7 @@ test('live chat streams model choices through SWP and scopes followups', async (
   for (const [i, o] of outcomes.entries()) {
     assert.equal(o.sequence, i);
     assert.deepEqual(o.refs, [sent[0].id]);
-    if (i) assert.equal(o.data.version, 'aui/3');
+    if (i) assert.equal(o.data.version, 'aui/4');
   }
   await button(page, '复制回复').click();
   await button(page, '已复制').waitFor();
@@ -989,7 +1002,7 @@ test('programs stream over SWP and report only visible readings on followup', as
     ['text', 'slider', 'building', 'app', 'metric', 'text']
   );
   assert.equal(blocks[3].source, drawing + '\n');
-  assert.ok(frames.slice(1).every((o, i) => o.data.version === 'aui/3' && o.data.revision === i + 1));
+  assert.ok(frames.slice(1).every((o, i) => o.data.version === 'aui/4' && o.data.revision === i + 1));
   assert.match(read('sketch.thread').developerInstructions, /@app /);
   assert.equal(sent.length, 1);
   await button(page, '新对话').click();
@@ -1282,4 +1295,325 @@ test('text first never executes opening directives or retries interrupted calls'
     await page.locator('main').innerText(),
     /迟到文字|PRIVATE|offline-only-test-value/
   );
+});
+
+const firstLayer = [
+  's.x ??= 100;',
+  "if (button('move','右移')) s.x+=10;",
+  "circle(s.x,150,9,'blue');",
+  '@show 移动蓝点',
+  ''
+].join('\n');
+const nextLayer = [
+  "line(0,150,s.x,150,'accent');",
+  "if(button('back','左移')) s.x-=10;",
+  "flow(['起点','终点'],70);",
+  "meter('横向进度',s.x/480,'blue');",
+  "metric('横坐标',s.x);",
+  '@show 读出当前位置',
+  ''
+].join('\n');
+
+test('scene stages are bounded append-only deltas across arbitrary splits', async () => {
+  const id = 'staged';
+  const version = sdk.sceneAnswerVersion;
+  assert.equal(version, 'aui/4');
+  assert.equal(sdk.createChatAnswerTool(() => [], undefined, version).spec.revision, '4');
+  assert.match(sdk.createChatInstructions({}, version), /@show /);
+  assert.doesNotMatch(sdk.createChatInstructions({}, sdk.programAnswerVersion), /@show /);
+  const raw = '试一下。\n@app 蓝点\n' + firstLayer + nextLayer + '@end\n结束。';
+  function compile(parts) {
+    const local = sdk.createAnswerStream(id, {}, version);
+    for (const p of parts) local.push(p);
+    assert.ok(local.finish());
+    return local.runtime.snapshot;
+  }
+  const snapshot = compile([raw]);
+  assert.deepEqual(
+    snapshot.items.map((b) => b.type),
+    ['text', 'app', 'text']
+  );
+  const app = snapshot.items[1];
+  assert.ok(!app.pending);
+  assert.deepEqual(
+    app.steps.map((s) => s.caption),
+    ['移动蓝点', '读出当前位置']
+  );
+  assert.equal(app.steps[1].end, app.source.length);
+  assert.equal(app.source.slice(0, app.steps[0].end), firstLayer.split('@show')[0]);
+  assert.doesNotMatch(snapshot.text, /s\.x|circle|@show|@end/);
+  for (let i = 0; i <= raw.length; i++)
+    assert.deepEqual(compile([raw.slice(0, i), raw.slice(i)]).items, snapshot.items);
+  assert.deepEqual(compile(raw.split('')).items, snapshot.items);
+  // Preserve original prose newlines, normalize CRLF in scene source only.
+  const crlf = compile([raw.replaceAll('\n', '\r\n')]);
+  assert.deepEqual(crlf.items, [{ type: 'text', text: '试一下。\r\n' }, app, snapshot.items.at(-1)]);
+  const partial = compile(['@app 蓝点\n' + firstLayer + 'private();\n@sho']);
+  assert.deepEqual(
+    partial.items.map((b) => b.type),
+    ['app', 'notice']
+  );
+  assert.equal(partial.items[0].pending, false);
+  assert.equal(partial.items[0].source, firstLayer.split('@show')[0]);
+  for (const tail of ['@show 空段\n', 'x'.repeat(16384) + '\n@show 过长\n', 'x();\n@show\n'.repeat(7)]) {
+    const result = compile(['@app 蓝点\n' + firstLayer + tail + '@end\n后文']);
+    assert.deepEqual(
+      result.items.map((b) => b.type),
+      ['app', 'notice', 'text']
+    );
+    assert.doesNotMatch(result.text, /x\(\)|@show/);
+  }
+  const header = { type: 'building', label: '图' };
+  const step = { type: 'stage', index: 1, label: '图', source: 'circle(10,10,5);\n', caption: '图形' };
+  const end = { type: 'app', label: '图', source: '' };
+  const frame = { version, answerId: id, revision: 1, status: 'streaming', blocks: [header] };
+  const rt = new sdk.AnswerRuntime(id, {}, version);
+  assert.ok(rt.receive(frame));
+  for (const patch of [
+    { index: 0 },
+    { index: 2 },
+    { label: '别的图' },
+    { caption: '' },
+    { source: 'not-closed' },
+    { unknown: true }
+  ]) {
+    const before = rt.snapshot;
+    assert.equal(rt.receive({ ...frame, revision: 2, blocks: [{ ...step, ...patch }] }), false);
+    assert.equal(rt.snapshot, before);
+  }
+  assert.equal(rt.receive({ ...frame, revision: 2, blocks: [end] }), false);
+  const note = { type: 'text', text: '说明' };
+  assert.equal(rt.receive({ ...frame, revision: 2, blocks: [note] }), false);
+  assert.ok(rt.receive({ ...frame, revision: 2, blocks: [step, note] }));
+  const before = rt.snapshot;
+  for (const blocks of [
+    [step],
+    [{ type: 'metric', label: '值', value: 3 }],
+    [
+      { ...step, index: 2 },
+      { ...end, source: 'x'.repeat(16380) }
+    ]
+  ]) {
+    assert.equal(rt.receive({ ...frame, revision: 3, blocks }), false);
+    assert.equal(rt.snapshot, before);
+  }
+  assert.ok(
+    rt.receive({ ...frame, revision: 3, status: 'complete', blocks: [{ ...step, index: 2 }, end] })
+  );
+  assert.equal(rt.snapshot.items[0].steps.length, 2);
+  assert.deepEqual(rt.snapshot.items[1], note);
+  const narrated = raw.replace('移动蓝点\n', '移动蓝点\n@say 解释\n@say @app 字面量\n');
+  assert.deepEqual(compile(narrated.split('')).items, [
+    snapshot.items[0],
+    app,
+    { type: 'text', text: '解释@app 字面量结束。' }
+  ]);
+  for (const old of [sdk.answerVersion, sdk.chatAnswerVersion, sdk.programAnswerVersion]) {
+    const other = new sdk.AnswerRuntime(id, {}, old);
+    assert.equal(other.receive({ ...frame, version: old, blocks: [header, step] }), false);
+  }
+  const frames = [];
+  const terminal = await sdk.streamAnswer(
+    { id, signal: new AbortController().signal, running: (f) => frames.push(f) },
+    ('字。\n'.repeat(80) + '@app 图\n' + 'line(0,0,10,10);\n@show 层\n'.repeat(7) + '@end\n').split(''),
+    version
+  );
+  assert.ok(frames.length <= 30);
+  assert.equal(frames.flatMap((f) => f.blocks).filter((b) => b.type === 'stage').length, 7);
+  const replay = new sdk.AnswerRuntime(id, {}, version);
+  for (const f of [...frames, terminal]) assert.ok(replay.receive(f));
+  assert.equal(replay.snapshot.items.at(-1).steps.length, 7);
+});
+
+test('live scene upgrades preserve manual input, motion and the last good frame', async (t) => {
+  const page = await openChat(t, { motion: true, width: 390 });
+  await page.evaluate(() => {
+    window.reveals = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (this.closest('[data-program]')) window.reveals.push(this.tagName.toLowerCase());
+      return animate.call(this, frames, options);
+    };
+  });
+  plan('layers', [
+    '先移动点。\n@app 蓝点\n',
+    "if(button('invalid','无效操作')){s.x=999; throw Error('DO_NOT_SHOW')}\n",
+    firstLayer,
+    { wait: 'first' },
+    nextLayer,
+    { wait: 'next' },
+    "s.x=999;throw Error('DO_NOT_SHOW');\n@show 故障段\n",
+    "metric('私人值',s.x);\n@end\n后文。"
+  ]);
+  await ask(page, '用一个可以移动的点说明坐标。');
+  await until('layers.waiting-first');
+  const row = view(page);
+  const ready = row.locator('[data-program="ready"]');
+  await ready.locator('ellipse[cx="100"]').waitFor();
+  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await ready.getAttribute('data-scene-pending'), 'true');
+  await button(ready, '无效操作').click();
+  await ready.getByText(/保留上一次/).waitFor();
+  assert.equal(await ready.locator('ellipse').getAttribute('cx'), '100');
+  assert.equal(await ready.getAttribute('data-scene-pending'), 'true');
+  await button(ready, '右移').click();
+  await ready.locator('ellipse[cx="110"]').waitFor();
+  assert.equal(await ready.getByText(/保留上一次/).count(), 0);
+  await button(ready, '右移').evaluate((el) => {
+    window.retained = el;
+    window.reveals = [];
+  });
+  release('layers', 'first');
+  await until('layers.waiting-next');
+  await ready.locator('dd').getByText('110', { exact: true }).waitFor();
+  await ready.locator('dd').getByText('22.9%', { exact: true }).waitFor();
+  assert.equal(await ready.locator('svg rect').count(), 2);
+  assert.ok(
+    await button(ready, '右移').evaluate((el) => window.retained === el && el === document.activeElement)
+  );
+  const reveals = await page.evaluate(() => window.reveals);
+  assert.ok(reveals.includes('path') && reveals.includes('button') && reveals.includes('p'));
+  assert.ok(!reveals.includes('svg') && !reveals.includes('ellipse'));
+  await button(ready, '左移').click();
+  await ready.locator('ellipse[cx="100"]').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.reveals), reveals);
+  await button(page, '暂停动效').click();
+  assert.equal(await ready.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+  await button(ready, '放大交互图').click();
+  const dialog = ready.getByRole('dialog');
+  await button(dialog, '右移').click();
+  await dialog.getByText('110', { exact: true }).waitFor();
+  release('layers', 'next');
+  await finished(page);
+  await dialog.getByText(/保留上一次/).waitFor();
+  assert.equal(await ready.getAttribute('data-scene-step'), '2');
+  assert.equal(await ready.getAttribute('data-scene-fault'), 'true');
+  await button(dialog, '右移').click();
+  await dialog.getByText('120', { exact: true }).waitFor();
+  await button(dialog, '退出放大').click();
+  await ready.locator('dialog .stage').waitFor({ state: 'detached' });
+  await ready.locator('ellipse[cx="120"]').waitFor();
+  assert.doesNotMatch(await row.innerText(), /DO_NOT_SHOW|故障段|私人值|999/);
+  assert.match(await row.innerText(), /后文/);
+
+  plan('freeze', ['再移动一次。\n@app 蓝点\n', firstLayer, { wait: 'stop' }, nextLayer, '@end\n']);
+  await ask(page, '再画一次。');
+  await until('freeze.waiting-stop');
+  await ready.locator('ellipse[cx="100"]').waitFor();
+  const bounds = await ready.locator('button.stage').boundingBox();
+  const log = await page.getByRole('log').boundingBox();
+  assert.ok(
+    bounds.y >= log.y && bounds.y + bounds.height <= log.y + log.height,
+    'A follow-up scene must be visible'
+  );
+  assert.equal(await ready.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+  await button(ready, '右移').click();
+  await ready.locator('ellipse[cx="110"]').waitFor();
+  await button(page, '停止回复').click();
+  release('freeze', 'stop');
+  await finished(page, 'stopped');
+  assert.ok(await button(ready, '右移').isDisabled());
+  assert.equal(await ready.getAttribute('data-scene-pending'), 'false');
+  assert.equal(await ready.getAttribute('data-scene-step'), '1');
+  assert.equal(await ready.locator('ellipse').getAttribute('cx'), '110');
+
+  plan('operations', [
+    "@app 运算顺序\nconst {steps,value}=sequence('editor',5,{'翻倍':n=>2*n,'减三':n=>n-3});\nflow(['始',...steps,'终']);\n@show 先组合操作\n",
+    { wait: 'operations' },
+    "metric('结果',value);\n@end\n"
+  ]);
+  await ask(page, '让数字依次经过几种变换。');
+  await until('operations.waiting-operations');
+  await button(ready, '添加 翻倍').click();
+  await button(ready, '添加 减三').click();
+  await ready.locator('svg text').getByText('减三', { exact: true }).waitFor();
+  release('operations', 'operations');
+  await finished(page);
+  const outcome = async (n) => ready.locator('dd').getByText(String(n), { exact: true }).waitFor();
+  await outcome(7);
+  await button(ready, '删除末项').click();
+  await outcome(10);
+  await button(ready, '清空').click();
+  await outcome(5);
+  await button(ready, '添加 减三').click();
+  await button(ready, '添加 翻倍').click();
+  await outcome(4);
+});
+
+test('Luna can select a progressive scene and explain it within one SWP answer', async (t) => {
+  const { page, requests, actions, plan, paused, resume, body, stats } = await textFirstHost(t);
+  await watchAnswerWire(page);
+  plan({
+    key: 'scene',
+    steps: [
+      '  >',
+      '空',
+      '间图可以拖动。',
+      '\r\n@a',
+      'pp 坐标架\n',
+      'const P=orbit(); P.axes();\n@sh',
+      'ow 拖动旋转坐标架\n',
+      null,
+      'P.ring([0,1,0]); P.vector([.6,.5,.8]);\n@show 看位置变化\n',
+      "metric('视角',s._view.yaw.toFixed(2));\n@end\n@app 额外程序\n",
+      drawing,
+      '\n@end\n'
+    ],
+    next: {
+      key: 'explain',
+      steps: ['转动后，视角改变。', { barrier: 'finish-explanation' }, '\n@app 不能执行\n']
+    }
+  });
+  await ask(page, '画出可以旋转的坐标架。');
+  await paused('scene');
+  await paused('finish-explanation');
+  const row = view(page);
+  await row.getByText('转动后，视角改变。', { exact: true }).waitFor();
+  const graph = row.locator('[data-program=ready]');
+  const stage = graph.locator('button.stage');
+  await stage.waitFor();
+  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await graph.getAttribute('data-scene-step'), '1');
+  assert.equal(actions.length, 1);
+  assert.equal(requests(), 2);
+  assert.equal(body('scene').reasoning.effort, 'none');
+  assert.deepEqual(JSON.parse(body('scene').input.at(-1).content), {
+    question: '画出可以旋转的坐标架。'
+  });
+  assert.match(body('scene').input[0].content, /@show /);
+  assert.equal(body('explain').reasoning.effort, 'medium');
+  assert.doesNotMatch(body('explain').input[0].content, /空间图可以拖动/);
+  const start = await stage.locator('path').first().getAttribute('d');
+  await stage.press('ArrowRight');
+  await page.waitForFunction(
+    (start) => document.querySelector('button.stage path').getAttribute('d') !== start,
+    start
+  );
+  resume('scene');
+  await graph.locator('dd').getByText('-0.43', { exact: true }).waitFor();
+  assert.equal(await graph.getAttribute('data-scene-step'), '3');
+  assert.equal(await graph.getAttribute('data-scene-pending'), 'false');
+  await row.getByText('转动后，视角改变。', { exact: true }).waitFor();
+  resume('finish-explanation');
+  await finished(page);
+  assert.equal(await row.locator('[data-program]').count(), 1);
+  assert.doesNotMatch(await row.innerText(), /额外程序|不能执行|@show|const P|^>/);
+  assert.equal(requests(), 2);
+  const wire = await page.evaluate(() => window.answerWire);
+  const blocks = wire
+    .trim()
+    .split('\n')
+    .slice(1)
+    .flatMap((s) => JSON.parse(s).data.blocks);
+  assert.deepEqual(
+    blocks.filter((b) => b.type === 'stage').map((b) => b.index),
+    [1, 2]
+  );
+  assert.equal(blocks.filter((b) => b.type === 'app').length, 1);
+  for (let i = 0; i < 100 && !stats.length; i++) await delay(10);
+  assert.equal(stats.length, 1);
+  assert.ok(stats[0].sceneSelectedMs <= stats[0].contentMs);
+  assert.equal(stats[0].sceneStagesMs.length, 2);
+  assert.ok(stats[0].sceneStagesMs[1] <= stats[0].sceneClosedMs);
+  assert.doesNotMatch(JSON.stringify(stats), /旋转|offline-only|P\.ring/);
 });

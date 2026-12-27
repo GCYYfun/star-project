@@ -249,7 +249,10 @@ async def run_responses(setup: dict, reader: asyncio.StreamReader) -> None:
                 if split:
                     async with asyncio.timeout(90):
                         await text_first(
-                            Model(OpenAIResponses(quick, data["apiKey"])), full, request
+                            Model(OpenAIResponses(quick, data["apiKey"])),
+                            full,
+                            request,
+                            progressive=setup.get("progressive") is True,
                         )
                 else:
                     await respond(full, request)

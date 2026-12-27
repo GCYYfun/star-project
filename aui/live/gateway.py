@@ -30,11 +30,12 @@ async def exchange() -> None:
             # Only the host receives the short-lived provider credential.
             emit({"url": url, "ticket": agent})
             raw = await asyncio.to_thread(sys.stdin.buffer.readline, 163840)
-            if raw == b"3\n":
+            if raw in (b"3\n", b"4\n"):
+                revision = raw.decode().strip()
                 # Discover the public display contract only after agent admission.
                 # No action or model request is allowed until the actual command.
-                await reader.discover("agent", "tool", "assistant.answer", "3")
-                emit({"ready": "3"})
+                await reader.discover("agent", "tool", "assistant.answer", revision)
+                emit({"ready": revision})
                 raw = await asyncio.to_thread(sys.stdin.buffer.readline, 163840)
             if not raw:
                 return

@@ -4,6 +4,7 @@ import {
   limits,
   record,
   answerVersion,
+  sceneAnswerVersion,
   type AnswerVersion,
   type AnswerFrame,
   type AnswerResources
@@ -31,6 +32,9 @@ export async function streamAnswer(
   let received = 0;
   let sent = 0;
   const live = version !== answerVersion;
+  // Reserve one receipt for the header, each possible stage and the
+  // closing delta, even after a long introduction of tiny text chunks.
+  let reserve = version === sceneAnswerVersion ? limits.stages + 2 : 0;
   let waitingForContent = live;
   let leadingSpace = live;
   let flushed = performance.now();
@@ -58,10 +62,17 @@ export async function streamAnswer(
         sentence ||
         next.includes('\n'))
     ) {
-      const frame = compiler.push(buffer);
+      const frame = compiler.push(buffer, { waitForScene: reserve > 0 && sent >= 30 - reserve });
       buffer = '';
       if (frame) {
         if (waitingForContent && hasAnswerContent(frame.blocks)) waitingForContent = false;
+        if (reserve) {
+          for (const b of frame.blocks) {
+            if (b.type === 'building') reserve = limits.stages + 1;
+            if (b.type === 'stage') reserve = limits.stages - b.index + 1;
+            if (b.type === 'app') reserve = 0;
+          }
+        }
         action.running(frame);
         sent++;
         flushed = performance.now();

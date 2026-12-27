@@ -1,6 +1,6 @@
 import {
   AnswerRuntime,
-  programAnswerVersion,
+  sceneAnswerVersion,
   createChatHistory,
   hasAnswerContent,
   receiveAnswer,
@@ -59,7 +59,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     const controller = new AbortController();
     active.set(turn, controller);
     const id = 'chat-' + crypto.randomUUID();
-    const runtime = new AnswerRuntime(id, catalog, programAnswerVersion);
+    const runtime = new AnswerRuntime(id, catalog, sceneAnswerVersion);
     turn.visual = runtime;
     turn.answer = newAnswer(turn.answer.conversationId, turn.reasoning);
     turn.live = { receipts: 0 };
@@ -72,7 +72,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
       const response = await fetch('/__aui/answer', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'content-type': 'application/json', 'x-aui-chat': '3' },
+        headers: { 'content-type': 'application/json', 'x-aui-chat': '4' },
         body: JSON.stringify({ id, params: question(turn, turns) })
       });
       if (!response.ok) {

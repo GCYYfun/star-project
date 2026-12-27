@@ -1,6 +1,6 @@
 # AUI 交互回答 SDK
 
-原有示例沿用 `aui/1`。另附 `agent-instructions-v2.txt` 与 `aui-2.schema.json`，供采用 Chat 修订 2 的宿主使用。采用修订 3 的宿主可用 `agent-instructions-v3.txt` 与 `aui-3.schema.json`，并按 `ANSWER.md` 使用支持模块 Worker 的构建工具。真实模型服务在工作区单独启动，离线页面不会发起推理。
+原有示例沿用 `aui/1`。另附 `agent-instructions-v2.txt` 与 `aui-2.schema.json`，供采用 Chat 修订 2 的宿主使用。采用修订 3 的宿主可用 `agent-instructions-v3.txt` 与 `aui-3.schema.json`，并按 `ANSWER.md` 使用支持模块 Worker 的构建工具。采用修订 4 时使用 `agent-instructions-v4.txt` 和 `aui-4.schema.json`。真实模型服务在工作区单独启动，离线页面不会发起推理。
 
 用浏览器打开 `answer-demo.html`，无需联网或启动服务。选择「波形图解」并点「分步回放」，把频率调到 3 Hz，再逐帧接收下文。图和文字都应显示两秒内有 6 个周期。右侧可以改写声明、查看收到的帧、对照纯文本。窄屏时编辑区在回答下方。
 
@@ -33,3 +33,5 @@ console.log(runtime.snapshot.text);
 ```
 
 本地回放按行分帧，`example.ndjson` 展示通过 `streamAnswer` 合并模型分片的过程。同一份内容在两种模式下的分帧可以不同。预览数据来自本地固定样例。在线模型、数据授权和有业务后果的操作由接入方提供。
+
+选择「分段几何」体验修订 4。第一段就能旋转长方体。把宽度调到 1.7，再按「接收下一帧」加入内切椭球和体积读数。视角和宽度会保留，两个体积显示为 2.04 和 1.07，比值约为 52.36%。可以在「协议帧」里检查每段只传新增内容。

@@ -14,9 +14,17 @@ export {
   answerContract,
   chatAnswerContract,
   programAnswerContract,
+  sceneAnswerContract,
+  sceneAnswerFrameSchema,
   programAnswerFrameSchema,
   answerFrameSchema,
   chatAnswerFrameSchema
 } from './schema.js';
-export { answerVersion, chatAnswerVersion, programAnswerVersion, hasAnswerContent } from './protocol.js';
+export {
+  answerVersion,
+  chatAnswerVersion,
+  programAnswerVersion,
+  sceneAnswerVersion,
+  hasAnswerContent
+} from './protocol.js';
 export type * from './protocol.js';

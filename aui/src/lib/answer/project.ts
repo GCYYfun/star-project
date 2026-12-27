@@ -89,7 +89,7 @@ const notices = {
 };
 
 export function project(
-  block: AnswerBlock,
+  block: Exclude<AnswerBlock, { type: 'stage' }>,
   resources: ReturnType<typeof bindResources>,
   values: Values,
   version: AnswerVersion

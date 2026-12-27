@@ -71,7 +71,7 @@ try {
       assert.equal(receipt.sequence, index);
       assert.deepEqual(receipt.refs, first.refs);
       if (index) {
-        assert.equal(receipt.data.version, 'aui/3');
+        assert.equal(receipt.data.version, 'aui/4');
         assert.equal(receipt.data.revision, index);
       }
     }

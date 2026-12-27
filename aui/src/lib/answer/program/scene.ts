@@ -1,12 +1,17 @@
 import { limits, record, validText } from '../protocol.js';
 
 export type ProgramEvent =
-  | { type: 'init' | 'tick'; dt?: number }
+  | { type: 'init' | 'render' | 'tick'; dt?: number }
   | { type: 'tap' | 'down' | 'up' | 'drag'; x: number; y: number; dx: number; dy: number }
   | { type: 'button'; id: string }
   | { type: 'slider'; id: string; value: number };
 
-export type ProgramRequest = { source: string; state: string; event: ProgramEvent };
+export type ProgramRequest = {
+  source: string;
+  state: string;
+  event: ProgramEvent;
+  progressive?: boolean;
+};
 
 export type Shape =
   | { kind: 'path'; d: string; fill: string; stroke: string; width: number }
@@ -49,7 +54,7 @@ export type Scene = {
   state: string;
   shapes: Shape[];
   controls: Control[];
-  metrics: { label: string; value: string }[];
+  metrics: { label: string; value: string; ratio?: number; color?: string }[];
   animate: boolean;
 };
 
@@ -195,6 +200,15 @@ export function decodeScene(output: string): Scene {
         check(max > min && (max - min) / step <= 1e6 && current >= min - 1e-8 && current <= max + 1e-8);
         scene.controls.push({ kind, id: a, label: label(b, 48), min, max, step, value: current });
       }
+    } else if (kind === 'meter') {
+      check(scene.metrics.length < 16);
+      const ratio = Math.min(1, Math.max(0, number(b, 1 + 1e-8, -1e-8)));
+      scene.metrics.push({
+        label: label(a, 48),
+        value: (ratio * 100).toFixed(1) + '%',
+        ratio,
+        color: paint(c, 'accent')
+      });
     } else if (kind === 'metric') {
       check(scene.metrics.length < 16);
       scene.metrics.push({ label: label(a, 48), value: label(b, 160) });
@@ -206,13 +220,13 @@ export function decodeScene(output: string): Scene {
   return scene;
 }
 
-export function readings(scene: Scene) {
+export function readings(scene: Scene, caption?: string) {
   const rows = scene.metrics.map((m) => m.label + '  ' + m.value);
   for (const c of scene.controls) {
     if (c.kind === 'slider') rows.push(c.label + '  ' + c.value);
     else if (c.selected) rows.push('已选 ' + c.label);
   }
-  let text = '';
+  let text = caption ?? '';
   for (const row of rows) {
     if (text.length + row.length + 1 > limits.summary) break;
     text += (text ? '\n' : '') + row;

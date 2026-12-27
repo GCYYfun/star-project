@@ -158,6 +158,7 @@
   const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
   let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
+  let logHeight = $state(0);
   let composer = $state<Composer>();
 
   function select(index: number) {
@@ -185,6 +186,20 @@
   async function scrollToLatest(showReply = false) {
     await tick();
     if (!log) return;
+    // A worker can grow the drawing after the last SWP update. Pin the
+    // question's answer once, so painting layers never moves a pointer target.
+    const scene = log.querySelector('[data-answer]:last-child [data-program][data-scene-target]');
+    if (scene) {
+      if (scene.matches(':focus-within')) return;
+      const answer = scene.closest('[data-answer]')!;
+      const top = log.getBoundingClientRect().top;
+      const anchor = Math.min(
+        answer.getBoundingClientRect().top - 12,
+        scene.getBoundingClientRect().top - 8
+      );
+      log.scrollTop += Math.max(0, anchor - top);
+      return;
+    }
     // A long answer should start at its first line, even on a phone.
     if (showReply) {
       const reply = log.querySelector('[data-answer]:last-child');
@@ -325,7 +340,15 @@
         </div>
       {/if}
     {:else}
-      <div class="messages" bind:this={log} role="log" aria-live="off" aria-label="聊天记录">
+      <div
+        class="messages"
+        bind:this={log}
+        bind:clientHeight={logHeight}
+        style:--log-height={logHeight + 'px'}
+        role="log"
+        aria-live="off"
+        aria-label="聊天记录"
+      >
         <div class="column">
           {#each chat.turns as turn (turn)}
             <Exchange
@@ -576,6 +599,11 @@
     overflow: auto;
     padding: 36px 0 12px;
     scrollbar-color: var(--line) transparent;
+  }
+  /* Reserve the visible reply area before the worker commits its first
+     layer, including on follow-ups at the end of a long conversation. */
+  .messages :global([data-answer]:last-child:has([data-program][data-scene-target])) {
+    min-height: calc(var(--log-height) - 54px);
   }
   footer {
     display: flex;

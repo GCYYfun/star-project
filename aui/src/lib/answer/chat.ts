@@ -1,6 +1,7 @@
 import {
   chatAnswerVersion,
   programAnswerVersion,
+  sceneAnswerVersion,
   type ChatAnswerVersion,
   keys,
   record,
@@ -11,7 +12,7 @@ import {
 } from './protocol.js';
 import { createAnswerPrompt } from './prompt.js';
 import { describe } from './project.js';
-import { chatAnswerContract, programAnswerContract } from './schema.js';
+import { chatAnswerContract, programAnswerContract, sceneAnswerContract } from './schema.js';
 import { streamAnswer, type AnswerRequest } from './swp.js';
 
 export type ChatQuestion = {
@@ -120,15 +121,17 @@ export function createChatAnswerTool(
   contextFor: (request: AnswerRequest & ChatQuestion) => ChatContext = () => ({}),
   version: ChatAnswerVersion = chatAnswerVersion
 ) {
+  const scene = version === sceneAnswerVersion;
   const programs = version === programAnswerVersion;
-  if (!programs && version !== chatAnswerVersion) throw new TypeError('Unsupported chat version');
+  if (!scene && !programs && version !== chatAnswerVersion)
+    throw new TypeError('Unsupported chat version');
   return {
     spec: {
       name: 'assistant.answer',
       description: '以文字、数据图或交互图解回答问题',
-      revision: programs ? '3' : '2',
+      revision: scene ? '4' : programs ? '3' : '2',
       input_schema: input,
-      ...(programs ? programAnswerContract : chatAnswerContract)
+      ...(scene ? sceneAnswerContract : programs ? programAnswerContract : chatAnswerContract)
     },
     handle(
       action: Parameters<typeof streamAnswer>[0] & { sender: string; accepted(text: string): void },

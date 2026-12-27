@@ -1,3 +1,4 @@
+import { interactivePresets } from './docs/interactive/catalog.js';
 import type { ComponentProps } from 'svelte';
 import type { AgentName, Doc } from './docs/registry.js';
 import { loadExample, exampleCode } from './docs/examples.js';
@@ -34,10 +35,7 @@ type Controls = {
 const controls: Controls = {
   InteractiveRenderer: {
     label: '示例',
-    items: [
-      ['minutes', '时长换算'],
-      ['area', '正方形面积']
-    ]
+    items: interactivePresets.map(([id, label]) => [id, label])
   },
   ChatComposer: {
     label: '输入状态',

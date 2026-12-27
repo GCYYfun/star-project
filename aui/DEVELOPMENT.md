@@ -8,6 +8,7 @@
 - 在[组件索引](src/routes/docs/registry.ts)填写中文名、用途、文档主分类和唯一的所属组件组。首页和详情侧栏按[组件组](src/routes/catalog.ts)排序，文档、相邻页与 Chat 检索按公开组件排序。构建会检查重复或失联的条目。
 - 预览页使用 [StageFrame](src/routes/ui/StageFrame.svelte)。按钮组 [Choices](src/lib/internal/Choices.svelte) 和滑杆 [ParameterRange](src/lib/internal/ParameterRange.svelte) 由演示页与 XingLingPicker 共用。Agent 组件的可选初始值在[参数表](src/routes/agentOptions.ts)声明，受实际示例的 `initial` 类型约束。示例在 `$props()` 中声明 `initial` 的字符串默认值。复制时只替换默认值和流式示例的 `rate = undefined`，保留完整属性类型与交互逻辑。切换组件和初始条件会清理上一次示例，调速只改变后续文字。
 - 为每个组件提供一份[可运行示例](src/routes/docs/examples/)，文件名与公开导出一致。页面和复制功能使用同一份源码，示例只从公共入口导入组件。需要替换的站内图片和站点路径应注明。
+- [Interactive UI 模块目录](src/routes/docs/interactive/catalog.ts)逐项对应 `package.json` 的公开子路径。增加模块时补齐[参考说明](src/routes/docs/interactive/reference.ts)和[同名示例](src/routes/docs/interactive/samples/)，核对[协议与接入文档](INTERACTIVE.md)。渲染器复用组件详情，其他模块各有一个独立的可运行示例。构建会核对子路径、路由和示例清单。
 - 在 `aui` 目录运行 `pnpm docs:sync`，检查 [API 快照](src/routes/docs/api.generated.json) 和 README 的变更。在[属性说明](src/routes/docs/reference.ts)补齐用途，类型和必填状态由包声明提供。复查新增、删除、类型收窄与必填项变化对消费方的影响。执行 `pnpm check` 与 `pnpm build` 验证文档和示例。
 - 导航、页头、检索和相关链接复用 [ui](src/routes/ui/) 下的站点组件。调参、重置、复制与对应对象放在一起。跨页跳转用链接，站点控件不加入公共导出。
 
@@ -24,18 +25,18 @@ pnpm --dir aui install --frozen-lockfile
 pnpm --dir aui dev --host 127.0.0.1 --port 5190
 ```
 
-[组件库](http://127.0.0.1:5190/)直接展示视觉动效、Agent 交互和输入可视化。进入任一组切换子类、调参、复位和复制当前用法。[使用文档](http://127.0.0.1:5190/docs)按公开导出展开属性、回调和完整示例。[交互示例](http://127.0.0.1:5190/examples)和 Chat 共用本地任务执行逻辑，支持安排会议、审阅改动、检索组件、日历授权和流式写作。图集、融图和山景图位于 [static](static/)。这些预览图片不随组件包安装。复制 `LiquidImages` 或 `ImageGeneration` 的示例到其他应用时，请把 `/images/` 下的地址换成应用自己的图片地址。
+[组件库](http://127.0.0.1:5190/)直接展示视觉动效、Agent 交互和输入可视化。进入任一组切换子类、调参、复位和复制当前用法。[使用文档](http://127.0.0.1:5190/docs)按公开导出展开属性、回调和完整示例。[交互示例](http://127.0.0.1:5190/examples)和 Chat 共用本地任务执行逻辑，支持安排会议、审阅改动、检索组件、日历授权、流式写作、波形图解、比较配图和邀请草稿。图集、融图和山景图位于 [static](static/)。这些预览图片不随组件包安装。复制 `LiquidImages` 或 `ImageGeneration` 的示例到其他应用时，请把 `/images/` 下的地址换成应用自己的图片地址。
 
 ### 选择 Agent 组件
 
-[目录](src/routes/catalog.ts)定义四个使用环节。[文档注册表](src/routes/docs/registry.ts)将每个导出映射到其中一组。每组有三个可切换示例。输入栏内的思考菜单用 `controlFor` 指向所属组件，保留独立的属性文档和搜索入口。
+[目录](src/routes/catalog.ts)定义四个使用环节。[文档注册表](src/routes/docs/registry.ts)将每个导出映射到其中一组。回复内容含四个子类，其余三组各有三个可切换示例。输入栏内的思考菜单用 `controlFor` 指向所属组件，保留独立的属性文档和搜索入口。
 
 | 组件组 | 子类 | 可验证的交互 |
 | --- | --- | --- |
 | [Composer · 对话输入](http://127.0.0.1:5190/agent-input) | 消息输入框、听写、语音对话 | 保留草稿切换思考程度，听写后插入，开始或打断语音 |
 | [Activity · 执行进度](http://127.0.0.1:5190/agent-progress) | 状态提示、任务计划、工具调用 | 展开步骤和工具，暂停与继续，失败后重试 |
 | [Requests · 提问与确认](http://127.0.0.1:5190/agent-decisions) | 追问选择、权限确认、操作确认 | 跳过冲突选项，授权一次，审阅差异，核对结果 |
-| [Responses · 回复内容](http://127.0.0.1:5190/agent-messages) | 流式消息、引用来源、代码与差异 | 调速、停止、复制代码、展开引用 |
+| [Responses · 回复内容](http://127.0.0.1:5190/agent-messages) | 交互回答、流式消息、引用来源、代码与差异 | 调参数、改选时段、调速、停止、展开引用、复制代码 |
 
 可以直接打开 [Agent 交互总览](http://127.0.0.1:5190/?category=agent)。交互示例、快捷入口和消息生成使用[同一份场景定义](src/routes/chat/scenes.ts)。在示例下方点击组件名，可回到对应的预览和参数。
 
@@ -62,7 +63,13 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 ### [Web 开发文档](http://127.0.0.1:5190/docs)
 
-按 `/` 搜索中文名或导出名。点击预览可操作组件、重置、核对属性和回调、复制示例，或跳到对应参数面板。每份源码来自[实际运行的示例](src/routes/docs/examples/)，复制时导入路径会换为 `aui`。
+按 `/` 搜索中文名或导出名。点击预览可操作组件、重置、核对属性和回调、复制示例，或跳到对应参数面板。每份源码来自[实际运行的示例](src/routes/docs/examples/)，复制时导入路径会换为 `aui` 或相应的公开子路径。
+
+#### [Interactive UI](http://127.0.0.1:5190/docs/interactive)
+
+在[回复内容](http://127.0.0.1:5190/agent-messages?component=interactive-renderer)或[渲染器文档](http://127.0.0.1:5190/docs/interactive-renderer)切换时长换算、正方形面积、波形图解、条形比较、比较配图、邀请草稿、旋转棱柱和分段几何。展开“编辑回答内容”可改动本轮声明。搜索 Interactive UI、Intelligent UI 或模块路径可找到同一个渲染器。
+
+在[流式编译器](http://127.0.0.1:5190/docs/interactive/compiler)中修改份数再接收剩余内容，核对总页数采用新值。在[运行时](http://127.0.0.1:5190/docs/interactive/runtime)改选时段，查看纯文本，然后停止接收，核对保留选择且无法再改选。在[回答协议](http://127.0.0.1:5190/docs/interactive/protocol)中先改半径再追加面积，核对第二段沿用第一段的状态。以上示例都在本机使用固定数据。
 
 ### [AUI Chat](http://127.0.0.1:5190/chat)
 
@@ -168,6 +175,7 @@ pnpm add aui@file:../../../aui
 | [ChoiceRequest](src/lib/ChoiceRequest.svelte) | `onChoose` 返回请求和选项标识。宿主核对本次请求是否有效。 |
 | [PermissionRequest](src/lib/PermissionRequest.svelte) | 传入 `title`、`scope`、`status` 和 `onDecision`。宿主校验 `allow` 或 `deny` 后更新状态。 |
 | [ActionRequest](src/lib/ActionRequest.svelte) | `state` 表示待确认、已提交或已收到回执。通过 `onEdit`、`onDecision` 和 `onCheck` 传回原动作标识。 |
+| [InteractiveRenderer](src/lib/interactive/renderer/InteractiveRenderer.svelte) | 传入本轮 `runtime`，用 `textOptions` 调整正文，用 `onInput` 接收有效选择，`renderItem` 可替换特定展示项。参见 [Interactive UI SDK](INTERACTIVE.md)。 |
 | [StreamingMessage](src/lib/StreamingMessage.svelte) | 用 `text` 传入已接收的全部纯文本。`status` 控制回复状态，`speed` 调整新文字的入场速度，`effect` 支持 typewriter、fade、scale、rise、wave。 |
 | [SourceList](src/lib/SourceList.svelte) | `compact` 以行内链接显示引用，`limit` 限制初始条数。 |
 | [CodeResult](src/lib/CodeResult.svelte) | 用 `diff` 区分添加和删除的行，`bind:wrap` 切换自动换行。复制保留原文。 |

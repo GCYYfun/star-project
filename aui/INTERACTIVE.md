@@ -2,6 +2,8 @@
 
 一轮回答可以先显示结论，再给读者一个滑块，接着画出由这个滑块控制的曲线。读者在曲线到达前改了数值，曲线第一次出现就采用新值。只读端可以直接展示同一轮的文字投影。
 
+[Web 快速接入](http://127.0.0.1:5190/docs/interactive) · [各模块示例](http://127.0.0.1:5190/docs/interactive#modules) · [渲染器属性与用法](http://127.0.0.1:5190/docs/interactive-renderer)
+
 | 入口 | 职责 |
 | --- | --- |
 | `aui/interactive` | 聚合无框架的 API。用 `createInteractiveStream` 在本地串起编译和接收 |

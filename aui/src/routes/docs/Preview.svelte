@@ -4,7 +4,11 @@
   import { loadExample } from './examples.js';
   import type { Doc } from './registry.js';
 
-  let { entry, Example }: { entry: Doc; Example?: Awaited<ReturnType<typeof loadExample>> } = $props();
+  let {
+    entry,
+    Example,
+    initial
+  }: { entry: Doc; initial?: string; Example?: Awaited<ReturnType<typeof loadExample>> } = $props();
   const compact = $derived(!Example);
   const prefs = usePreferences();
   let host: HTMLDivElement;
@@ -52,7 +56,7 @@
     style:transform={scaled ? 'scale(' + Math.max(0, scale) + ')' : undefined}
   >
     {#if Example}
-      <Example paused={prefs.paused} />
+      <Example {initial} paused={prefs.paused} />
     {:else if visible}
       {#await loadExample(entry.name) then Sample}
         <Sample paused={prefs.paused} />

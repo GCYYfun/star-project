@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import SearchField from './ui/SearchField.svelte';
-  import { familyHref, normalize, relatedComponents } from './docs/registry.js';
+  import { componentTerms, familyHref, normalize, relatedComponents } from './docs/registry.js';
   import { families, familyKinds } from './catalog.js';
   import { usePreferences } from './preferences.svelte.js';
   import Mark from './Mark.svelte';
@@ -36,9 +36,9 @@
   function destination(item: (typeof families)[number]) {
     if (!query) return familyHref(item);
     const matches = relatedComponents(item.slug).filter((c) =>
-      [c.name, c.label].some((value) => normalize(value).includes(query))
+      componentTerms(c).some((value) => normalize(value).includes(query))
     );
-    const exact = matches.find((c) => [c.name, c.label].some((value) => normalize(value) === query));
+    const exact = matches.find((c) => componentTerms(c).some((value) => normalize(value) === query));
     return familyHref(item, exact ?? (matches.length === 1 ? matches[0] : undefined));
   }
   const list = $derived(
@@ -50,7 +50,7 @@
           ...(item.kind === 'agent' ? [item.title] : []),
           item.hint,
           item.slug,
-          ...relatedComponents(item.slug).flatMap((c) => [c.label, c.name])
+          ...relatedComponents(item.slug).flatMap(componentTerms)
         ].some((text) => normalize(text).includes(query))
     )
   );

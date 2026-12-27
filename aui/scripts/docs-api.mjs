@@ -1,4 +1,6 @@
 import ts from 'typescript';
+import assert from 'node:assert/strict';
+import { interactiveModules, moduleHref } from '../src/routes/docs/interactive/catalog.ts';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 import {
@@ -92,6 +94,33 @@ for (const scene of families) {
   if (!members.length) throw new Error('Missing component reference for ' + scene.slug);
 }
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+const publicPaths = Object.keys(pkg.exports)
+  .filter((key) => key === './interactive' || key.startsWith('./interactive/'))
+  .map((key) => pkg.name + key.slice(1));
+assert.deepEqual(
+  interactiveModules.map((item) => item.path).sort(),
+  publicPaths.sort(),
+  'Check Interactive UI package exports against the SDK catalog.'
+);
+assert.equal(
+  new Set(interactiveModules.map((item) => moduleHref(item.id))).size,
+  publicPaths.length,
+  'Each module must have a distinct reference.'
+);
+assert.equal(
+  moduleHref('renderer'),
+  '/docs/' + components.find((c) => c.name === 'InteractiveRenderer').slug
+);
+assert.deepEqual(
+  readdirSync(docs + '/interactive/samples')
+    .filter((name) => name.endsWith('.svelte'))
+    .sort(),
+  interactiveModules
+    .filter((item) => item.id !== 'renderer')
+    .map((item) => item.id + '.svelte')
+    .sort(),
+  'Each SDK chapter needs one runnable sample.'
+);
 const installation = [
   '需要 Svelte `' +
     pkg.peerDependencies.svelte +
@@ -129,4 +158,10 @@ for (const [key, content] of [
 }
 sync('README.md', readme);
 sync(docs + '/api.generated.json', JSON.stringify(api, null, 2) + '\n');
-console.log('AUI documentation matches ' + examples.length + ' public Svelte components.');
+console.log(
+  'AUI documentation matches ' +
+    examples.length +
+    ' public Svelte components and ' +
+    publicPaths.length +
+    ' Interactive UI exports.'
+);

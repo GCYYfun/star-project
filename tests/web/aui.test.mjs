@@ -2045,6 +2045,206 @@ test('chat isolates calls, decisions and partial messages', async (t) => {
   await page.clock.resume();
 });
 
+test('interactive documentation maps package exports to reachable examples', async (t) => {
+  const page = await visit(t, {
+    reducedMotion: 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write']
+  });
+  const ready = () => page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  const gallery = '/agent-messages?component=interactive-renderer';
+  const renderer = '/docs/interactive-renderer';
+  const sdk = '/docs/interactive';
+  const source = page.locator('#usage pre code');
+  const pkg = JSON.parse(readFileSync(resolve(cwd, 'package.json'), 'utf8'));
+  const paths = Object.keys(pkg.exports)
+    .filter((k) => k.startsWith('./interactive'))
+    .map((k) => pkg.name + k.slice(1));
+  await page.goto('/');
+  await ready();
+  for (const term of ['Interactive UI', 'Intelligent UI', 'aui/interactive/state']) {
+    await page.getByRole('searchbox').fill(term);
+    assert.equal(await page.locator('a[data-card]').getAttribute('href'), gallery);
+  }
+  await page.locator('a[data-card]').click();
+  await stage(page).locator('[data-variant="InteractiveRenderer"]').waitFor();
+  await button(page.locator('[data-controls]'), '比较配图').click();
+  await stage(page).getByRole('img', { name: '夕阳下的沙丘' }).waitFor();
+  await page.locator('[data-controls] a').click();
+  const preset = page.getByRole('combobox', { name: '回答示例' });
+  await preset.waitFor();
+  assert.equal(await preset.inputValue(), 'pictures');
+  const preview = page.locator('#preview');
+  assert.equal(await preview.getByRole('img').count(), 2);
+  for (const [id, selector] of [
+    ['minutes', 'input[aria-label=时长]'],
+    ['area', 'input[aria-label=边长]'],
+    ['visual', 'path.curve'],
+    ['bars', '[data-answer-bar]'],
+    ['prism', 'input[aria-label=底面边数]'],
+    ['geometry', 'input[aria-label=宽度]'],
+    ['schedule', 'input[type=radio]']
+  ]) {
+    await preset.selectOption(id);
+    await preview.locator(selector).first().waitFor({ state: 'attached' });
+    if (id === 'prism') {
+      await preview.getByRole('slider', { name: '底面边数' }).press('ArrowRight');
+      await preview.getByText('18', { exact: true }).waitFor();
+    }
+    if (id === 'geometry') await preview.getByText('52.36%', { exact: true }).waitFor();
+    assert.ok((await source.innerText()).includes("initial = '" + id + "'"));
+  }
+  await preview.getByRole('radio', { name: /周四/ }).check();
+  assert.match(await preview.innerText(), /周四 16:00 一起评审/);
+  await page
+    .getByRole('navigation', { name: '相关示例' })
+    .getByRole('link', { name: '邀请草稿' })
+    .click();
+  await page.locator('[data-scene=schedule]').waitFor();
+  assert.equal(
+    await page.getByRole('link', { name: '交互回答', exact: true }).getAttribute('href'),
+    gallery + '&preset=schedule'
+  );
+  assert.equal(
+    await page.getByRole('link', { name: '在 Chat 中体验' }).getAttribute('href'),
+    '/chat?demo=schedule'
+  );
+  await page.goto('/guide');
+  await ready();
+  await page.getByRole('link', { name: 'Interactive UI 接入指南' }).click();
+  const modules = page.locator('#modules a');
+  await modules.first().waitFor();
+  const items = await modules.evaluateAll((nodes) =>
+    nodes.map((a) => [a.querySelector('code').textContent, a.getAttribute('href')])
+  );
+  assert.deepEqual(items.map(([path]) => path).sort(), paths.sort());
+  assert.equal(await page.locator('.tree .items a[aria-current=page]').getAttribute('href'), sdk);
+  await page.getByRole('link', { name: '组件总览', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: '搜索组件' });
+  await search.fill('Intelligent UI');
+  assert.equal(await page.locator('a[data-component]').getAttribute('href'), renderer);
+  await page
+    .getByRole('navigation', { name: '交互回答' })
+    .getByRole('link', { name: 'Interactive UI SDK' })
+    .click();
+  await modules.first().waitFor();
+  await page.setViewportSize({ width: 360, height: 780 });
+  const mobile = page.getByRole('combobox', { name: '组件分类' });
+  for (const [path, href] of items) {
+    if (path === 'aui/interactive/renderer') {
+      assert.equal(href, renderer);
+      await mobile.selectOption(href);
+      await preset.waitFor();
+      assert.equal(await preset.inputValue(), 'minutes');
+      continue;
+    }
+    if (path !== 'aui/interactive') {
+      await mobile.selectOption(href);
+      await page.waitForURL('**' + href);
+    } else assert.equal(href, '#usage');
+    await source.waitFor({ state: 'attached' });
+    const code = await source.innerText();
+    assert.ok(code.includes("from '" + path + "'"), path);
+    assert.doesNotMatch(code, /#lib/);
+    for (const [, dep] of code.matchAll(/from '(aui[^']+)'/g)) assert.ok(paths.includes(dep), dep);
+    compile(code, { filename: 'Example.svelte' });
+    assert.ok((await page.locator('#api dt').count()) >= 3, path);
+    if (path.endsWith('/protocol')) {
+      assert.deepEqual(
+        (await page.locator('#versions dt').allTextContents()).map((label) => label.split(' ')[0]),
+        ['aui/1', 'aui/2', 'aui/3', 'aui/4']
+      );
+      const { chatFrameSchema } = await import(resolve(cwd, 'dist/interactive/protocol/index.js'));
+      const fields = Object.fromEntries(
+        chatFrameSchema.$defs.block.oneOf
+          .filter((block) => !['text', 'notice'].includes(block.properties.type.const))
+          .map(({ properties, required }) => [
+            properties.type.const,
+            Object.keys(properties)
+              .filter((key) => key !== 'type')
+              .map((key) => (required.includes(key) ? key : key + '?'))
+              .sort()
+          ])
+      );
+      const documented = await page
+        .locator('#declarations dl div')
+        .evaluateAll((rows) =>
+          Object.fromEntries(
+            rows.map((row) => [
+              row.querySelector('dt code').textContent,
+              row.querySelector('dd code').textContent.split(', ').sort()
+            ])
+          )
+        );
+      assert.deepEqual(documented, fields);
+    }
+    await button(page, '复制代码').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
+  }
+});
+
+test('interactive documentation runs local streams and state examples', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  const requests = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' || new URL(request.url()).origin !== new URL(urls.site).origin)
+      requests.push(request.url());
+  });
+  page.on('websocket', (socket) => requests.push(socket.url()));
+  const preview = page.locator('#preview');
+  const slider = (name) => preview.getByRole('slider', { name });
+  const show = async (topic = '') => {
+    await page.goto('/docs/interactive' + topic);
+    await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  };
+  await show();
+  const curve = preview.locator('path.curve');
+  const path = await curve.getAttribute('d');
+  await slider('频率').press('ArrowRight');
+  assert.notEqual(await curve.getAttribute('d'), path);
+  assert.equal(await preview.locator('output').innerText(), '6 个');
+  await button(preview, '重置演示').click();
+  assert.equal(await curve.getAttribute('d'), path);
+  await show('/protocol');
+  await slider('半径').press('ArrowRight');
+  await button(preview, '接收下一段').click();
+  await preview.getByText(String(Math.round(Math.PI * 65 * 65)), { exact: true }).waitFor();
+  assert.equal(await slider('半径').inputValue(), '65');
+  await show('/prompt');
+  const prompt = preview.getByLabel('生成的模型提示');
+  assert.match(await preview.locator('output').innerText(), /cover/);
+  assert.doesNotMatch(await prompt.textContent(), /dunes\.svg/);
+  await preview.getByRole('checkbox').uncheck();
+  assert.doesNotMatch(await prompt.textContent(), /cover/);
+  await show('/compiler');
+  assert.doesNotMatch(await preview.innerText(), /总页数|@ui/);
+  await slider('印刷份数').press('ArrowRight');
+  await button(preview, '接收剩余内容').click();
+  assert.equal(await preview.locator('output').innerText(), '96 页');
+  await slider('印刷份数').press('ArrowLeft');
+  assert.equal(await preview.locator('output').innerText(), '72 页');
+  await button(preview, '重置演示').click();
+  assert.equal(await preview.locator('output').count(), 0);
+  await show('/runtime');
+  const wed = preview.getByRole('radio', { name: /周三/ });
+  await wed.check();
+  await preview.getByText('查看纯文本').click();
+  assert.match(await preview.locator('details output').innerText(), /周三 10:00 一起评审初稿/);
+  await button(preview, '停止接收').click();
+  assert.ok((await wed.isChecked()) && (await wed.isDisabled()));
+  await button(preview, '重置演示').click();
+  assert.ok((await wed.isEnabled()) && !(await wed.isChecked()));
+  await show('/state');
+  await slider('参加人数').press('ArrowRight');
+  assert.match(await preview.locator('.sample-controls output').innerText(), /4 组/);
+  await show('/swp');
+  await button(preview, '接收回答').click();
+  await preview.locator('[data-aui-interactive=complete]').waitFor();
+  assert.match(await preview.innerText(), /净增加 12 箱/);
+  assert.equal(await preview.locator('[data-answer-bar]').count(), 2);
+  assert.deepEqual(requests, []);
+});
+
 test('developer docs cover every public component and runnable example', async (t) => {
   const page = await visit(t, {
     reducedMotion: 'reduce',

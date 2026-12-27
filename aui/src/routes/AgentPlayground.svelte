@@ -75,7 +75,14 @@
         select={(v) => configure(selected.doc.slug, initial, v)}
       />
     {/if}
-    <a class="reference" href={'/docs/' + selected.doc.slug}>
+    <a
+      class="reference"
+      href={'/docs/' +
+        selected.doc.slug +
+        (selected.doc.name === 'InteractiveRenderer' && initial !== options.items[0][0]
+          ? '?preset=' + initial
+          : '')}
+    >
       {selected.doc.name} <span>使用文档 ↗</span>
     </a>
   {/snippet}

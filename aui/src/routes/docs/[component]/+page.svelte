@@ -1,5 +1,9 @@
 <script lang="ts">
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { page } from '$app/state';
+  import { goto } from '$app/navigation';
+  import { interactivePresets } from '../interactive/catalog.js';
+  import { configuredExample } from '../../agentOptions.js';
+  import ReferenceHeader from '../ReferenceHeader.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ExamplePanel from '../ExamplePanel.svelte';
@@ -14,27 +18,89 @@
   let { data }: PageProps = $props();
   const entry = $derived(data.entry);
   const category = $derived(categories.find((c) => c.id === entry.group));
+  const sections = $derived.by(() => {
+    const links: [string, string][] = [['preview', '演示']];
+    if (entry.name === 'XingLingAvatar') links.push(['design', '形象设计']);
+    links.push(['usage', '用法'], ['api', 'API']);
+    return links;
+  });
+  const url = $derived(page.shallow?.url ?? page.url);
+  const preset = $derived(
+    entry.name === 'InteractiveRenderer'
+      ? (interactivePresets.find(([id]) => id === url.searchParams.get('preset'))?.[0] ??
+          interactivePresets[0][0])
+      : undefined
+  );
+  function selectPreset(value: string) {
+    const next = new URL(url.href);
+    next.searchParams.set('preset', value);
+    void goto(next, { replace: true, shallow: true });
+  }
 </script>
 
 <svelte:head><title>{entry.name} · {entry.label} · AUI</title></svelte:head>
 <article>
-  <nav class="crumbs" aria-label="面包屑">
-    <a href="/docs">组件总览</a><ChevronRight size={14} />
-    <a href={'/docs?group=' + entry.group}>{category?.title}</a><ChevronRight size={14} />
-    <span aria-current="page">{entry.label}</span>
-  </nav>
-  <h1>{entry.name}</h1>
-  <p>{entry.description}</p>
-  <nav class="sections" aria-label="本页目录">
-    <a href="#preview">演示</a>
-    {#if entry.name === 'XingLingAvatar'}<a href="#design">形象设计</a>{/if}
-    <a href="#usage">用法</a><a href="#api">API</a>
-  </nav>
-  <ExamplePanel {entry} Example={data.Example} />
-  <RelatedLinks title="相关示例" links={relatedExamples(entry)} />
+  <ReferenceHeader
+    title={entry.name}
+    label={entry.label}
+    description={entry.description}
+    parent={category && { href: '/docs?group=' + entry.group, label: category.title }}
+    {sections}
+  />
+  {#if preset}
+    <ExamplePanel {entry} Example={data.Example} initial={preset}>
+      {#snippet heading()}
+        <select
+          aria-label="回答示例"
+          value={preset}
+          onchange={(e) => selectPreset(e.currentTarget.value)}
+        >
+          {#each interactivePresets as [id, label]}
+            <option value={id}>{label}</option>
+          {/each}
+        </select>
+      {/snippet}
+    </ExamplePanel>
+  {:else}
+    <ExamplePanel {entry} Example={data.Example} />
+  {/if}
+  <RelatedLinks title="相关示例" links={relatedExamples(entry, preset)} />
   {#if entry.name === 'XingLingAvatar'}<XingLingDesign />{/if}
   <section id="usage">
     <h2>用法</h2>
+    {#if preset}
+      <p class="note">
+        通过 <a href="/docs/interactive">createInteractiveStream</a> 建立一轮回答，把新增文字交给
+        <code>push</code>，结束时调用 <code>finish</code>。将同一个
+        <a href="/docs/interactive/runtime">runtime</a>
+        传给渲染器。可以从 <code>aui</code> 具名导入，也可从 <code>aui/interactive/renderer</code> 默认导入。
+      </p>
+      <p class="note">
+        用 <code>textOptions</code> 设置<a href="/docs/streaming-message">正文动效</a>，用
+        <code>--aui-interactive-accent</code>
+        和 <code>--aui-interactive-surface</code> 调整强调色与底色。通过 <code>renderItem</code> 替换特定类型的展示，其他类型调用默认片段。
+      </p>
+      <p class="note">
+        <code>onInput</code> 通知用户的本地选择。要在其他组件里显示计算结果，可<a
+          href="/docs/interactive/state"
+        >
+          订阅状态
+        </a>。发出邀请等操作仍由宿主确认并执行。
+      </p>
+      {#if preset === 'prism' || preset === 'geometry'}
+        <p class="note">
+          本例采用 <a href="/docs/interactive/protocol#versions">
+            {preset === 'prism' ? 'aui/3 交互程序' : 'aui/4 分段绘图'}
+          </a>。 程序在独立的模块 Worker 中运行。构建工具和浏览器需支持模块 Worker 与
+          WebAssembly。图形支持拖动或用方向键旋转。
+        </p>
+      {/if}
+      {#if preset === 'pictures'}
+        <p class="note">
+          请将 <code>/dunes.svg</code> 和 <code>/mountains.svg</code> 换为应用已授权的图片地址。
+        </p>
+      {/if}
+    {/if}
     {#if entry.name === 'ChatComposer'}
       <h3>附件预览</h3>
       <p class="note">
@@ -74,7 +140,10 @@
     {#if entry.name === 'SourceList'}<p class="note">
         示例链接指向本站，接入时请替换为应用核准的来源地址。
       </p>{/if}
-    <CodeBlock code={data.code} title={entry.name + '.svelte'} />
+    <CodeBlock
+      code={preset ? configuredExample(data.code, { initial: preset }) : data.code}
+      title={entry.name + '.svelte'}
+    />
   </section>
   {#key entry.name}<PropertyTable fields={data.fields} />{/key}
   <nav aria-label="切换组件" class="pagination">
@@ -103,29 +172,18 @@
   a:hover {
     color: var(--ui-highlight);
   }
-  h1 {
-    margin: 19px 0 10px;
-    overflow-wrap: anywhere;
+  select {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    padding: 7px 10px;
+    font-size: 14px;
+    border-radius: 8px;
   }
   p {
-    color: var(--label);
     line-height: 1.8;
     max-width: 70ch;
-  }
-  .sections {
-    gap: 25px;
-    margin: 13px 0 20px;
-  }
-  .sections a {
-    font-size: 14px;
-    color: var(--text);
-    min-height: 32px;
-    text-decoration: underline;
-    text-underline-offset: 5px;
-    text-decoration-color: var(--subtle);
-  }
-  .sections a:hover {
-    color: var(--ui-highlight);
+    overflow-wrap: anywhere;
   }
   section {
     margin-top: 34px;

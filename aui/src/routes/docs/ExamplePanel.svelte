@@ -8,11 +8,13 @@
   let {
     entry,
     Example,
+    initial,
     heading,
     extra
   }: {
     entry: Doc;
     Example?: Awaited<ReturnType<typeof loadExample>>;
+    initial?: string;
     heading?: Snippet;
     extra?: Snippet;
   } = $props();
@@ -33,14 +35,14 @@
     </button>
     {@render extra?.()}
   </div>
-  {#key entry.name + revision}
+  {#key entry.name + (initial ?? '') + revision}
     {#if Example}
-      <Preview {entry} {Example} />
+      <Preview {entry} {Example} {initial} />
     {:else}
       {#await loadExample(entry.name)}
         <div class="loading" aria-busy="true"></div>
       {:then Example}
-        <Preview {entry} {Example} />
+        <Preview {entry} {Example} {initial} />
       {:catch}
         <div class="loading" role="alert">预览加载失败，请重置演示后重试。</div>
       {/await}

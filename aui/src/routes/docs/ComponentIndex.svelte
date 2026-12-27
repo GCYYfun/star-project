@@ -67,6 +67,16 @@
           </article>
         {/each}
       </div>
+      {#if section.items.some((c) => c.name === 'InteractiveRenderer')}
+        <RelatedLinks
+          title="交互回答"
+          links={[
+            { href: '/docs/interactive', label: 'Interactive UI SDK' },
+            { href: '/examples?demo=visual', label: '波形图解' },
+            { href: '/examples?demo=schedule', label: '邀请草稿' }
+          ]}
+        />
+      {/if}
     </section>
   {:else}
     <div class="empty" role="status">

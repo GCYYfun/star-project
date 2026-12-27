@@ -138,7 +138,7 @@ export const agentCatalog = [
     title: '回复内容',
     featured: 'StreamingMessage',
     name: 'Responses',
-    hint: '阅读流式回复、查阅来源和复制代码',
+    hint: '阅读流式回复、操作图表、查阅来源和代码',
     kind: 'agent'
   }
 ] as const;

@@ -1,5 +1,6 @@
 import { avatarSeriesLabels, families } from '../catalog.js';
 import { familyHref, type DocName, type Doc } from './registry.js';
+import type { InteractivePreset } from './interactive/catalog.js';
 import api from './api.generated.json';
 
 type API = typeof api;
@@ -129,11 +130,11 @@ const notes = {
     children: '附加资源列表或变更预览'
   },
   InteractiveRenderer: {
-    runtime: '本轮回答的接收与计算实例',
-    paused: '暂停文字动效，保留输入和阅读',
-    textOptions: '应用到各个正文片段的流式消息展示设置',
-    onInput: '用户有效改值后通知宿主，重放时不触发',
-    renderItem: '按内容类型选择自定义视图或调用默认片段'
+    runtime: '本轮的 InteractiveRuntime 实例，换轮时替换实例',
+    paused: '暂停文字、入场和程序动效，保留手动操作',
+    textOptions: '传给正文的 StreamingMessage 配置，默认使用 fade。正文、状态和暂停由渲染器管理',
+    onInput: '滑块或时段的值有效改变后通知宿主，携带 answerId、revision、id、value。重放时不触发',
+    renderItem: '接收只读展示项和默认渲染片段。可按 item.type 替换部分视图，其他项调用默认片段'
   },
   StreamingMessage: {
     text: '已经收到的全部文本，保留换行和空格',
@@ -713,23 +714,31 @@ export function fieldsFor(name: DocName) {
   }));
 }
 
-export function relatedExamples(entry: Doc) {
+export function relatedExamples(entry: Doc, preset?: InteractivePreset) {
   const scene = families.find((item) => item.slug === entry.demo);
   const links: { href: string; label: string }[] = [];
   if (scene)
     links.push({
       label: scene.name + (entry.series ? ' · ' + avatarSeriesLabels[entry.series] : ''),
-      href: familyHref(scene, entry)
+      href: familyHref(scene, entry) + (preset && preset !== 'minutes' ? '&preset=' + preset : '')
     });
   if (entry.name === 'ChatComposer')
     links.push(
       { label: '模拟上传', href: '/agent-input?component=chat-composer&preset=upload' },
       { label: '附件预览', href: '/agent-input?component=chat-composer&preset=preview' }
     );
-  if (entry.chat)
+  if (entry.name === 'InteractiveRenderer')
+    links.push(
+      { label: 'Interactive UI SDK', href: '/docs/interactive' },
+      { label: '波形图解', href: '/examples?demo=visual' },
+      { label: '比较配图', href: '/examples?demo=pictures' },
+      { label: '邀请草稿', href: '/examples?demo=schedule' }
+    );
+  const chat = preset === 'schedule' || preset === 'pictures' ? preset : entry.chat;
+  if (chat)
     links.push({
       label: '在 Chat 中体验',
-      href: entry.chat === 'home' ? '/chat' : '/chat?demo=' + entry.chat
+      href: chat === 'home' ? '/chat' : '/chat?demo=' + chat
     });
   if (entry.group === 'tasks' || entry.group === 'requests')
     links.push({ label: '任务生命周期', href: '/docs/lifecycle' });

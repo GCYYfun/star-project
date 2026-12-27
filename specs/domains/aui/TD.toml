@@ -325,3 +325,13 @@ tests = ["tests/web/aui-live.test.mjs::program frames commit only on closure and
 method = "在无框架进程逐项加载公开子路径并检查旧导入失败。按修订 4 编译增量，接收 SWP 回执，观察只读选择器在重复帧、改值、终帧和退订之后的行为。独立加载 Svelte 渲染器并水合。"
 requirements = ["P-0034/R1", "P-0034/R2"]
 tests = ["tests/web/aui-interactive.test.mjs::interactive modules compose without a legacy SDK or a UI framework", "tests/web/aui-interactive.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui.test.mjs::Svelte consumers compose independent effects"]
+
+[A66]
+method = "检查组件与模块分类、检索词、包子路径、文档链接与窄屏，编译复制的示例并核对公开入口。"
+requirements = ["P-0035/R1", "P-0035/R2"]
+tests = ["tests/web/aui.test.mjs::interactive documentation maps package exports to reachable examples"]
+
+[A67]
+method = "在浏览器中操作 SDK 预览，观察增量、提前输入、文字投影、重置、冻结与本地 SWP 回执，检查协议与提示切换。"
+requirements = ["P-0035/R2"]
+tests = ["tests/web/aui.test.mjs::interactive documentation runs local streams and state examples"]

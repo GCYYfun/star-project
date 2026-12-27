@@ -1,3 +1,4 @@
+import { interactiveModules, interactivePresets } from './interactive/catalog.ts';
 import type { Component } from 'svelte';
 import type * as Public from '#lib';
 import {
@@ -26,6 +27,7 @@ const groups = [
 ] as const;
 export type Category = (typeof groups)[number]['id'];
 type Reference = {
+  keywords?: readonly string[];
   group: Category;
   label: string;
   description: string;
@@ -110,7 +112,28 @@ const entries = {
   InteractiveRenderer: {
     ...role('results'),
     label: '交互回答',
-    description: 'Interactive UI 将正文、图表和控件按顺序呈现。试着调节滑块，观察后续读数。',
+    description:
+      'Interactive UI 将文字、图表和控件放在同一条回答中。调节参数或改选时段，相关读数和详情会同步更新。',
+    keywords: [
+      'Interactive UI',
+      'Intelligent UI',
+      '交互式回答',
+      '图文回答',
+      ...interactivePresets.map(([, label]) => label),
+      'StreamingCompiler',
+      'InteractiveRuntime',
+      'createInteractiveStream',
+      'createStateAdapter',
+      'createInteractivePrompt',
+      'createChatInstructions',
+      'createInteractiveTool',
+      'createChatTool',
+      'streamFrames',
+      'receiveOutcome',
+      'createChatHistory',
+      'UIFrame',
+      ...interactiveModules.flatMap((item) => [item.path, item.title])
+    ],
     chat: 'visual'
   },
   StreamingMessage: {
@@ -398,7 +421,11 @@ export function normalize(text: string) {
     .replace(/[\s_.-]+/g, '');
 }
 
+export function componentTerms(c: Doc) {
+  return [c.name, c.label, ...(c.keywords ?? [])];
+}
+
 export function searchComponents(term: string) {
   const q = normalize(term);
-  return components.filter((c) => [c.name, c.label].some((value) => normalize(value).includes(q)));
+  return components.filter((c) => componentTerms(c).some((value) => normalize(value).includes(q)));
 }

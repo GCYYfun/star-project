@@ -3,6 +3,8 @@
   import { goto } from '$app/navigation';
 
   import { onMount, type Snippet } from 'svelte';
+  import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
+  import { interactiveModules, moduleHref } from '../docs/interactive/catalog.js';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -49,6 +51,7 @@
     { title: '主题与动效', href: '/guide#appearance' },
     { title: '动效设计', href: '/guide#motion' },
     { title: 'AI 交互模式', href: '/guide#patterns' },
+    { title: 'Interactive UI', href: moduleHref('start') },
     { title: '任务生命周期', href: '/docs/lifecycle' },
     { title: '来源和范围', href: '/guide#sources' }
   ];
@@ -74,7 +77,10 @@
   const category = $derived(
     current?.group ?? categories.find((c) => c.id === page.url.searchParams.get('group'))?.id
   );
-  const selected = $derived(guide ? chapter : category ? '/docs?group=' + category : '/docs');
+  const sdk = $derived(page.route.id?.startsWith('/docs/interactive/'));
+  const selected = $derived(
+    guide ? chapter : sdk ? page.url.pathname : category ? '/docs?group=' + category : '/docs'
+  );
 </script>
 
 <div class="docs">
@@ -88,9 +94,24 @@
           </a>
         {/each}
       {:else}
-        <a href="/docs" aria-current={!category ? 'page' : undefined}>
+        <a href="/docs" aria-current={!category && !sdk ? 'page' : undefined}>
           <LayoutGrid size={16} />组件总览<small>{components.length}</small>
         </a>
+        <a href={moduleHref('start')} aria-current={sdk ? 'location' : undefined}>
+          <PanelsTopLeft size={16} />Interactive UI<small>SDK</small>
+        </a>
+        {#if sdk}
+          <div class="items">
+            {#each interactiveModules as item}
+              <a
+                href={moduleHref(item.id)}
+                aria-current={selected === moduleHref(item.id) ? 'page' : undefined}
+              >
+                {item.title}
+              </a>
+            {/each}
+          </div>
+        {/if}
         {#each sections as section}
           <h2>{section.title}</h2>
           {#each section.groups as group}
@@ -127,6 +148,11 @@
           {#each chapters as item}<option value={item.href}>{item.title}</option>{/each}
         {:else}
           <option value="/docs">组件总览 · {components.length}</option>
+          <optgroup label="Interactive UI">
+            {#each interactiveModules as item}
+              <option value={moduleHref(item.id)}>{item.title}</option>
+            {/each}
+          </optgroup>
           {#each sections as section}
             <optgroup label={section.title}>
               {#each section.groups as group}<option value={'/docs?group=' + group.id}>

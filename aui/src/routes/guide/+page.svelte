@@ -99,7 +99,11 @@
       <dt><a href="/agent-messages">回复内容</a></dt>
       <dd>
         StreamingMessage 展示正文。用 SourceList 附上可直接打开的引用，CodeResult
-        支持复制代码和查看行级差异。
+        支持复制代码和查看行级差异。需要让读者调节参数、比较图片或选择时段时，使用
+        <a href="/docs/interactive-renderer">
+          InteractiveRenderer
+        </a>。从接收文字增量到展示可操作的图表，参见
+        <a href="/docs/interactive">Interactive UI 接入指南</a>。
       </dd>
     </dl>
     <p>

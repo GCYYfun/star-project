@@ -13,17 +13,37 @@
   let {
     paused,
     initial = 'upload'
-  }: { paused?: boolean; initial?: 'empty' | 'draft' | 'attachments' | 'upload' | 'sending' } = $props();
+  }: {
+    paused?: boolean;
+    initial?: 'empty' | 'draft' | 'attachments' | 'upload' | 'preview' | 'sending';
+  } = $props();
   const prompt = '明天上午有哪些空闲时段？';
   let composer = $state<ReturnType<typeof ChatComposer>>();
   const simulate = untrack(() => initial === 'upload');
-  const sample = untrack(() => initial === 'attachments' || simulate)
+  const preview = untrack(() => initial === 'preview');
+  const sample = untrack(() => initial === 'attachments' || preview || simulate)
     ? [
         new File(['# 夏日特刊\n\n排版、配图和校对。'], '项目计划.md', { type: 'text/markdown' }),
         new File(['事项,日期\n封面,周一\n校对,周五'], '排期.csv', { type: 'text/csv' })
       ]
     : [];
-  if (simulate) sample.push(new File(['{"width":1280}'], '封面.json', { type: 'application/json' }));
+  if (preview) {
+    const photos = ['#135a66', '#784879', '#b85739'].map((color, index) => {
+      const sky = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 240 300">
+        <defs><linearGradient id="a" x2="0" y2="1">
+          <stop stop-color="${color}"/><stop offset="1" stop-color="#ffd997"/>
+        </linearGradient></defs>
+        <path fill="url(#a)" d="M0 0H240V300H0Z"/>
+        <circle cx="${70 + index * 50}" cy="${92 + index * 24}" r="34" fill="#fff2c8"/>
+        <path fill="${color}" d="M0 155Q110 164 240 255V300H0Z"/>
+        <path fill="#181b37" d="M0 251Q110 154 240 186V300H0Z"/>
+      </svg>`;
+      return new File([sky], '封面 ' + (index + 1) + '.svg', { type: 'image/svg+xml' });
+    });
+    sample.unshift(...photos);
+  }
+  if (simulate || preview)
+    sample.push(new File(['{"width":1280}'], '封面.json', { type: 'application/json' }));
   let files = $state<File[]>(sample);
 
   // 替换为应用的上传请求。这里让第二份示例文件在第一次传输时失败。

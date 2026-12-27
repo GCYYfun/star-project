@@ -36,8 +36,27 @@
   <section id="usage">
     <h2>用法</h2>
     {#if entry.name === 'ChatComposer'}
+      <h3>附件预览</h3>
       <p class="note">
-        用 <code>bind:files</code> 保存草稿附件。可选的 <code>createAttachmentUploads</code> 接收文件列表的读取函数和上传函数。多会话应用可在页面级传入所有草稿文件，切换预览时会继续上传。
+        用 <code>bind:files</code> 绑定草稿即可预览本地附件。<a href="/chat?demo=preview">
+          在 Chat 试用三张照片和三份文档
+        </a>。点击缩略图或文件名打开，按 Esc 或点右上角关闭。草稿和每条已发消息各自成组，预览不影响上传。
+      </p>
+      <p class="note">
+        用左右方向键、箭头或横滑切图。双击在适应窗口与两倍之间切换，也可用滚轮、双指或加减按钮缩放至 1–6
+        倍。放大后拖动画面，点百分比或按 0 复位。切图时恢复初始比例。
+      </p>
+      <p class="note">
+        Markdown 显示标题、列表和代码块，JSON 可格式化时自动缩进，CSV 与 TSV
+        显示表格，文本与代码按原文显示。最多读取前 256 KiB，表格最多 200 行、24 列，Markdown 最多 1,000
+        行。预览截断时可下载原件。
+      </p>
+      <p class="note">
+        音频可在卡片中播放，视频与 PDF 使用浏览器内置能力。不支持的格式和无法解码的文件可下载后查看。
+      </p>
+      <h3>上传与重试</h3>
+      <p class="note">
+        可选的 <code>createAttachmentUploads</code> 接收文件列表的读取函数和上传函数。多会话应用可在页面级传入所有草稿文件，切换预览时会继续上传。
       </p>
       <p class="note">
         上传函数接收 <code>file</code> 和 <code>{'{ signal, report, attempt }'}</code>。用
@@ -113,6 +132,15 @@
   }
   h2 {
     margin-bottom: 16px;
+  }
+  h3 {
+    margin: 18px 0 8px;
+    font-size: 16px;
+  }
+  .note a {
+    color: var(--ui-highlight);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .note {
     margin-bottom: 13px;

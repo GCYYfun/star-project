@@ -68,7 +68,7 @@
           in:scale={{ start: 0.87, duration, easing: cubicOut }}
           out:scale={{ start: 0.9, duration: paused ? 0 : 145, easing: cubicOut }}
         >
-          <FilePreview {file} draft {uploads} {paused} />
+          <FilePreview {file} {files} draft {uploads} {paused} />
           <button
             type="button"
             class="remove"

@@ -22,6 +22,7 @@
   import { onDestroy } from 'svelte';
   import { usePreferences } from '../preferences.svelte.js';
   import { isPending, currentTask, replyState, type Turn } from './conversation.js';
+  import { previewKind } from '#lib/internal/attachment.js';
   import FilePreview from '#lib/internal/FilePreview.svelte';
 
   import TaskView from './TaskView.svelte';
@@ -58,7 +59,7 @@
     const items: (File | File[])[] = [];
     for (const file of turn.files) {
       const previous = items.at(-1);
-      if (/^(image|audio)\//.test(file.type)) items.push(file);
+      if (['image', 'audio'].includes(previewKind(file))) items.push(file);
       else if (Array.isArray(previous) && previous.length === 1) previous.push(file);
       else items.push([file]);
     }
@@ -98,11 +99,16 @@
         {#if Array.isArray(item)}
           <div class="documents">
             {#each item as file (file)}
-              <FilePreview {file} />
+              <FilePreview {file} files={turn.files} paused={prefs.paused} />
             {/each}
           </div>
         {:else}
-          <FilePreview file={item} single={turn.files.length === 1} />
+          <FilePreview
+            file={item}
+            files={turn.files}
+            paused={prefs.paused}
+            single={turn.files.length === 1}
+          />
         {/if}
       {/each}
     </div>

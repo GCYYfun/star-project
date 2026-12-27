@@ -9,7 +9,7 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import { simulatedUploader, uploadExample } from './uploads.js';
+  import { previewExample, simulatedUploader, uploadExample } from './uploads.js';
   import { createRunner } from './runner.js';
   import { scenes, sceneIds, type SceneId } from './scenes.js';
   import Waves from '@lucide/svelte/icons/waves';
@@ -221,7 +221,17 @@
     streamSpeed = streamSpeeds.find((rate) => String(rate) === page.url.searchParams.get('speed')) ?? 1;
     const demo = page.url.searchParams.get('demo');
     const selected = sceneIds.find((id) => id === demo);
-    if (demo === 'upload') {
+    if (demo === 'preview') {
+      void goto('/chat', { shallow: true, replace: true, state: page.state });
+      const request = new AbortController();
+      const owner = chat;
+      const empty = owner.files;
+      void previewExample(request.signal).then((files) => {
+        if (!request.signal.aborted && chat === owner && owner.files === empty && !hasDraft && !last)
+          owner.files = files;
+      });
+      return () => request.abort();
+    } else if (demo === 'upload') {
       void goto('/chat', { shallow: true, replace: true, state: page.state });
       chat.files = uploadExample();
     } else if (demo === 'voice') {

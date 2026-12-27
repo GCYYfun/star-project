@@ -210,3 +210,18 @@ tests = ["tests/web/aui.test.mjs::chat preserves upload attempts across drafts",
 method = "在窄屏预设和文档预览检查失败定位、重试、减少动态、重置与接入代码。"
 requirements = ["P-0026/R2", "P-0026/R3"]
 tests = ["tests/web/aui.test.mjs::composer documents accessible concurrent uploads and recovery"]
+
+[A43]
+method = "在 Chat 混合草稿及消息里按键、点击、滚轮与拖拽，核对图片序号、位移、缩放、焦点和草稿。"
+requirements = ["P-0027/R1", "P-0027/R3"]
+tests = ["tests/web/aui.test.mjs::chat browses images per draft and sent message"]
+
+[A44]
+method = "用本地文件逐项核对表格、结构化文本、标记转义、读取上限和下载内容，检查原生媒体与异常回退及地址释放。"
+requirements = ["P-0027/R2"]
+tests = ["tests/web/aui.test.mjs::composer previews local documents and preserves original files"]
+
+[A45]
+method = "由文档进入预设，在窄屏测量进出过渡，测试滑动、双指缩放和暂停动效。"
+requirements = ["P-0027/R1", "P-0027/R3"]
+tests = ["tests/web/aui.test.mjs::attachment viewer respects motion preferences and touch gestures"]

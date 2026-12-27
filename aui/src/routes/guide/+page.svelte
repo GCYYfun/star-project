@@ -81,12 +81,11 @@
     <dl>
       <dt><a href="/agent-input">对话输入</a></dt>
       <dd>
-        用 ChatComposer 绑定草稿和思考程度。绑定 files
-        后可多选、拖入或粘贴附件，由应用在发送时处理本轮文件。需要先上传时，可用 <a
-          href="/docs/chat-composer"
+        用 ChatComposer 绑定草稿和思考程度。绑定 files 后可多选、拖入或粘贴附件，点击卡片可<a
+          href="/chat?demo=preview"
         >
-          上传控制器
-        </a> 跟踪进度并处理取消和重试。听写结果由用户确认后插入草稿，语音对话独立成轮。
+          浏览图片与文档
+        </a>。应用在发送时获取本轮文件。需要先上传时，可用 <a href="/docs/chat-composer"> 上传控制器 </a> 跟踪进度并处理取消和重试。听写结果由用户确认后插入草稿，语音对话独立成轮。
       </dd>
       <dt><a href="/agent-progress">执行进度</a></dt>
       <dd>

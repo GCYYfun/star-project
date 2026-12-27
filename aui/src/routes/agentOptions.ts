@@ -38,6 +38,7 @@ const controls: Controls = {
       ['draft', '草稿'],
       ['attachments', '多附件'],
       ['upload', '模拟上传'],
+      ['preview', '附件预览'],
       ['sending', '回复中']
     ]
   },

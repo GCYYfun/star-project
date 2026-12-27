@@ -6,16 +6,21 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import UploadControl from './UploadControl.svelte';
   import type { AttachmentUploads } from '../attachmentUploads.svelte.js';
-  import X from '@lucide/svelte/icons/x';
+  import Download from '@lucide/svelte/icons/download';
+  import FilePlay from '@lucide/svelte/icons/file-play';
+  import AttachmentViewer from './AttachmentViewer.svelte';
+  import { downloadBlob, extension, fileSize, previewKind } from './attachment.js';
 
   let {
     file,
+    files,
     draft = false,
     single = false,
     uploads,
     paused = false
   }: {
     file: File;
+    files: readonly File[];
     draft?: boolean;
     single?: boolean;
     uploads?: AttachmentUploads;
@@ -24,14 +29,16 @@
   const transfer = $derived(uploads?.get(file));
   const unresolved = $derived(!!transfer && transfer.status !== 'complete');
   let url = $state('');
-  let failed = $state(false);
-  let open = $state(false);
-  let viewer = $state<HTMLDialogElement>();
-  const image = $derived(file.type.startsWith('image/'));
-  const audio = $derived(file.type.startsWith('audio/'));
-  const extension = $derived(file.name.match(/\.([\da-z]{1,8})$/i)?.[1].toUpperCase());
+  let unreadable = $state<File>();
+  const failed = $derived(unreadable === file);
+  let trigger = $state<HTMLButtonElement>();
+  const format = $derived(previewKind(file));
+  const image = $derived(format === 'image');
+  const audio = $derived(format === 'audio');
+  const suffix = $derived(extension(file));
   const kind = $derived.by(() => {
-    switch (extension) {
+    if (format === 'video') return { icon: FilePlay, color: '#9570e2' };
+    switch (suffix) {
       case 'XLS':
       case 'XLSX':
       case 'CSV':
@@ -56,22 +63,12 @@
     }
   });
 
-  function size(bytes: number) {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let i = 0;
-    while (bytes >= 1024 && i < units.length - 1) {
-      bytes /= 1024;
-      i++;
-    }
-    return Number(bytes.toFixed(i === 0 || bytes >= 10 ? 0 : 1)) + ' ' + units[i];
-  }
-
   // Only the mounted preview owns its URL. Drafts and history keep File objects.
   $effect(() => {
-    if (draft && !image && !audio) return;
-    const source = URL.createObjectURL(file);
+    const media = !failed && (image || audio);
+    if (draft && !media) return;
+    const source = URL.createObjectURL(media ? file : downloadBlob(file));
     url = source;
-    failed = false;
     return () => URL.revokeObjectURL(source);
   });
 </script>
@@ -80,7 +77,7 @@
   <span class="symbol" style:--tint={kind.color}><kind.icon size={20} strokeWidth={1.75} /></span>
   <span class="meta">
     <bdi>{file.name}</bdi>
-    <small>{extension ?? '文件'} · {size(file.size)}</small>
+    <small>{suffix ?? '文件'} · {fileSize(file.size)}</small>
   </span>
 {/snippet}
 
@@ -90,25 +87,12 @@
     class={['photo', { draft, single }]}
     title={file.name}
     aria-label={'查看图片 ' + file.name}
-    onclick={() => {
-      open = true;
-      viewer?.showModal();
-    }}
+    aria-haspopup="dialog"
+    onclick={({ currentTarget }) => (trigger = currentTarget)}
     draggable="false"
   >
-    {#if url}<img src={url} alt="本地图片" draggable="false" onerror={() => (failed = true)} />{/if}
+    {#if url}<img src={url} alt="本地图片" draggable="false" onerror={() => (unreadable = file)} />{/if}
   </button>
-  <dialog
-    bind:this={viewer}
-    onclose={() => (open = false)}
-    class="viewer aui-interaction"
-    aria-label={file.name}
-  >
-    <button type="button" aria-label="关闭预览" onclick={() => viewer?.close()}>
-      {#if open && url}<img src={url} alt={file.name} draggable="false" />{/if}
-      <span><X size={18} /></span>
-    </button>
-  </dialog>
 {:else if audio && !failed}
   <div class={['audio', { unresolved }]} title={file.name} inert={unresolved}>
     {#if url}<audio
@@ -116,15 +100,31 @@
         preload="metadata"
         src={url}
         aria-label="语音消息"
-        onerror={() => (failed = true)}
+        onerror={() => (unreadable = file)}
       ></audio>{/if}
   </div>
-{:else if draft}
-  <div class={['file draft aui-interaction', { unresolved }]} title={file.name}>{@render details()}</div>
 {:else}
-  <a class="file aui-interaction" href={url} download={file.name} title={'下载 ' + file.name}>
-    {@render details()}
-  </a>
+  <div data-file-card class={['file aui-interaction', { draft, unresolved }]}>
+    <button
+      class="open"
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={'预览文件 ' + file.name}
+      title={file.name}
+      onclick={({ currentTarget }) => (trigger = currentTarget)}
+    >
+      {@render details()}
+    </button>
+    {#if !draft}
+      <a href={url} download={file.name} aria-label={'下载 ' + file.name} title={'下载 ' + file.name}>
+        <Download size={16} />
+      </a>
+    {/if}
+  </div>
+{/if}
+
+{#if trigger}
+  <AttachmentViewer initial={file} {files} {trigger} {paused} dismiss={() => (trigger = undefined)} />
 {/if}
 
 {#if transfer && uploads}
@@ -143,8 +143,7 @@
   .unresolved audio {
     visibility: hidden;
   }
-  .photo,
-  .viewer button {
+  .photo {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     border: 0;
@@ -178,48 +177,15 @@
     height: auto;
     max-height: 240px;
   }
-  .viewer {
-    margin: auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    overflow: visible;
-    color: var(--aui-ink);
-  }
-  .viewer::backdrop {
-    background: rgb(0 0 0 / 65%);
-  }
-  .viewer button {
-    cursor: zoom-out;
-    color: inherit;
-  }
-  .viewer span {
-    display: grid;
-    place-items: center;
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--aui-panel);
-  }
-  .viewer img {
-    display: block;
-    max-width: 90vw;
-    max-height: 85dvh;
-  }
   .file {
     text-decoration: none;
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 10px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     height: 60px;
-    padding: 8px 16px 8px 10px;
     color: var(--aui-ink);
     border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
     background: color-mix(in srgb, CanvasText 5%, var(--aui-panel));
@@ -233,7 +199,42 @@
     width: auto;
     max-width: 212px;
   }
-  a.file:hover {
+  .open {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    gap: 10px;
+    text-align: left;
+    font: inherit;
+    border: 0;
+    padding: 8px 0 8px 10px;
+    border-radius: inherit;
+    cursor: pointer;
+    color: inherit;
+    background: none;
+    box-sizing: border-box;
+  }
+  .draft .open {
+    padding-right: 16px;
+  }
+  .file a {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    margin: 0 6px;
+    border-radius: 50%;
+    color: inherit;
+    opacity: 0.7;
+  }
+  .file a:hover {
+    background: #8882;
+    opacity: 1;
+  }
+  .file:hover {
     border-color: color-mix(in srgb, currentColor 30%, transparent);
   }
   .symbol {

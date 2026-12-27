@@ -66,7 +66,7 @@ const notes = {
     busy: '等待回复或等待操作结果时锁定发送',
     onStop: '等待中请求停止。省略后显示不可中断的等待状态',
     files:
-      '用 bind:files 绑定 File[] 开启多选、拖入和粘贴。初始值为 []，按加入顺序预览，允许同名文件。宿主负责上传和清空',
+      '用 bind:files 绑定 File[] 开启多选、拖入和粘贴。初始值为 []，按加入顺序展示，允许同名文件。点击卡片可在本地预览，图片按当前列表成组浏览。宿主负责上传和清空',
     uploads:
       '可选的上传控制器。用 createAttachmentUploads(() => files, upload) 创建。逐项显示状态，保留的文件全部完成后才能发送。省略时可直接发送本地文件',
     onSend: '依次提供原文、思考程度和本轮文件列表快照。可单独发送附件。无内容时不可触发',
@@ -715,7 +715,10 @@ export function relatedExamples(entry: Doc) {
       href: familyHref(scene, entry)
     });
   if (entry.name === 'ChatComposer')
-    links.push({ label: '模拟上传', href: '/agent-input?component=chat-composer&preset=upload' });
+    links.push(
+      { label: '模拟上传', href: '/agent-input?component=chat-composer&preset=upload' },
+      { label: '附件预览', href: '/agent-input?component=chat-composer&preset=preview' }
+    );
   if (entry.chat)
     links.push({
       label: '在 Chat 中体验',

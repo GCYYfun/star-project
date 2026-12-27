@@ -27,6 +27,7 @@
   tone="mint"
   motif="plain"
   interact={runner.interact}
-  retry={() => runner.respond(turn, true)}
+  current
+  onRetry={() => runner.respond(turn, true)}
   decide={runner.decide}
 />

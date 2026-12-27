@@ -12,7 +12,15 @@ import { shade } from './color.js';
 import { drawPlasticCap, mulAffine, surfaceAt, type FurStyle } from './plastic.js';
 import { drawGlasses, drawWearBehind, drawWearFront, type EyeSpot, type Wear, type WearRig } from './wear.js';
 
+/** Optional private layer for a composed avatar. Both passes use the body's local coordinates. */
+export const avatarScene = Symbol('avatarScene');
+export interface AvatarScene {
+  pose(base: Pose, delta: number, still: boolean): Pose;
+  paint(ctx: CanvasRenderingContext2D, front: boolean, config: DrawConfig): void;
+}
+
 export interface DrawConfig {
+  scene?: AvatarScene;
   path: Path2D;
   face: BotAvatarFace;
   faceX: number;
@@ -429,6 +437,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   };
 
   /* the far half of the whirl sits behind everything */
+  cfg.scene?.paint(ctx, false, cfg);
   drawWhirl(ctx, pose, cfg.color, lx, ly, false, cfg.whirl);
 
   /* what the bot wears, placed on its own geometry and turned with it */
@@ -501,6 +510,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   if (worn) drawWearFront(ctx, cfg.path, wr, wear!, frontClip, surface, { y: cfg.faceY, scale: cfg.faceScale });
   /* the near half of the whirl passes in front of the face */
   drawWhirl(ctx, pose, cfg.color, lx, ly, true, cfg.whirl);
+  cfg.scene?.paint(ctx, true, cfg);
   ctx.restore();
 }
 

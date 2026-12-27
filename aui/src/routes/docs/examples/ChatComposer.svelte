@@ -116,13 +116,14 @@
     align-items: center;
     gap: 12px;
     width: fit-content;
-    max-width: 100%;
+    box-sizing: border-box;
+    max-width: calc(100% - 20px);
     overflow-wrap: anywhere;
     border-radius: 12px;
     padding: 6px 8px 6px 12px;
     background: #8882;
     font-size: 13px;
-    margin-bottom: 12px;
+    margin: 6px 10px;
   }
   .attachment button {
     border: none;

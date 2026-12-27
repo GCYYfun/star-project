@@ -5,8 +5,12 @@
     type XingLingTone,
     type XingLingMotif
   } from './XingLingAvatar.svelte';
-  import type { BotAvatarState } from './engines/bot-avatars/types.js';
-  import { avatarSizes, avatarStates, avatarSpeed } from './internal/avatarControls.js';
+  import {
+    avatarSizes,
+    xingLingStates,
+    avatarSpeed,
+    type XingLingState
+  } from './internal/avatarControls.js';
 
   const tones = (Object.keys(xingLingTones) as XingLingTone[]).map(
     (key) => [key, xingLingTones[key].label, xingLingTones[key].color] as const
@@ -19,7 +23,7 @@
     tone?: XingLingTone;
     motif?: XingLingMotif;
     detailed?: boolean;
-    state?: BotAvatarState;
+    state?: XingLingState;
     size?: number;
     speed?: number;
   };
@@ -33,7 +37,7 @@
     tone = $bindable<XingLingTone>('mint'),
     motif = $bindable<XingLingMotif>('plain'),
     detailed = false,
-    state = $bindable<BotAvatarState>('default'),
+    state = $bindable<XingLingState>('default'),
     size = $bindable(144),
     speed = $bindable(1)
   }: XingLingPickerProps = $props();
@@ -48,7 +52,13 @@
       value={size}
       select={(v) => (size = v)}
     />
-    <Choices title="状态" field="pose" items={avatarStates} value={state} select={(v) => (state = v)} />
+    <Choices
+      title="状态"
+      field="pose"
+      items={xingLingStates}
+      value={state}
+      select={(v) => (state = v)}
+    />
   {/if}
   <Choices title="配色" field="tone" items={tones} value={tone} select={(v) => (tone = v)} />
   <Choices title="配饰" field="motif" items={motifs} value={motif} select={(v) => (motif = v)} />

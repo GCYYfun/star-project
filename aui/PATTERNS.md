@@ -103,7 +103,7 @@
 
 | 用户当前要做的事 | 主组件 | 需要更多细节时 |
 | --- | --- | --- |
-| 输入或调整消息 | `ChatComposer` | `ThinkingLevel` 留在工具栏里。听写与语音对话使用独占的 `panel` 插槽。 |
+| 输入或调整消息 | `ChatComposer` | `ThinkingLevel` 位于右下角，与听写和主操作对齐。听写与语音对话使用独占的 `panel` 插槽。 |
 | 等待执行 | 短暂等待用 `AgentActivity`，单次调用用 `ToolCall`，多步骤用 `TaskPlan` | 展开计划查步骤和调用，展开单个调用看输入和结果。 |
 | 补充信息或决定是否继续 | 追问用 `ChoiceRequest`，读取授权用 `PermissionRequest`，涉及具体修改或发送用 `ActionRequest` | 将文件差异或字段放在确认按钮上方。选择一个选项不能代替授权。 |
 | 阅读和使用结果 | `StreamingMessage` | 引用紧跟回答，代码独立复制。重试只用于允许重新执行的操作。 |
@@ -128,7 +128,20 @@
 
 [星灵系列头像](http://127.0.0.1:5190/docs/xing-ling-avatar)使用一条 100 × 100 的四瓣路径、`glass` 材质和白色眼睛。已有的 `Sim` 控制眨眼、视线、跳跃和姿态。Canvas 2D 随转向绘制投影轮廓，叠加绿青渐变、轮廓内的柔光与落地阴影。切换工作状态时更新 `state`，保留头像实例。
 
-[XingLingAvatar](http://127.0.0.1:5190/docs/xing-ling-avatar) 在这套动作上增加配色和前后两层 SVG 配饰。光环浮在头顶，量子绕轮廓移动，纠缠让两道轨道分别穿过前后景，叠加让两层同形轮廓缓慢错开。用 `XingLingPicker` 双向绑定 `tone`、`motif`。设置 `detailed` 后还可双向绑定 `state`、`size` 和 `speed`。外观和动作都交给同一个预览实例，[头像演示](http://127.0.0.1:5190/bot-avatars?series=xingling)同步生成代码。形象设置只影响显示，助手标识与任务授权独立保存。
+[XingLingAvatar](http://127.0.0.1:5190/docs/xing-ling-avatar) 在同一画布分两次绘制配饰。先画远侧的光轨与光点，再画身体，最后画近侧的弧线。光点的相位由已播放时间累加，调速、切换状态和暂停保留当前位置。量子采用短尾迹，纠缠使用两条反向轨道，叠加用两层透明的四瓣轮廓表现分合。
+
+[XingLingPicker](http://127.0.0.1:5190/docs/xing-ling-picker) 双向绑定 `tone`、`motif`。开启 `detailed` 可同时绑定 `state`、`size`、`speed`。星灵的状态类型为 `XingLingState`，可从 `xingLingStates` 取得值与名称。经典头像仍使用 `BotAvatarState`。两者共享 `default`、`working` 和 `sleeping` 三种姿态。
+
+| 宿主事件 | 传给星灵的 state | 可见反馈 |
+| --- | --- | --- |
+| 准备回复、任务排队 | `thinking` | 视线上移，三颗光点依次亮起 |
+| 执行工具、提交或主动核对回执 | `tool` | 聚焦并加速绕行，光环从窄椭圆展开 |
+| 等待授权、选择或确认 | `waiting` | 歪头停留，配饰减速 |
+| 正在输出文字 | `streaming` | 视线左右移动，短线依次伸展 |
+| 语音输入与回复 | `listening`、`speaking` | 聆听时波纹向内收，说话时两侧音柱起伏 |
+| 停止、打断、结束或结果未知 | `default` | 撤销活动提示。暂停任务和历史消息另设 `paused` |
+
+[Chat](http://127.0.0.1:5190/chat?demo=meeting) 根据当前回合的活动部分选择状态。任务完成后还在生成摘要时使用 `streaming`。语音动效只表达阶段，组件不会采集音量。暂停仅影响绘制，确认和工具结果仍以宿主事件为准。
 
 Chat 空白页使用相同的色调绘制背景。背景不接收指针事件，跟随站点的主题和暂停设置，进入消息记录或语音界面后卸载。
 
@@ -138,7 +151,7 @@ Chat 空白页使用相同的色调绘制背景。背景不接收指针事件，
   let { text, status }: { text: string; status: StreamStatus } = $props();
 </script>
 
-<XingLingAvatar tone="iris" motif="quantum" size={48} state={status === 'streaming' ? 'working' : 'default'} />
+<XingLingAvatar tone="iris" motif="quantum" size={48} state={status === 'streaming' ? 'streaming' : 'default'} />
 <StreamingMessage {text} {status} effect="wave" speed={1.25} />
 ```
 
@@ -170,7 +183,11 @@ Chat 空白页使用相同的色调绘制背景。背景不接收指针事件，
 | VoiceMode | 每次说话独立成轮。打断停止当前识别、未完成的等待或朗读，保留已完成的对话。退出后回到原始草稿。 |
 | 录音附件 | 加号菜单中的独立操作，沿用录制、试听、保存和发送流程。 |
 
-文字输入栏左侧的思考菜单展示当前档位。方向键移动，Enter 选中，Escape 原样关闭。右侧的麦克风始终代表听写。宿主用同一份草稿和附件状态决定能否提交以及最右侧的图标。
+短草稿与操作共用一行。用同一字体测量文字，始终与紧凑布局下的剩余宽度比较，避免放宽编辑区后反复收起。手动换行、超宽或有附件时，编辑区占据操作行上方的整行，保留同一个文本框和输入法上下文。附件预览按内容占位。长文达到高度上限后在文本框内滚动。
+
+布局改变时，文本框按目标宽度排版一次。用实测行高分配操作行上方的空间，文字起点、外框高度和附件占位以同一条缓动曲线在 240 毫秒内过渡。反向编辑时从当前位置收回。移除附件立即更新发送条件，退场预览禁用交互。启用减少动态或暂停时直接按内容排版。
+
+右下角的思考菜单展示当前档位。方向键移动，Enter 选中，Escape 原样关闭。右侧的麦克风始终代表听写。宿主用同一份草稿和附件状态决定能否提交以及最右侧的图标。
 
 | 条件 | 主操作 |
 | --- | --- |

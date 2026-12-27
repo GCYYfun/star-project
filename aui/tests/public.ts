@@ -87,6 +87,8 @@ export const unidentifiedReceipt: TaskReceipt = { status: 'success', detail: 'Se
 import {
   xingLingBot,
   xingLingTones,
+  xingLingStates,
+  type XingLingState,
   xingLingMotifs,
   streamEffects,
   type BotAvatarProps,
@@ -104,7 +106,11 @@ export const appearance: XingLingAvatarProps = {
   size: 120,
   label: xingLingTones[tone].label + xingLingMotifs[motif]
 };
-export const picker: XingLingPickerProps = { tone, motif, detailed: true };
+export const picker: XingLingPickerProps = { tone, motif, detailed: true, state: 'listening' };
+export const states: readonly XingLingState[] = xingLingStates.map(([id]) => id);
+export const toolAvatar: XingLingAvatarProps = { state: 'tool' };
+// @ts-expect-error Task feedback belongs to the XingLing series.
+export const unsupportedPose: BotAvatarProps = { state: 'tool' };
 export const personal: BotAvatarProps = { ...xingLingBot, state: 'working' };
 export const arrivals: readonly StreamEffect[] = streamEffects;
 export const waveArrival: StreamingMessageProps = { text: 'Hello', effect: 'wave' };

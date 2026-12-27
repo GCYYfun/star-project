@@ -76,6 +76,9 @@
 | [P-0019 AUI 家族画廊](proposals/P-0019-aui-gallery.md) · accepted | [RFC-AUI-0012 效果与任务](domains/aui/rfcs/RFC-0012.md) · accepted | [ADR-AUI-0012 画廊与示例](domains/aui/adrs/ADR-0012.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B15、A27，新增 B16、A29–A30 |
 | [P-0020 AUI 对话交互精简](proposals/P-0020-aui-agent.md) · accepted | [RFC-AUI-0013 Agent 展示层](domains/aui/rfcs/RFC-0013.md) · accepted | [ADR-AUI-0013 合并交互](domains/aui/adrs/ADR-0013.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B12、B15–B16，新增 B17、A31–A33 |
 | [P-0022 星灵系列](proposals/P-0022-aui-xingling.md) · accepted | [RFC-AUI-0015 控件和迁移](domains/aui/rfcs/RFC-0015.md) · accepted | [ADR-AUI-0015 导出和选择器](domains/aui/adrs/ADR-0015.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B13、A24、A28 |
+| [P-0023 星灵状态反馈](proposals/P-0023-aui-xingling-motion.md) · accepted | [RFC-AUI-0016 状态与运动](domains/aui/rfcs/RFC-0016.md) · accepted | [ADR-AUI-0016 状态与画布](domains/aui/adrs/ADR-0016.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B13，新增 A34–A35 |
+| [P-0024 输入栏布局](proposals/P-0024-aui-composer-layout.md) · accepted | [RFC-AUI-0017 内容与空间](domains/aui/rfcs/RFC-0017.md) · accepted | [ADR-AUI-0017 单行与展开](domains/aui/adrs/ADR-0017.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B14，新增 A36 |
+| [P-0024 输入栏过渡](proposals/P-0024-aui-composer-layout.md) · accepted | [RFC-AUI-0018 编辑连续性](domains/aui/rfcs/RFC-0018.md) · accepted | [ADR-AUI-0018 文字与占位](domains/aui/adrs/ADR-0018.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B14，新增 A37 |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

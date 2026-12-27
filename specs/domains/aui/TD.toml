@@ -165,3 +165,23 @@ tests = ["tests/web/aui.test.mjs::personal agent runs a meeting from plan to rec
 method = "用键盘审阅示例文件的行级改动。核对拒绝和接受前后的可见内容、复制文本、会话归属和窄屏布局。"
 requirements = ["P-0020/R2", "P-0020/R3"]
 tests = ["tests/web/aui.test.mjs::file review applies only the approved local change and copies exact code"]
+
+[A34]
+method = "在星灵预览单个画布上切换状态、配饰和速度，比较静态姿态、身体外部和内部的像素、光点位置、暂停和恢复。确认复制代码和键盘选择一致。在 60、120、240 Hz 模拟步长下对比相同播放时长的低速动作。"
+requirements = ["P-0023/R2", "P-0023/R1"]
+tests = ["tests/web/aui.test.mjs::XingLing keeps slow expression changes at high refresh rates", "tests/web/aui.test.mjs::XingLing states and orbital layers share one motion clock", "tests/web/aui.test.mjs::personal preview composes parameters in one avatar and resets"]
+
+[A35]
+method = "驱动 Chat 的查日历、安排会议和语音示例，核对助手状态与可见任务、审批、工具及文字的对应关系，检查停止、打断与历史回合。"
+requirements = ["P-0023/R1"]
+tests = ["tests/web/aui.test.mjs::XingLing follows live Chat activity and voice interruptions", "tests/web/aui.test.mjs::personal agent runs a meeting from plan to receipt"]
+
+[A36]
+method = "在 Chat 比较空白、短句、手动换行、长文、改变容器宽度与附件增删前后的尺寸和焦点。检查档位、听写和主操作的位置与选择行为。"
+requirements = ["P-0024/R1", "P-0024/R2"]
+tests = ["tests/web/aui.test.mjs::composer follows content and keeps effort beside send", "tests/web/aui.test.mjs::composer swaps voice and send and supports keyboard effort selection"]
+
+[A37]
+method = "在浏览器中采样换行和附件增删时的输入原点、操作行和外框，验证中间布局、反向收回、焦点和选择区，再用减少动态偏好核对即时布局。"
+requirements = ["P-0024/R3"]
+tests = ["tests/web/aui.test.mjs::composer moves the live editor and attachment space continuously", "tests/web/aui.test.mjs::composer follows content and keeps effort beside send"]

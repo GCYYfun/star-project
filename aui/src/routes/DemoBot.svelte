@@ -17,7 +17,7 @@
     tone={s.tone}
     motif={s.motif}
     size={s.xingLingSize}
-    state={s.pose}
+    state={s.xingLingState}
     speed={s.speed}
   />
 {:else if s.avatarScene !== 'single'}

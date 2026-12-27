@@ -6,12 +6,14 @@
 
 <script lang="ts">
   import './internal/interaction.css';
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   let { value = $bindable<ReasoningLevel>('standard'), disabled = false }: ThinkingLevelProps = $props();
   const levels = Object.keys(thinkingLevels) as ReasoningLevel[];
   const descriptions = {
-    quick: '简短问答，优先响应速度',
-    standard: '日常任务，兼顾速度和细节',
-    deep: '复杂问题，留出更多分析时间'
+    quick: '简短问答',
+    standard: '日常任务',
+    deep: '复杂分析'
   };
   const id = $props.id();
   let trigger: HTMLButtonElement;
@@ -22,10 +24,11 @@
     const box = trigger.getBoundingClientRect();
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + 'px';
+    menu.style.left = Math.max(8, Math.min(box.right - width, innerWidth - width - 8)) + 'px';
+    const gap = 14;
     const below = innerHeight - box.bottom;
-    const above = below < height + 16 && box.top > below;
-    const y = above ? box.top - height - 8 : box.bottom + 8;
+    const above = box.top >= height + gap + 8 || box.top > below;
+    const y = above ? box.top - height - gap : box.bottom + gap;
     menu.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + 'px';
     menu.style.visibility = '';
   }
@@ -84,33 +87,6 @@
   });
 </script>
 
-{#snippet gauge(level: ReasoningLevel)}
-  <svg
-    width="19"
-    height="19"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-linecap="round"
-    stroke-width="1.7"
-    aria-hidden="true"
-  >
-    <path d="M4.65 18.1A9.5 9.5 0 1 1 19.35 18.1" opacity=".42" />
-    <path
-      d="M4.65 18.1A9.5 9.5 0 1 1 19.35 18.1"
-      pathLength="100"
-      stroke-dasharray={(level === 'quick' ? 28 : level === 'standard' ? 55 : 84) + ' 100'}
-    />
-    <path
-      d={level === 'quick'
-        ? 'M12 12 7.6 9.4'
-        : level === 'standard'
-          ? 'M12 12 13 6.6'
-          : 'M12 12 17.3 10.9'}
-    />
-    <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
-  </svg>
-{/snippet}
 <button
   class="trigger aui-interaction"
   type="button"
@@ -129,10 +105,8 @@
     }
   }}
 >
-  {@render gauge(value)}{thinkingLevels[value]}
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" />
-  </svg>
+  {thinkingLevels[value]}
+  <ChevronDown size={14} aria-hidden="true" />
 </button>
 <div
   class="aui-interaction"
@@ -159,18 +133,10 @@
       onkeydown={(event) => move(event, i)}
       onclick={() => choose(level)}
     >
-      {@render gauge(level)}
-      <span>{thinkingLevels[level]}<small id={id + '-' + level}>{descriptions[level]}</small></span>
+      {thinkingLevels[level]}
+      <small id={id + '-' + level}>{descriptions[level]}</small>
       {#if value === level}
-        <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <path
-            d="m3 9 4 4 8-8"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+        <Check size={16} strokeWidth={2} aria-hidden="true" />
       {/if}
     </button>
   {/each}
@@ -192,14 +158,19 @@
     white-space: nowrap;
   }
   .trigger {
-    height: 38px;
-    border-radius: 22px;
-    padding: 0 10px;
-    gap: 6px;
+    height: 34px;
+    border-radius: 18px;
+    color: color-mix(in srgb, currentColor 72%, transparent);
+    padding: 0 8px;
+    gap: 3px;
     transition: background-color 0.16s;
   }
-  .trigger svg:last-child {
-    opacity: 0.65;
+  .trigger:focus-visible {
+    outline: 2px solid var(--aui-ink);
+    outline-offset: 2px;
+  }
+  .trigger :global(svg) {
+    opacity: 0.75;
   }
   .trigger:not(:disabled):hover,
   .trigger[aria-expanded='true'],
@@ -211,15 +182,12 @@
     cursor: default;
     opacity: 0.5;
   }
-  .trigger[data-thinking='deep'] svg:first-child {
-    color: color-mix(in srgb, #4496ff 66%, CanvasText);
-  }
   [popover] {
     inset: auto;
     position: fixed;
     box-sizing: border-box;
     margin: 0;
-    width: min(264px, calc(100vw - 16px));
+    width: min(214px, calc(100vw - 16px));
     padding: 6px;
     max-height: calc(100dvh - 16px);
     overflow: auto;
@@ -229,33 +197,29 @@
     box-shadow:
       0 8px 30px #0002,
       0 2px 4px #0001;
-    border-radius: 18px;
+    border-radius: 16px;
   }
   .caption {
     font: inherit;
     font-size: 12px;
-    margin: 7px 12px 5px;
+    margin: 6px 10px;
     opacity: 0.7;
   }
   [role='menuitemradio'] {
-    border-radius: 12px;
-    padding: 10px;
+    border-radius: 10px;
+    padding: 9px 10px;
     width: 100%;
     text-align: left;
-    gap: 11px;
-  }
-  [role='menuitemradio'] span {
-    flex: 1;
+    gap: 10px;
   }
   [role='menuitemradio']:focus-visible {
     outline-offset: -2px;
   }
   small {
-    display: block;
+    flex: 1;
     font-size: 12px;
     opacity: 0.7;
     font-weight: 400;
-    margin-top: 2px;
   }
   @media (max-width: 390px) {
     .trigger {

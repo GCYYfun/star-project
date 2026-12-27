@@ -94,10 +94,11 @@
   {entry}
   {code}
   note={xingLing
-    ? '用 tone 切换配色，motif 选择配饰。传入 state 可以让同一个星灵在待机、工作和睡眠之间切换。'
+    ? '用 state 传入当前任务或语音阶段。切换状态时，星灵会保留配色、配饰和光点的位置。'
     : notes[slug]}
   {reset}
   {darkExample}
+  pinPreview={xingLing}
   showcase={entry.kind === 'model' && settings.showcase}
 >
   {#snippet preview()}
@@ -105,7 +106,7 @@
   {/snippet}
   {#snippet below()}
     {#if xingLing}
-      <XingLingDesign motif={settings.motif} />
+      <XingLingDesign motif={settings.motif} state={settings.xingLingState} />
     {:else if voice}
       <div class="sound">
         {#if mic.status === 'live'}
@@ -191,7 +192,7 @@
           detailed
           bind:tone={settings.tone}
           bind:motif={settings.motif}
-          bind:state={settings.pose}
+          bind:state={settings.xingLingState}
           bind:speed={settings.speed}
           bind:size={settings.xingLingSize}
         />

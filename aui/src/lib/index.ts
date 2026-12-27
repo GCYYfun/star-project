@@ -3,6 +3,7 @@ export { default as CodeResult, type CodeResultProps } from './CodeResult.svelte
 export { default as SourceList, type SourceItem, type SourceListProps } from './SourceList.svelte';
 export { default as Dictation, type DictationProps, type DictationStatus } from './Dictation.svelte';
 export { default as VoiceMode, type VoiceModeProps, type VoiceModeStatus } from './VoiceMode.svelte';
+export { xingLingStates, type XingLingState } from './internal/avatarControls.js';
 export { default as XingLingPicker, type XingLingPickerProps } from './XingLingPicker.svelte';
 export {
   default as ThinkingLevel,

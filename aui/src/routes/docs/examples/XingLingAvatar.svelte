@@ -4,12 +4,12 @@
     XingLingPicker,
     type XingLingTone,
     type XingLingMotif,
-    type BotAvatarState
+    type XingLingState
   } from '#lib';
   let { paused }: { paused?: boolean } = $props();
   let tone = $state<XingLingTone>('mint');
   let motif = $state<XingLingMotif>('plain');
-  let pose = $state<BotAvatarState>('default');
+  let pose = $state<XingLingState>('default');
   let size = $state(144);
   let speed = $state(1);
 </script>

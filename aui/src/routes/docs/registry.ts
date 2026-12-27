@@ -47,14 +47,16 @@ const entries = {
   ChatComposer: {
     ...role('input'),
     label: '消息输入框',
-    description: '组合文字、附件和语音入口。输入文字后，语音按钮切换为发送，回复时可随时停止。',
+    description:
+      '短消息与操作共用一行。换行或添加附件时平滑展开，内容减少时收回。过渡中可以继续编辑，长文可在框内滚动。',
     chat: 'home'
   },
   ThinkingLevel: {
     ...role('input'),
     label: '思考程度',
     controlFor: 'ChatComposer',
-    description: '放在输入框的操作栏。选择下一轮的思考程度，已发送的消息保持原设置。',
+    description:
+      '点击输入栏右下角的档位，或用方向键和 Enter 选择下一轮的思考程度。已发送的消息保持原设置。',
     chat: 'home'
   },
   Dictation: {
@@ -126,7 +128,7 @@ const entries = {
   XingLingAvatar: {
     group: 'personal',
     label: avatarSeriesLabels.xingling,
-    description: '星灵系列用四瓣星形和一双白色竖眼表现助手的状态。可组合五种配色与五种配饰。',
+    description: '星灵用眼神和动作表现思考、工具调用、等待确认和语音对话。可组合五种配色与五种配饰。',
     demo: 'bot-avatars',
     series: 'xingling',
     chat: 'home'

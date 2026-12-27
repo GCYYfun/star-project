@@ -68,12 +68,14 @@
     border-radius: 9px;
   }
   .options[data-key='rate'],
+  .options[data-key='pose'],
   .options[data-key='avatar'] {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .options[data-key='avatarSize'] button,
   .options[data-key='rate'] button,
+  .options[data-key='pose'] button,
   .options[data-key='avatar'] button {
     font-size: 12px;
     padding-inline: 3px;

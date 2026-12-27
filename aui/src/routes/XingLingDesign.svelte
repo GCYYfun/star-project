@@ -1,13 +1,25 @@
 <script lang="ts">
-  import { xingLingMotifs, type XingLingMotif } from '#lib';
+  import { xingLingMotifs, xingLingStates, type XingLingMotif, type XingLingState } from '#lib';
 
-  let { motif }: { motif?: XingLingMotif } = $props();
+  let { motif, state = 'default' }: { motif?: XingLingMotif; state?: XingLingState } = $props();
+  const actions = {
+    default: '目光会跟着指针移动，点击星灵，它会轻轻跃起。',
+    working: '星灵连续轻跳，落下时身体稍稍压扁，再弹回原形。',
+    sleeping: '双眼合拢，呼吸放慢，头会偶尔轻轻一点。',
+    thinking: '星灵抬眼望向右上方，三颗光点依次亮起。',
+    tool: '视线聚焦，光点加速绕行。工具结束后，星灵随回复进度切换动作。',
+    waiting: '星灵歪头等你确认，额角亮起两道短光，配饰放慢。',
+    listening: '两侧的声波向内收拢，星灵侧头聆听。',
+    speaking: '两侧音柱交替起伏，星灵跟着说话的节奏轻轻伸展。',
+    streaming: '视线沿着文字移动，右侧依次划出三条短线。'
+  } satisfies Record<XingLingState, string>;
+  const label = $derived(xingLingStates.find(([id]) => id === state)?.[1]);
 
   const ornaments = {
     plain: '只保留四瓣轮廓和双眼，小尺寸也能看清视线。',
-    halo: '一圈微微倾斜的光浮在头顶，随呼吸轻轻起伏。',
-    quantum: '三组光点沿轮廓外侧绕行，点状尾迹勾出各自的轨道。',
-    entangled: '两道轨迹在身前交叉，绕到背后时隐去，形成环抱感。',
+    halo: '两颗光点沿倾斜的光环绕过身体，从背后回到身前。',
+    quantum: '三束微光绕着星灵聚散，身后的光点逐颗淡去。',
+    entangled: '两颗光点沿交叉的轨道反向穿行，时而相遇，时而隐入身后。',
     superposition: '两层半透明的轮廓向两侧错开再靠拢，中央的双眼始终清晰。'
   } satisfies Record<XingLingMotif, string>;
 </script>
@@ -15,10 +27,9 @@
 <section class={['design', { summary: motif !== undefined }]} id="design">
   {#if motif}
     <h2>星灵系列 <span lang="en">XingLingAvatar</span></h2>
-    <p>
-      星灵把四角星的尖端收成圆润的四瓣。清透的亮边和脚下的柔影让它看起来浮在空中。脸上只留一双白色竖眼，目光会跟着指针移动。
-    </p>
+    <p>星灵把四角星的尖端收成圆润的四瓣，清透的亮边和脚下的柔影让它浮在空中。</p>
     <p class="detail" aria-live="polite" aria-atomic="true">
+      <strong>{label}</strong>{actions[state]}<br />
       <strong>{xingLingMotifs[motif]}</strong>{ornaments[motif]}
     </p>
   {:else}
@@ -36,7 +47,19 @@
       </dd>
       <dt>配饰</dt>
       <dd>
-        光环、量子、纠缠和叠加分别用悬浮的光圈、绕行的光点、交叉的轨迹和错开的轮廓表现。它们围绕身体运动，给双眼留出空间。
+        光环上的两颗光点沿身体前后绕行。量子只留下光点的尾迹，纠缠让两条轨道交叉，叠加用两层透明轮廓表现分合。切换状态时，光点从原位置继续移动。
+      </dd>
+      <dt>任务</dt>
+      <dd>
+        在<a href="/chat?demo=meeting">
+          安排会议
+        </a>中，星灵先抬眼思考，查找资料时光弧加速，等你选时间或确认邀请时歪头停驻。生成文字时视线左右移动。
+      </dd>
+      <dt>语音</dt>
+      <dd>
+        打开<a href="/chat?demo=voice">
+          语音对话
+        </a>并选择“语音示例”。聆听时声波向内收拢，说话时音柱向两侧展开。动作表示对话阶段，不读取麦克风音量。
       </dd>
     </dl>
   {/if}
@@ -76,6 +99,11 @@
   }
   p {
     margin: 8px 0 0;
+  }
+  a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .detail {
     color: var(--muted);

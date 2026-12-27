@@ -115,7 +115,7 @@ export function exampleFor(slug: Slug, s: Settings): string {
         return example(
           'XingLingAvatar',
           `<XingLingAvatar tone="${s.tone}" motif="${s.motif}"
-  size={${s.xingLingSize}} state="${s.pose}" speed={${s.speed}} />`
+  size={${s.xingLingSize}} state="${s.xingLingState}" speed={${s.speed}} />`
         );
       if (s.avatarScene !== 'single')
         return example('BotAvatarDemo', `<BotAvatarDemo variant="${s.avatarScene}" />`);

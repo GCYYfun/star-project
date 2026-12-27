@@ -97,13 +97,16 @@
 {/snippet}
 {#snippet preview()}
   {#if attachment}
-    <div class="preview">
+    <div class={['preview', { photo: attachment.type.startsWith('image/') }]}>
       <MediaPreview blob={attachment} small />
       <button
         class="icon-btn"
         type="button"
         aria-label="移除附件"
-        onclick={() => (attachment = undefined)}
+        onclick={() => {
+          attachment = undefined;
+          focus();
+        }}
       >
         <X size={16} />
       </button>
@@ -114,7 +117,6 @@
   bind:this={input}
   bind:value={draft}
   bind:reasoning
-  placeholder="输入消息，和我聊聊…"
   {busy}
   {stream}
   paused={prefs.paused}
@@ -177,7 +179,26 @@
   }
   .preview,
   p {
-    margin: 0 6px 12px;
+    margin: 6px 10px;
+  }
+  .photo {
+    position: relative;
+    width: fit-content;
+    margin-block: 8px 4px;
+  }
+  .photo button {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--aui-ink);
+    color: Canvas;
+    border: 2px solid var(--aui-panel);
+  }
+  .photo button:hover {
+    background: var(--aui-active);
   }
   p {
     font-size: 13px;

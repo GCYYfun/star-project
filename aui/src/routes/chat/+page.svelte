@@ -81,7 +81,7 @@
 
   let streamSpeed = $state(1);
   let tone = $state<XingLingTone>('mint');
-  let motif = $state<XingLingMotif>('plain');
+  let motif = $state<XingLingMotif>('halo');
   let capture = $state<CaptureMode>('text');
   const icons = {
     meeting: CalendarDays,
@@ -209,8 +209,13 @@
   onMount(() => {
     streamEffect = streamEffects.find((mode) => mode === page.url.searchParams.get('effect')) ?? 'fade';
     streamSpeed = streamSpeeds.find((rate) => String(rate) === page.url.searchParams.get('speed')) ?? 1;
-    const selected = sceneIds.find((id) => id === page.url.searchParams.get('demo'));
-    if (selected) {
+    const demo = page.url.searchParams.get('demo');
+    const selected = sceneIds.find((id) => id === demo);
+    if (demo === 'voice') {
+      // Opening the panel never starts capture or the simulated conversation.
+      void goto('/chat', { shallow: true, replace: true, state: page.state });
+      capture = 'voice';
+    } else if (selected) {
       const delayed = selected === 'meeting' && page.url.searchParams.get('delivery') === 'delayed';
       void goto('/chat', { shallow: true, replace: true, state: page.state });
       runDemo(selected, delayed);
@@ -263,11 +268,14 @@
     {/each}
   </div>
 
-  <main class={{ empty: !last }} aria-label="AUI Chat">
+  <main
+    class={{ empty: !last && capture !== 'voice', voice: capture === 'voice' }}
+    aria-label="AUI Chat"
+  >
     {#if !last}
       {#if capture !== 'voice'}
         <div class="welcome">
-          <Assistants bind:tone bind:motif />
+          <div class="portrait"><Assistants bind:tone bind:motif /></div>
           <h1>今天想聊点什么？</h1>
         </div>
       {/if}
@@ -281,9 +289,8 @@
               {tone}
               {motif}
               {turn}
-              retry={last === turn && !turn.voice && capture === 'text'
-                ? () => respond(turn, true)
-                : undefined}
+              current={last === turn && !turn.voice && capture === 'text'}
+              onRetry={() => respond(turn, true)}
               decide={runner.decide}
               interact={runner.interact}
             />
@@ -414,6 +421,11 @@
   }
   .standalone {
     margin-block: auto;
+  }
+  /* Keep the live portrait in place as the first transcript arrives. */
+  .voice .compose {
+    order: -1;
+    margin-block: clamp(0px, 14dvh - 72px, 75px) 0;
   }
   .welcome + .standalone {
     margin-top: 0;
@@ -624,6 +636,70 @@
     }
     main.empty {
       padding-bottom: 38px;
+    }
+  }
+  /* Reserve the same space through the first keystroke, then give it back
+     continuously as the editor expands. Keep both centering margins in flow. */
+  @media (max-height: 760px) {
+    main.empty:has(.compose :global([data-paused='false'])) {
+      --shift: 240ms cubic-bezier(0.28, 0.18, 0.22, 1);
+      transition: padding-block var(--shift);
+    }
+    .welcome h1 {
+      height: 1lh;
+      overflow: clip;
+      transition:
+        height var(--shift),
+        margin-block var(--shift),
+        opacity var(--shift);
+    }
+    .shortcuts {
+      grid-template-rows: 1fr;
+      transition:
+        grid-template-rows var(--shift),
+        margin-top var(--shift),
+        opacity var(--shift);
+    }
+    .examples {
+      min-height: 0;
+      overflow: clip;
+      overflow-clip-margin: 6px;
+    }
+    main.empty:has(.compose :global([data-expanded='true'])) {
+      padding-block: 0 8px;
+      & h1 {
+        height: 0;
+        opacity: 0;
+        margin-block: 0 12px;
+      }
+      & .shortcuts {
+        grid-template-rows: 0fr;
+        margin-top: 0;
+        opacity: 0;
+      }
+    }
+  }
+  @media (max-height: 480px) {
+    .welcome {
+      display: grid;
+      justify-items: center;
+      grid-template-rows: 1fr auto;
+      transition:
+        grid-template-rows var(--shift),
+        opacity var(--shift),
+        visibility var(--shift);
+    }
+    .portrait {
+      min-height: 0;
+      overflow: clip;
+    }
+    .welcome:has(+ .compose :global([data-expanded='true'])) {
+      grid-template-rows: 0fr auto;
+      opacity: 0;
+      visibility: hidden;
+    }
+    .welcome:has(+ .compose :global([data-expanded='true'])) h1 {
+      margin-bottom: 0;
     }
   }
   @media (max-height: 580px) {

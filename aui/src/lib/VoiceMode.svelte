@@ -50,8 +50,8 @@
       {tone}
       {motif}
       {paused}
-      size={92}
-      state={active ? 'working' : 'default'}
+      size={108}
+      state={status === 'ready' || status === 'error' ? 'default' : status}
       label="语音助手"
     />
   </div>
@@ -84,7 +84,7 @@
   .portrait {
     display: grid;
     place-items: center;
-    height: 124px;
+    height: 136px;
   }
   strong {
     font-size: 17px;

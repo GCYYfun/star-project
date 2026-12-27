@@ -1,4 +1,4 @@
-import type { AgentMessage, AgentTask, ReasoningLevel } from '#lib';
+import type { AgentMessage, AgentTask, ReasoningLevel, XingLingState } from '#lib';
 export const personalAgentId = 'personal';
 export type Reply = {
   text: string;
@@ -62,6 +62,37 @@ export type Turn = {
   alternate?: boolean;
 };
 
+// A completed task may still be streaming its summary. Only active parts
+// contribute a pose, so a past tool result never masks the current reply.
+export function replyState({ answer, checking }: Turn): XingLingState {
+  if (checking) return 'tool';
+  for (const part of answer.parts) {
+    switch (part.type) {
+      case 'permission':
+      case 'choice':
+      case 'action':
+        return 'waiting';
+      case 'activity':
+        return 'thinking';
+      case 'tool':
+        if (part.tool.status === 'running') return 'tool';
+        break;
+      case 'text':
+        if (part.status === 'streaming') return 'streaming';
+        break;
+      case 'task': {
+        const { status, tools } = part.task;
+        if (status === 'waiting_input' || status === 'waiting_approval') return 'waiting';
+        if (status === 'submitted') return 'tool';
+        if (status === 'running')
+          return tools.some((tool) => tool.status === 'running') ? 'tool' : 'thinking';
+        if (status === 'queued') return 'thinking';
+      }
+    }
+  }
+  return 'default';
+}
+
 export type Conversation = {
   id: string;
   draft: string;
@@ -117,8 +148,8 @@ export function exampleReply({ text, attachment, alternate }: Turn): Reply {
           code: '<script>\n  import { ThinkingOrb } from \'aui\';\n</script>\n\n<ThinkingOrb state="working" size={20} />'
         }
       : {
-          text: '用 AUI 的 XingLingAvatar 就能让头像在等待回复时动起来。点一下按钮，切换工作和待机状态。',
-          code: "<script>\n  import { XingLingAvatar } from 'aui';\n  let busy = $state(false);\n</script>\n\n<button onclick={() => busy = !busy}>\n  <XingLingAvatar state={busy ? 'working' : 'default'} />\n</button>"
+          text: '把当前阶段传给 XingLingAvatar 的 state。点一下可以在思考和待机之间切换，调用工具时用 tool，等待确认时用 waiting。',
+          code: "<script>\n  import { XingLingAvatar } from 'aui';\n  let busy = $state(false);\n</script>\n\n<button onclick={() => busy = !busy}>\n  <XingLingAvatar motif='halo' state={busy ? 'thinking' : 'default'} />\n</button>"
         };
   }
   if (/野餐|邀请函/.test(text)) {

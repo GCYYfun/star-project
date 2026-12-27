@@ -1,12 +1,20 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { getContext, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import type { BotAvatarProps, BotAvatarShading } from './engines/bot-avatars/types.js';
   import { botAvatarPresets, stateLabels } from './engines/bot-avatars/presets.js';
   import { SHAPE_PARTS, SHAPE_PATHS } from './engines/bot-avatars/shapes.js';
   import { autoInk, richer, shade } from './engines/bot-avatars/color.js';
   import { Sim, restPose } from './engines/bot-avatars/engine.js';
-  import { draw, LIGHT_DEFAULTS, OVERSCAN, RISE, type DrawConfig } from './engines/bot-avatars/draw.js';
+  import {
+    draw,
+    avatarScene,
+    type AvatarScene,
+    LIGHT_DEFAULTS,
+    OVERSCAN,
+    RISE,
+    type DrawConfig
+  } from './engines/bot-avatars/draw.js';
   import { bakesPending, type FurStyle } from './engines/bot-avatars/plastic.js';
   import { awaitMaterial, prepareMaterial } from './internal/avatarMaterial.js';
   import { motion, clamp, stopped, length } from './internal/motion.svelte.js';
@@ -79,6 +87,7 @@
     ...rest
   }: BotAvatarProps = $props();
 
+  const scene = getContext<AvatarScene | undefined>(avatarScene);
   let canvas: HTMLCanvasElement;
   const mode = appearance(
     () => canvas,
@@ -236,7 +245,7 @@
   let lastAnimated: Sim | undefined;
   let holding = false;
   let previous: string | undefined;
-  function paint(still: boolean) {
+  function paint(still: boolean, delta = 0) {
     const width = canvas?.clientWidth;
     if (!width) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -257,7 +266,14 @@
         ? sim.pose
         : resting;
 
-    draw(ctx, width / OVERSCAN, pose, { ...config, dpr, theme: mode(), still: still || !!heldPose });
+    const frame = scene?.pose(pose, delta, still) ?? pose;
+    draw(ctx, width / OVERSCAN, frame, {
+      ...config,
+      scene,
+      dpr,
+      theme: mode(),
+      still: still || !!heldPose
+    });
   }
   $effect(() => {
     const key = appearanceKey;
@@ -340,7 +356,7 @@
         sim.update(delta);
         lastAnimated = sim;
       }
-      if (shown && !holding) paint(still);
+      if (shown && !holding) paint(still, delta);
       return !heldPose;
     },
     {

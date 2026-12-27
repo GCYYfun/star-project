@@ -60,7 +60,7 @@
     "tone?": "XingLingTone",
     "motif?": "XingLingMotif",
     "detailed?": "boolean",
-    "state?": "BotAvatarState",
+    "state?": "XingLingState",
     "size?": "number",
     "speed?": "number"
   },
@@ -73,7 +73,7 @@
     "motif?": "XingLingMotif",
     "size?": "number",
     "speed?": "number",
-    "state?": "BotAvatarState",
+    "state?": "XingLingState",
     "paused?": "boolean",
     "interactive?": "boolean",
     "label?": "string"

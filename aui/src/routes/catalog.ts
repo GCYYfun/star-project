@@ -8,6 +8,7 @@ import type {
   BotAvatarShading,
   BotAvatarState,
   BotAvatarType,
+  XingLingState,
   XingLingTone,
   XingLingMotif,
   ImageGenerationPreset,
@@ -195,6 +196,7 @@ export interface Settings {
   tone: XingLingTone;
   motif: XingLingMotif;
   xingLingSize: number;
+  xingLingState: XingLingState;
   avatar: BotAvatarType;
   avatarSize: number;
   avatarScene: 'single' | 'team' | 'roster' | 'chat';
@@ -257,6 +259,7 @@ export function defaults(slug: Slug): Settings {
     tone: 'mint',
     motif: 'plain',
     xingLingSize: 144,
+    xingLingState: 'default',
     avatar: 'clover',
     avatarSize: 96,
     avatarScene: 'single',

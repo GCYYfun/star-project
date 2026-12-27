@@ -24,6 +24,7 @@
 <script lang="ts">
   import './internal/interaction.css';
   import { tick } from 'svelte';
+  import { fade } from 'svelte/transition';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Plus from '@lucide/svelte/icons/plus';
   import Mic from '@lucide/svelte/icons/mic';
@@ -53,6 +54,23 @@
 
   let input = $state<HTMLTextAreaElement>();
   let focused = $state(false);
+  let inlineWidth = $state(0);
+  let draftWidth = $state(0);
+  let textHeight = $state(0);
+  let previewHeight = $state(0);
+  const frozen = $derived(stopped(paused));
+  const multiline = $derived(/[\r\n]/.test(value));
+  const expanded = $derived(
+    !!attachment || multiline || (value.length > 0 && inlineWidth > 0 && draftWidth >= inlineWidth)
+  );
+
+  // Older engines need an explicit height. Recalculate on edits and host resizes.
+  $effect(() => {
+    if (!input || CSS.supports('field-sizing', 'content')) return;
+    input.style.height = 'auto';
+    if (value && inlineWidth && expanded) input.style.height = input.scrollHeight + 'px';
+  });
+
   const ready = $derived(!!value.trim() || !!attachment);
   const waiting = $derived(busy && !onStop);
   export async function focus() {
@@ -74,8 +92,8 @@
   {paused}
   stream={stream ?? null}
   processing={busy && !panel}
-  idle={stream ? 0.18 : focused ? 0.5 : 0.37}
-  strength={stream || busy ? 1 : focused ? 0.94 : 0.8}
+  idle={stream ? 0.18 : focused ? 0.38 : 0.26}
+  strength={stream || busy ? 1 : focused ? 0.8 : 0.65}
   scale={1.45}
   style="width:100%"
 >
@@ -83,30 +101,47 @@
     aria-label="聊天输入"
     class="aui-interaction"
     data-composer
-    data-paused={stopped(paused)}
+    data-expanded={!panel && expanded}
+    data-paused={frozen}
     onsubmit={(event) => {
       event.preventDefault();
       send();
     }}
   >
-    <div class="content">
+    <div class={['content', { alternate: !!panel }]}>
       {#if panel}
         {@render panel()}
       {:else}
-        {@render attachment?.()}
+        <!-- A submitted recording must leave the draft immediately. Its
+             measured space can still collapse without a second player. -->
+        <div
+          class="attachments"
+          style:height={frozen ? undefined : (attachment ? previewHeight : 0) + 'px'}
+        >
+          {#if attachment}
+            <div
+              class="preview"
+              bind:offsetHeight={previewHeight}
+              in:fade={{ duration: frozen ? 0 : 240 }}
+              out:fade={{ duration: frozen || busy ? 0 : 240 }}
+            >
+              {@render attachment()}
+            </div>
+          {/if}
+        </div>
         {@render notice?.()}
-        <textarea
-          bind:this={input}
-          bind:value
-          rows={2}
-          aria-label="消息"
-          {placeholder}
-          onkeydown={keydown}
-          onfocus={() => (focused = true)}
-          onblur={() => (focused = false)}></textarea>
-        <div class="tools">
+        <div
+          class={['entry', { expanded, plain: !onAttach }]}
+          style:--text-height={textHeight + 'px'}
+          style:--inline-width={inlineWidth + 'px'}
+        >
+          <!-- Measure against the compact slot even when the editor spans all columns. -->
+          <div class="measure" aria-hidden="true" bind:clientWidth={inlineWidth}>
+            <span bind:clientWidth={draftWidth}>{multiline ? '' : value}</span>
+          </div>
           {#if onAttach}
             <button
+              class="attach"
               type="button"
               disabled={!!attachment}
               title="添加附件"
@@ -116,54 +151,60 @@
               <Plus size={20} />
             </button>
           {/if}
-          <ThinkingLevel bind:value={reasoning} />
-          <span class="space"></span>
-          {#if onDictate}
-            <button
-              type="button"
-              class="mic"
-              disabled={busy}
-              title="听写"
-              aria-label="听写"
-              onclick={onDictate}
-            >
-              <Mic size={20} strokeWidth={1.8} />
-            </button>
-          {/if}
-          {#if busy}
-            <button
-              class="primary"
-              type="button"
-              disabled={waiting}
-              title={waiting ? '正在等待回执' : '停止回复'}
-              aria-label={waiting ? '正在等待回执' : '停止回复'}
-              onclick={onStop}
-            >
-              {#if waiting}<Clock size={18} />{:else}<Square size={14} fill="currentColor" />{/if}
-            </button>
-          {:else if !ready && onVoice}
-            <button
-              class="primary"
-              type="button"
-              title="语音对话"
-              aria-label="语音对话"
-              onclick={() => {
-                if (!ready && !busy) onVoice?.();
-              }}
-            >
-              <AudioLines size={21} strokeWidth={2.1} />
-            </button>
-          {:else}
-            <button
-              class="primary"
-              type="submit"
-              disabled={!ready}
-              title="发送消息"
-              aria-label="发送消息"
-            >
-              <ArrowUp size={22} strokeWidth={2.25} />
-            </button>
-          {/if}
+          <div class="editor">
+            <textarea
+              bind:offsetHeight={textHeight}
+              bind:this={input}
+              bind:value
+              rows={1}
+              aria-label="消息"
+              {placeholder}
+              onkeydown={keydown}
+              onfocus={() => (focused = true)}
+              onblur={() => (focused = false)}></textarea>
+          </div>
+          <div class="actions">
+            <ThinkingLevel bind:value={reasoning} />
+            {#if onDictate}
+              <button type="button" disabled={busy} title="听写" aria-label="听写" onclick={onDictate}>
+                <Mic size={20} strokeWidth={1.8} />
+              </button>
+            {/if}
+            {#if busy}
+              <button
+                class="primary"
+                type="button"
+                disabled={waiting}
+                title={waiting ? '正在等待回执' : '停止回复'}
+                aria-label={waiting ? '正在等待回执' : '停止回复'}
+                onclick={onStop}
+              >
+                {#if waiting}<Clock size={18} />{:else}<Square size={14} fill="currentColor" />{/if}
+              </button>
+            {:else if !ready && onVoice}
+              <button
+                class="primary"
+                type="button"
+                title="语音对话"
+                aria-label="语音对话"
+                onclick={() => {
+                  if (!ready && !busy) onVoice?.();
+                }}
+              >
+                <AudioLines size={21} strokeWidth={2.1} />
+              </button>
+            {:else}
+              <button
+                class="primary"
+                type="submit"
+                disabled={!ready}
+                title="发送消息"
+                aria-label="发送消息"
+              >
+                <ArrowUp size={22} strokeWidth={2.25} />
+              </button>
+            {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -174,7 +215,7 @@
   form {
     container-type: inline-size;
     margin: 0;
-    border-radius: 24px;
+    border-radius: 26px;
     background: var(--aui-panel);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 14%, Canvas);
     color: var(--aui-ink);
@@ -182,58 +223,160 @@
   .content {
     position: relative;
     z-index: 5;
+    --control-size: 38px;
+    padding: 9px;
+  }
+  .alternate {
     padding: 18px 16px 15px;
   }
   form:focus-within {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 42%, Canvas);
   }
+  .attachments {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    overflow-clip-margin: 5px;
+    overflow: clip;
+  }
+  .preview {
+    display: flow-root;
+    flex: none;
+  }
+  .entry {
+    --gap: 5px;
+    --inset: calc((var(--control-size) - 24px) / 2);
+    --start: calc(var(--control-size) + var(--gap));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: end;
+    column-gap: var(--gap);
+    height: var(--control-size);
+  }
+  .entry.plain {
+    --start: calc(6px + var(--gap));
+    grid-template-columns: 6px minmax(0, 1fr) auto;
+  }
+  .entry.expanded {
+    height: calc(var(--control-size) + max(24px, var(--text-height)) + 17px);
+  }
+  /* The editor measures at the final line width. Only its origin and the
+     space above the actions move, so the caret never rewraps mid-transition. */
+  .editor {
+    grid-area: 1 / 1 / 2 / 3;
+    align-self: stretch;
+    margin-top: var(--inset);
+    min-height: 0;
+    overflow: clip;
+    min-width: 0;
+    pointer-events: none;
+  }
+  .expanded .editor {
+    grid-column-end: -1;
+    margin-top: 7px;
+  }
+  /* A paste can fill the wider editor before the toolbar moves down.
+     Reveal the added width only above the controls, keeping line one live. */
+  [data-paused='false'] .expanded .editor {
+    --line-end: calc(var(--start) + var(--inline-width));
+    --above-tools: max(0px, 100% - var(--control-size) - 2px);
+    --visible: max(24px, var(--above-tools));
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% var(--above-tools),
+      var(--line-end) var(--above-tools),
+      var(--line-end) var(--visible),
+      0 var(--visible)
+    );
+  }
+  /* With motion off the intrinsic field height applies in the same layout pass. */
+  [data-paused='true'] .entry.expanded {
+    height: auto;
+  }
+  [data-paused='true'] .expanded .editor {
+    height: auto;
+    margin-bottom: calc(var(--control-size) + 10px);
+  }
+  .measure,
+  textarea {
+    min-width: 0;
+    font: inherit;
+    font-size: 16px;
+    letter-spacing: inherit;
+    line-height: 24px;
+  }
+  .measure {
+    grid-area: 1 / 2;
+    visibility: hidden;
+    height: 0;
+    overflow: hidden;
+    user-select: none;
+    pointer-events: none;
+  }
+  .measure span {
+    display: block;
+    width: max-content;
+    white-space: pre;
+  }
   textarea {
     display: block;
     field-sizing: content;
-    min-height: 56px;
-    max-height: min(24dvh, 200px);
-    width: 100%;
+    width: calc(100% - var(--start));
+    translate: var(--start) 0;
+    pointer-events: auto;
     box-sizing: border-box;
-    font: inherit;
-    font-size: 16px;
-    line-height: 1.6;
+    min-height: 24px;
+    max-height: clamp(72px, 28dvh, 216px);
+    /* Leave complete lines visible when the draft scrolls. */
+    max-height: clamp(3lh, round(down, 28dvh, 1lh), 9lh);
     resize: none;
     outline: none;
     border: none;
-    padding: 0 6px;
+    padding: 0;
+    margin: 0;
     background: transparent;
     color: inherit;
     caret-color: var(--accent, currentColor);
   }
-  textarea::placeholder {
-    color: color-mix(in srgb, CanvasText 60%, Canvas);
+  textarea:placeholder-shown {
+    white-space: pre;
+    text-overflow: ellipsis;
+    overflow: hidden;
   }
-  .tools,
+  textarea::placeholder {
+    color: color-mix(in srgb, CanvasText 54%, Canvas);
+  }
+  .expanded textarea {
+    width: calc(100% - 20px);
+    translate: 10px 0;
+  }
+  .attach {
+    grid-area: 1 / 1;
+    z-index: 1;
+  }
+  .actions,
   button {
     display: flex;
     align-items: center;
   }
-  .tools {
-    margin-top: 8px;
-    gap: 6px;
-  }
-  .space {
-    flex: 1;
+  .actions {
+    grid-area: 1 / 3;
+    justify-content: flex-end;
+    gap: 4px;
   }
   button {
-    background: color-mix(in srgb, currentColor 7%, transparent);
+    background: transparent;
     border-radius: 50%;
     border: 0;
     padding: 0;
-    width: 38px;
-    height: 38px;
+    width: var(--control-size);
+    height: var(--control-size);
     flex: none;
     justify-content: center;
     color: inherit;
     cursor: pointer;
-  }
-  .mic {
-    background: transparent;
   }
   button:disabled {
     opacity: 0.5;
@@ -242,6 +385,19 @@
   .primary {
     background: var(--aui-ink);
     color: Canvas;
+  }
+  [data-paused='false'] {
+    --shift: 240ms cubic-bezier(0.28, 0.18, 0.22, 1);
+  }
+  [data-paused='false'] .attachments,
+  [data-paused='false'] .entry {
+    transition: height var(--shift);
+  }
+  [data-paused='false'] .editor {
+    transition: margin-top var(--shift);
+  }
+  [data-paused='false'] textarea {
+    transition: translate var(--shift);
   }
   [data-paused='false'] button {
     transition:
@@ -272,21 +428,40 @@
   }
   @container (max-width: 370px) {
     .content {
+      --control-size: 34px;
+      padding: 7px;
+    }
+    .alternate {
       padding: 16px 12px 12px;
     }
-    .tools {
-      gap: 3px;
+    .actions {
+      gap: 2px;
     }
-    button {
-      width: 34px;
-      height: 34px;
+    .entry {
+      --gap: 2px;
     }
   }
   @container (max-width: 242px) {
-    .content {
-      padding-inline: 7px;
+    .entry,
+    .entry.expanded {
+      height: auto;
+      grid-template-rows: auto auto;
     }
-    .tools {
+    [data-paused] .entry .editor {
+      clip-path: none;
+      grid-area: 1 / 1 / 2 / -1;
+      height: auto;
+      margin: 5px 8px 8px;
+    }
+    .entry textarea {
+      width: 100%;
+      translate: none;
+    }
+    .attach,
+    .actions {
+      grid-row: 2;
+    }
+    .actions {
       flex-wrap: wrap;
     }
   }

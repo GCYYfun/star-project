@@ -18,6 +18,7 @@
     code,
     note,
     reset,
+    pinPreview = false,
     darkExample = false,
     showcase = false
   }: {
@@ -29,6 +30,7 @@
     code: string;
     note: string;
     reset: () => void;
+    pinPreview?: boolean;
     darkExample?: boolean;
     showcase?: boolean;
   } = $props();
@@ -63,21 +65,23 @@
 </div>
 
 <div class="layout">
-  <div class="demo">
-    <div class={['stage', { showcase, darkExample }]} data-stage="">
-      {@render preview()}
-      {#if entry.kind === 'model'}<span class="sim">模拟输入</span>{/if}
+  <div class={['workbench', { pinned: pinPreview }]}>
+    <div class="demo">
+      <div class={['stage', { showcase, darkExample }]} data-stage="">
+        {@render preview()}
+        {#if entry.kind === 'model'}<span class="sim">模拟输入</span>{/if}
+      </div>
+      {@render below?.()}
     </div>
-    {@render below?.()}
+    <aside data-controls="" aria-label="参数设置">
+      <div class="head">
+        <h2>参数设置</h2>
+        {@render tools?.()}
+        <button aria-label="重置参数" onclick={reset}><RotateCcw size={14} />重置</button>
+      </div>
+      {@render panel()}
+    </aside>
   </div>
-  <aside data-controls="" aria-label="参数设置">
-    <div class="head">
-      <h2>参数设置</h2>
-      {@render tools?.()}
-      <button aria-label="重置参数" onclick={reset}><RotateCcw size={14} />重置</button>
-    </div>
-    {@render panel()}
-  </aside>
 
   <div class="example">
     <h2>使用示例</h2>
@@ -150,6 +154,9 @@
     gap: 30px;
     align-items: start;
   }
+  .workbench {
+    display: contents;
+  }
   .demo {
     min-width: 0;
   }
@@ -220,6 +227,35 @@
     }
     aside {
       padding: 15px;
+    }
+  }
+  @media (min-width: 741px) and (min-height: 520px) {
+    .pinned .demo {
+      position: sticky;
+      top: 12px;
+    }
+  }
+  @media (max-width: 740px) and (min-height: 540px) {
+    .pinned {
+      --preview-height: clamp(210px, 30dvh, 260px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pinned .demo {
+      display: contents;
+    }
+    .pinned .stage:not(.showcase) {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      min-height: var(--preview-height);
+    }
+    .pinned .demo > :global(:not([data-stage])) {
+      order: 1;
+    }
+    .pinned aside :global(:is(button, input)) {
+      scroll-margin-top: calc(var(--preview-height) + 12px);
     }
   }
   @media (max-width: 740px) {

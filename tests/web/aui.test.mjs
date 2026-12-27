@@ -1773,9 +1773,13 @@ async function meetingPage(t, width, delayed = false) {
 
 test('personal agent runs a meeting from plan to receipt', async (t) => {
   const { page, task, press, advance, choose } = await meetingPage(t, 320);
+  const pose = async (expected) =>
+    assert.equal(await page.locator('[data-answer] [data-motif]').getAttribute('data-state'), expected);
   await press('安排会议');
   assert.equal(await task.getAttribute('data-status'), 'queued');
+  await pose('thinking');
   await advance(620);
+  await pose('tool');
   const toggle = task.locator('[data-plan] button[aria-expanded]');
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(await task.locator('[data-tool]:visible').count(), 0);
@@ -1787,20 +1791,24 @@ test('personal agent runs a meeting from plan to receipt', async (t) => {
   await press('暂停任务');
   await advance(4200);
   assert.equal(await task.getAttribute('data-status'), 'paused');
+  await pose('default');
   assert.equal(await task.locator('[data-tool=running]').count(), 2);
   assert.match(await task.locator('[data-tool-group]').innerText(), /已暂停/);
   await press('继续任务');
   await advance(780);
+  await pose('tool');
   assert.equal(await task.locator('[data-tool=success]').count(), 1);
   assert.equal(await task.locator('[data-tool=running]').count(), 1);
   await advance(2350);
   assert.equal(await task.locator('[data-tool=success]').count(), 3);
   assert.equal(await task.getAttribute('data-status'), 'waiting_input');
+  await pose('waiting');
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   assert.doesNotMatch(await task.innerText(), /执行记录|比对双方日历/);
   const request = task.locator('[data-choice-request]');
   const first = await request.getAttribute('data-choice-request');
   await choose(/下周二/);
+  await pose('waiting');
   const preview = task.locator('[data-action]');
   assert.equal(await task.locator('[data-permission=pending][data-action]').count(), 1);
   assert.equal(await task.getByRole('checkbox').count(), 0);
@@ -1822,9 +1830,11 @@ test('personal agent runs a meeting from plan to receipt', async (t) => {
   assert.notEqual(selected, old);
   await press('确认发送');
   assert.equal(await task.getAttribute('data-status'), 'submitted');
+  await pose('tool');
   assert.ok(await button(page, '正在等待回执').isDisabled());
   assert.equal(await task.locator('[data-receipt]').count(), 0);
   await advance(1300);
+  await pose('streaming');
   assert.equal(await task.locator('[data-receipt=success]').getAttribute('data-action-id'), selected);
   const stream = page.locator('[data-stream] [aria-live=off]');
   const partial = await stream.innerText();
@@ -1835,6 +1845,7 @@ test('personal agent runs a meeting from plan to receipt', async (t) => {
   assert.match(text, /下周三 10:00/);
   assert.doesNotMatch(text, /下周二/);
   assert.equal(await task.getAttribute('data-status'), 'completed');
+  await pose('default');
   assert.equal(await button(page, '重新回复').count(), 0);
   assert.equal(await task.locator('[data-timeline]').count(), 0);
   assert.doesNotMatch(await task.innerText(), /ACK-|执行记录|模拟回执/);
@@ -1949,12 +1960,12 @@ test('XingLingAvatar stays live across Chat and its public example', async (t) =
   await shortcut(page, '写封短笺');
   await page
     .getByRole('log')
-    .locator(glassAvatar + '[data-state=working]')
+    .locator('[data-motif=halo]:is([data-state=thinking], [data-state=streaming]) ' + glassAvatar)
     .waitFor();
   await button(page, '停止回复').click();
   await page
     .getByRole('log')
-    .locator(glassAvatar + '[data-state=default]')
+    .locator('[data-motif=halo][data-state=default] ' + glassAvatar)
     .waitFor();
   await page.goto('/docs/bot-avatar');
   const example = page.locator('[data-preview=BotAvatar] ' + glassAvatar);
@@ -1970,6 +1981,196 @@ test('XingLingAvatar stays live across Chat and its public example', async (t) =
     (previous) => document.querySelector('[data-preview=BotAvatar] canvas').toDataURL() !== previous,
     before
   );
+});
+
+test('XingLing keeps slow expression changes at high refresh rates', async () => {
+  const { createXingLingScene } = await import(resolve(cwd, 'dist/engines/bot-avatars/xingLing.js'));
+  const { restPose } = await import(resolve(cwd, 'dist/engines/bot-avatars/engine.js'));
+  const rest = restPose('default');
+  function waitAt(fps, speed) {
+    let state = 'default';
+    const scene = createXingLingScene(
+      () => state,
+      () => 'plain',
+      () => 144
+    );
+    let pose = scene.pose(rest, 0, false);
+    state = 'waiting';
+    // Compare the same 300 ms of animation, including the slowest picker setting.
+    for (let i = 0; i < Math.round((0.3 * fps) / speed); i++)
+      pose = scene.pose(rest, speed / fps, false);
+    return pose.roll;
+  }
+  const reference = waitAt(60, 1);
+  assert.ok(reference > rest.roll + 0.1);
+  for (const fps of [60, 120, 240]) {
+    assert.ok(Math.abs(waitAt(fps, 0.15) - reference) < 1e-6, fps + ' Hz');
+  }
+});
+
+test('XingLing states and orbital layers share one motion clock', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await open(page, 'bot-avatars?series=xingling');
+  const controls = page.locator('[data-controls]');
+  const avatar = stage(page).getByRole('img');
+  const canvas = avatar.locator('canvas');
+  const choose = (name) => button(controls, name).click();
+  const snapshot = () => canvas.evaluate((c) => c.toDataURL());
+  const first = await snapshot();
+  const frames = new Set([first]);
+  for (const [state, label] of [
+    ['thinking', '思考'],
+    ['tool', '调用工具'],
+    ['waiting', '待确认'],
+    ['streaming', '写回复'],
+    ['listening', '聆听'],
+    ['speaking', '说话']
+  ]) {
+    await choose(label);
+    assert.equal(await avatar.getAttribute('data-state'), state);
+    assert.equal(
+      await avatar.evaluate(
+        (el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent
+      ),
+      label
+    );
+    const code = await page.locator('pre code').first().innerText();
+    assert.ok(code.includes('state="' + state + '"'));
+    compile(code, { filename: 'XingLingState.svelte' });
+    frames.add(await snapshot());
+  }
+  assert.equal(frames.size, 7, 'all activities should be distinguishable without motion or accessories');
+  await choose('待机');
+  assert.ok((await snapshot()) === first, 'no residual activity after reset to idle');
+  const sample = () =>
+    canvas.evaluate((c) => {
+      const ctx = c.getContext('2d');
+      const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+      // Sample in the renderer's 100-unit space, excluding eyes and shadow.
+      let front = 0,
+        back = 0,
+        sides = 0,
+        bright = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const x = ((((i / 4) % c.width) + 0.5) * 150) / c.width - 75;
+        const y = ((Math.floor(i / 4 / c.width) + 0.5) * 150) / c.height - 85;
+        const [r, g, b, a] = pixels.subarray(i, i + 4);
+        if (Math.abs(x) < 9 && Math.abs(y) > 18 && Math.abs(y) < 29) {
+          if (y > 0) front += r;
+          else back += r;
+        }
+        if (Math.abs(x) > 51 && a > 50) {
+          sides += a;
+          if (r > 240 && g > 240 && b > 240 && a > 220) bright++;
+        }
+      }
+      return { front, back, sides, bright };
+    });
+  const plain = await sample();
+  await choose('光环');
+  const halo = await sample();
+  assert.ok(halo.sides > plain.sides && halo.front > plain.front, 'the near arc crosses the lower body');
+  assert.equal(halo.back, plain.back, 'the body hides the far arc');
+  assert.ok(halo.bright > 0, 'a luminous bead starts at the edge');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await button(page, '播放动效').click();
+  await page.clock.runFor(820);
+  assert.equal((await sample()).bright, 0, 'the beads have moved away from the two ends');
+  await page.clock.runFor(1200);
+  assert.ok((await sample()).bright > 0, 'a bead returns to the other end');
+  for (const label of ['光环', '量子', '纠缠', '叠加']) {
+    await choose(label);
+    await page.clock.runFor(40);
+    const before = await sample();
+    await page.clock.runFor(400);
+    assert.notEqual((await sample()).sides, before.sides, label);
+  }
+  await choose('光环');
+  await button(page, '暂停动效').click();
+  const held = await snapshot();
+  await controls.getByRole('slider', { name: '速度' }).press('End');
+  await page.clock.runFor(1000);
+  assert.ok(held === (await snapshot()), 'speed edits preserve a paused frame');
+  await choose('待确认');
+  const changed = await snapshot();
+  assert.ok(held !== changed, 'a paused avatar still reflects a new state');
+  await page.clock.runFor(480);
+  assert.ok(changed === (await snapshot()));
+  await button(page, '播放动效').click();
+  await page.clock.runFor(480);
+  assert.ok(changed !== (await snapshot()));
+});
+
+test('XingLing follows live Chat activity and voice interruptions', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width: 375, height: 760 } });
+  await monitorAudio(page);
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  const press = (name) => button(page, name).click();
+  const advance = (ms) => page.clock.runFor(ms);
+  const replies = page.locator('[data-answer] [data-motif]');
+  const pose = async (name) => assert.equal(await replies.last().getAttribute('data-state'), name);
+  await shortcut(page, '查看日历');
+  await pose('thinking');
+  await advance(520);
+  await pose('waiting');
+  assert.equal(await page.locator('[data-tool]').count(), 0);
+  await press('仅允许这一次');
+  await pose('tool');
+  await advance(1150);
+  await pose('streaming');
+  await press('停止回复');
+  await pose('default');
+  await press('重新回复');
+  await pose('thinking');
+  await advance(520);
+  await press('拒绝');
+  await pose('default');
+  await page.getByRole('textbox', { name: '消息' }).fill('写一封短笺');
+  await press('发送消息');
+  assert.equal(await replies.count(), 2);
+  const old = replies.first().locator('canvas');
+  const still = await old.evaluate((c) => c.toDataURL());
+  await advance(630);
+  await pose('streaming');
+  assert.equal(await replies.first().getAttribute('data-state'), 'default');
+  assert.ok(still === (await old.evaluate((c) => c.toDataURL())));
+  await advance(10000);
+  await pose('default');
+  await page.goto('/chat?demo=voice');
+  const panel = page.locator('[data-voice-mode]');
+  const portrait = panel.locator('[data-motif=halo]');
+  await panel.waitFor();
+  const voice = async (value) => assert.equal(await portrait.getAttribute('data-state'), value);
+  await voice('default');
+  await press('语音示例');
+  await voice('listening');
+  const start = await portrait.boundingBox();
+  await advance(1150);
+  await voice('thinking');
+  await advance(470);
+  await voice('speaking');
+  assert.equal(await replies.count(), 1);
+  assert.ok(
+    Math.abs((await portrait.boundingBox()).y - start.y) < 2,
+    'the transcript does not displace the live portrait'
+  );
+  await press('打断');
+  await voice('default');
+  await press('语音示例');
+  await advance(1150);
+  await voice('thinking');
+  await press('打断');
+  await advance(5000);
+  await voice('default');
+  assert.equal(await replies.count(), 1);
+  assert.equal(await page.evaluate(() => window.requests), 0);
+  await press('结束对话');
+  assert.equal(await panel.count(), 0);
+  await pose('default');
 });
 
 test('stream effects animate only unseen graphemes and settle on interruption', async (t) => {
@@ -2381,6 +2582,7 @@ test('personal controls are reusable in the docs without microphone access', asy
     await chooseAppearance(preview, '配色', label);
     assert.equal(await avatar.getAttribute('data-tone'), tone);
   }
+  const frames = new Set();
   for (const [motif, label] of Object.entries({
     plain: '原形',
     halo: '光环',
@@ -2390,11 +2592,10 @@ test('personal controls are reusable in the docs without microphone access', asy
   })) {
     await chooseAppearance(preview, '配饰', label);
     assert.equal(await avatar.getAttribute('data-motif'), motif);
-    assert.equal(
-      await avatar.locator('svg').count(),
-      motif === 'plain' ? 0 : motif === 'entangled' ? 2 : 1
-    );
+    assert.equal(await avatar.locator('canvas').count(), 1);
+    frames.add(await avatar.locator('canvas').evaluate((canvas) => canvas.toDataURL()));
   }
+  assert.equal(frames.size, 5, 'each accessory must render a different frame even when paused');
   await openDoc('xing-ling-picker');
   await chooseAppearance(preview, '配色', '晴空');
   await chooseAppearance(preview, '配饰', '光环');
@@ -2489,9 +2690,18 @@ test('personal preview composes parameters in one avatar and resets', async (t) 
   }
   const parameters = await parameterNames();
   assert.deepEqual(parameters.sizes, ['32 px', '64 px', '96 px', '144 px']);
-  assert.deepEqual(parameters.poses, ['待机', '工作', '睡眠']);
+  const commonPoses = ['待机', '工作', '睡眠'];
+  assert.deepEqual(parameters.poses, [
+    ...commonPoses,
+    '思考',
+    '调用工具',
+    '待确认',
+    '聆听',
+    '说话',
+    '写回复'
+  ]);
   await button(page, '经典').click();
-  assert.deepEqual(await parameterNames(), parameters);
+  assert.deepEqual(await parameterNames(), { ...parameters, poses: commonPoses });
   await button(page, '组合').click();
   assert.equal(await stage(page).locator('canvas').count(), 4);
   await button(page, '星灵系列').click();
@@ -2508,6 +2718,15 @@ test('personal preview composes parameters in one avatar and resets', async (t) 
   await page.goto('/bot-avatars?series=mint');
   await page.waitForURL('**/bot-avatars?series=xingling');
   await stage(page).locator('[data-motif=plain]').waitFor();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await chooseAppearance(controls, '配饰', '光环');
+  await chooseAppearance(controls, '状态', '调用工具');
+  const star = await stage(page).locator('[data-motif=halo][data-state=tool]').boundingBox();
+  assert.ok(
+    star.y > 0 && star.y + star.height < 700,
+    'keep the live preview visible above mobile controls'
+  );
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
 test('chat sky follows the avatar and pauses outside the welcome state', async (t) => {
@@ -2549,6 +2768,201 @@ test('chat sky follows the avatar and pauses outside the welcome state', async (
   await button(page, '新对话').click();
   await sky.waitFor();
   assert.equal(await sky.getAttribute('data-sky'), 'rose');
+});
+
+test('composer follows content and keeps effort beside send', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const form = page.getByRole('form', { name: '聊天输入' });
+  const input = form.getByRole('textbox');
+  const layout = async (expanded) => {
+    await page.locator(`[data-composer][data-expanded="${expanded}"]`).waitFor();
+    const [box, add, text, level, mic, action] = await Promise.all(
+      [
+        form,
+        button(form, '添加附件'),
+        input,
+        form.locator('[data-thinking]'),
+        button(form, '听写'),
+        form.getByRole('button', { name: /语音对话|发送消息/ })
+      ].map((el) => el.boundingBox())
+    );
+    assert.ok(add.x < level.x && level.x + level.width <= mic.x && mic.x + mic.width <= action.x);
+    const right = box.x + box.width - action.x - action.width;
+    assert.ok(right >= 0 && right < 16);
+    for (const item of [add, level, mic, action]) {
+      assert.ok(Math.abs(item.y + item.height / 2 - action.y - action.height / 2) < 1);
+      const bottom = box.y + box.height - item.y - item.height;
+      assert.ok(bottom >= 0 && bottom < 16);
+    }
+    if (expanded) {
+      assert.ok(text.y + text.height <= level.y && text.width > box.width * 0.8);
+    } else {
+      assert.ok(add.x + add.width <= text.x && text.x + text.width <= level.x);
+      assert.ok(box.height <= 60 && text.height <= 28);
+    }
+    return box.height;
+  };
+  const empty = await layout(false);
+  await input.focus();
+  assert.equal(await layout(false), empty);
+  await form.locator('[data-thinking]').click();
+  await page.getByRole('menuitemradio', { name: '深入' }).click();
+  await input.fill('今天下午');
+  assert.equal(await layout(false), empty);
+  await input.press('Shift+Enter');
+  const two = await layout(true);
+  assert.ok(two > empty);
+  await input.press('Shift+Enter');
+  assert.ok((await layout(true)) > two);
+  assert.equal(await input.inputValue(), '今天下午\n\n');
+
+  // Changing glyph width or available space can change the layout at the same character count.
+  await input.fill('W'.repeat(48));
+  await layout(true);
+  await input.fill('i'.repeat(48));
+  assert.equal(await layout(false), empty);
+  const draft = '明天上午有哪些空闲时段？';
+  await input.fill(draft);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await layout(true);
+  await page.setViewportSize({ width: 980, height: 740 });
+  assert.equal(await layout(false), empty);
+  assert.ok(await input.evaluate((el) => el === document.activeElement));
+  assert.equal(await input.inputValue(), draft);
+
+  await page.locator('input[type=file]').setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
+  const image = form.getByRole('img', { name: '本地图片' });
+  await image.waitFor();
+  const photo = await image.boundingBox();
+  assert.ok((await layout(true)) >= empty + photo.height);
+  assert.ok(photo.y + photo.height <= (await input.boundingBox()).y);
+  await button(form, '移除附件').click();
+  assert.equal(await layout(false), empty);
+  assert.equal(await input.inputValue(), draft);
+
+  await page.setViewportSize({ width: 390, height: 455 });
+  await input.fill(draft.repeat(80));
+  const tall = await layout(true);
+  await input.fill(draft.repeat(120));
+  assert.equal(await layout(true), tall);
+  assert.ok(await input.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await page.locator('input[type=file]').setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
+  await image.waitFor();
+  await layout(true);
+  const submit = await button(form, '发送消息').boundingBox();
+  const main = await page.getByRole('main').boundingBox();
+  assert.ok(submit.y + submit.height <= main.y + main.height);
+  await button(form, '移除附件').click();
+  await input.fill('');
+  await layout(false);
+  await button(form, '思考程度，深入').waitFor();
+  await button(form, '语音对话').waitFor();
+});
+
+test('composer moves the live editor and attachment space continuously', async (t) => {
+  const page = await visit(t, { viewport: { width: 360, height: 680 }, reducedMotion: 'no-preference' });
+  await page.goto('/chat');
+  await button(page, '暂停动效').waitFor();
+  const composer = page.locator('[data-composer]').first();
+  const editor = composer.getByRole('textbox');
+
+  // Start before the real keyboard or file event. Sampling just the final
+  // geometry would miss a jump on the first frame followed by a small easing.
+  const trace = async (change) => {
+    const stop = await composer.evaluateHandle((form) => {
+      const input = form.querySelector('textarea');
+      const action = form.querySelector('[data-thinking]');
+      const read = () => {
+        const box = form.getBoundingClientRect();
+        const text = input.getBoundingClientRect();
+        return {
+          height: box.height,
+          x: text.x,
+          y: text.y,
+          toolbar: action.getBoundingClientRect().y,
+          inertPreview: !!form.querySelector('[inert] [aria-label="移除附件"]'),
+          voice: !!form.querySelector('[aria-label="语音对话"]')
+        };
+      };
+      const frames = [];
+      let id;
+      const capture = () => {
+        frames.push(read());
+        id = requestAnimationFrame(capture);
+      };
+      capture();
+      return async () => {
+        // Include the sizing pass for the new line, then settle any retargeted transitions.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await Promise.allSettled(form.getAnimations({ subtree: true }).map((a) => a.finished));
+        cancelAnimationFrame(id);
+        frames.push(read());
+        return { frames, focused: document.activeElement === input };
+      };
+    });
+    await change();
+    const { frames, focused } = await stop.evaluate((finish) => finish());
+    await stop.dispose();
+    assert.ok(focused);
+    const start = frames[0];
+    const end = frames.at(-1);
+    for (const key of ['height', 'x', 'toolbar']) {
+      const low = Math.min(start[key], end[key]);
+      const high = Math.max(start[key], end[key]);
+      assert.ok(
+        frames.some((f) => f[key] > low + 1 && f[key] < high - 1),
+        key + ' snapped'
+      );
+    }
+    // On short screens the greeting and shortcut rows also give up space.
+    assert.ok(
+      frames.every((f) => f.y >= Math.min(start.y, end.y) - 3 && f.y <= Math.max(start.y, end.y) + 3)
+    );
+    return frames;
+  };
+  await editor.fill('明天见');
+  const opening = await trace(() => editor.press('Shift+Enter'));
+  assert.ok(opening.at(-1).height > opening[0].height);
+  assert.equal(await editor.evaluate((el) => el.selectionStart), 4);
+  const closing = await trace(() => editor.press('Backspace'));
+  assert.equal(closing.at(-1).height, opening[0].height);
+  assert.equal(await editor.inputValue(), '明天见');
+  await editor.fill('');
+  const attached = await trace(() =>
+    page.locator('input[type=file]').setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'))
+  );
+  assert.ok(attached.at(-1).height > opening.at(-1).height);
+  const removed = await trace(() => button(composer, '移除附件').click());
+  assert.ok(removed.some((f) => f.inertPreview && f.voice));
+  assert.equal(removed.at(-1).height, opening[0].height);
+
+  await open(page, 'agent-input');
+  await editor.fill('草稿');
+  // Reverse while in flight. The next transition must start at the displayed position.
+  const reversal = await editor.evaluate(async (el) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const left = () => el.getBoundingClientRect().left;
+    const start = left();
+    const edit = (text) => {
+      el.value = text;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    edit('草稿\n第二行');
+    for (let n = 0; n < 20 && left() > start - 5; n++) await frame();
+    const before = left();
+    edit('草稿');
+    await Promise.resolve();
+    const after = left();
+    await frame();
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished));
+    return [start, before, after, left()];
+  });
+  assert.ok(reversal[1] < reversal[0] - 3);
+  assert.ok(Math.abs(reversal[1] - reversal[2]) < 1);
+  assert.equal(reversal[3], reversal[0]);
+  assert.equal(await editor.inputValue(), '草稿');
 });
 
 test('composer swaps voice and send and supports keyboard effort selection', async (t) => {

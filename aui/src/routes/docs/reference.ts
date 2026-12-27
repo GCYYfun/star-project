@@ -59,17 +59,17 @@ const playback = {
 // The package declares names, optionality and types. Authors supply only the usage notes.
 const notes = {
   ChatComposer: {
-    value: '当前草稿，可通过 bind:value 同步，发送后由应用清空',
+    value: '通过 bind:value 同步草稿。高度随内容和可用宽度变化，发送后由应用清空',
     reasoning: '下一轮思考程度，支持 bind:reasoning，默认 standard',
     placeholder: '空草稿提示文字',
-    paused: '暂停光带和图标切换动画',
+    paused: '暂停光带和图标动画。换行、增删附件时直接切换布局',
     busy: '等待回复或等待操作结果时锁定发送',
     onStop: '等待中请求停止。省略后显示不可中断的等待状态',
     onSend: '发送时提供完整原文与当前思考程度。无正文和附件时不可触发',
     onDictate: '显示听写图标并向应用请求开始听写',
     onVoice: '草稿为空时用语音对话代替发送',
     onAttach: '打开附件选择，回调提供触发按钮用于定位菜单',
-    attachment: '已选择的附件预览。仅在确实有附件时传入',
+    attachment: '在文字上方显示附件预览并启用发送。移除附件时传入 undefined',
     panel: '用听写、语音或录音面板临时替换文字输入，保留草稿',
     stream: '应用提供的音频流，仅用于输入光带，生命周期由应用管理',
     notice: '在草稿上方呈现附件错误等提示'
@@ -160,7 +160,8 @@ const notes = {
     tone: 'mint（默认）、sky、iris、rose、apricot。可从 xingLingTones 读取色值与名称',
     motif: 'plain（默认）、halo、quantum、entangled、superposition。名称见 xingLingMotifs',
     size: '头像尺寸，默认 128 像素。配饰向外延伸，请预留边距',
-    state: 'default、working 或 sleeping',
+    state:
+      '基础姿态为 default、working 和 sleeping。任务阶段为 thinking、tool、waiting、streaming，语音另有 listening 和 speaking',
     speed: '动作与配饰的倍速，默认 1，设为 0 时静止',
     paused: '同时暂停表情、动作与配饰',
     interactive: '允许指针跟随与点击跳跃，默认开启',
@@ -170,7 +171,7 @@ const notes = {
     tone: 'bind:tone 同步色调',
     motif: 'bind:motif 同步配饰',
     detailed: '显示状态、尺寸和速度设置，默认关闭',
-    state: 'bind:state 同步待机、工作或睡眠',
+    state: 'bind:state 同步基础姿态和 Agent 阶段，绑定变量使用 XingLingState',
     size: 'bind:size 同步头像尺寸，可选 32、64、96 或 144 像素',
     speed: 'bind:speed 同步动作速度，0.15 至 2.5 倍'
   },

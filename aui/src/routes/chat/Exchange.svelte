@@ -21,7 +21,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { onDestroy } from 'svelte';
   import { usePreferences } from '../preferences.svelte.js';
-  import { isPending, currentTask, type Turn } from './conversation.js';
+  import { isPending, currentTask, replyState, type Turn } from './conversation.js';
   import MediaPreview from './MediaPreview.svelte';
 
   import TaskView from './TaskView.svelte';
@@ -33,7 +33,8 @@
     motif,
     turn,
     interact,
-    retry,
+    current,
+    onRetry,
     decide
   }: {
     streamEffect: StreamEffect;
@@ -42,21 +43,19 @@
     motif: XingLingMotif;
     turn: Turn;
     interact: (turn: Turn, task: AgentTask, intent: TaskIntent) => void;
-    retry?: () => void;
+    current: boolean;
+    onRetry: () => void;
     decide: (turn: Turn, request: AgentMessage, decision: PermissionDecision) => void;
   } = $props();
   const prefs = usePreferences();
 
+  const retry = $derived(current ? onRetry : undefined);
   const answer = $derived(turn.answer);
   const task = $derived(currentTask(answer));
   const call = $derived(answer.parts.find((p) => p.type === 'tool'));
   const tool = $derived(call?.tool);
   const output = $derived(answer.parts.find((p) => p.type === 'text'));
   const copyText = $derived(output?.text);
-  const waiting = $derived(
-    answer.parts[0]?.type === 'permission' ||
-      (task && ['waiting_input', 'waiting_approval', 'paused'].includes(task.status))
-  );
   const handleDecision = $derived(decide.bind(null, turn, answer));
   const busy = $derived(isPending(answer));
   let copied = $state(false);
@@ -88,9 +87,9 @@
     {tone}
     {motif}
     label="个人助手"
-    state={busy && !waiting ? 'working' : 'default'}
-    size={38}
-    paused={prefs.paused || !retry}
+    state={current ? replyState(turn) : 'default'}
+    size={44}
+    paused={prefs.paused || !current || task?.status === 'paused'}
   />
   <div class="body">
     <strong>AUI</strong><span class="level" data-effort={turn.reasoning}>
@@ -194,7 +193,7 @@
   .answer {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 16px;
     overflow-wrap: anywhere;
     font-size: 16px;
     line-height: 1.8;
@@ -227,7 +226,7 @@
     display: inline-block;
     font-size: 14px;
     font-weight: 570;
-    line-height: 36px;
+    line-height: 42px;
   }
   p {
     white-space: pre-wrap;
@@ -272,10 +271,10 @@
     .body > :global([data-task]),
     .body > :global([data-permission]),
     .body > .result:has(:global([data-code-result])) {
-      margin-inline-start: -46px;
+      margin-inline-start: -58px;
     }
     .answer {
-      gap: 8px;
+      gap: 14px;
     }
   }
 </style>

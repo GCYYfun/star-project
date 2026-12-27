@@ -173,10 +173,12 @@
     keyframes: 'vb',
     complete: (on) => (on ? onActivate?.() : onDeactivate?.())
   });
+  // A growing composer changes height every frame. Only these two size
+  // decisions affect the generated sheet and the running voice driver.
+  const skipWarp = $derived(IS_WEBKIT && host().width * host().height > WEBKIT_WARP_MAX_AREA);
+  const detectedRadius = $derived(host().declaredRadius || DEFAULT_RADIUS);
   const layers = $derived.by(() => {
     const resolvedTheme = mode();
-    const hostArea = host().width * host().height;
-    const detectedRadius = host().declaredRadius || null;
     const reducedMotion = freeze && stopped(undefined);
     const lookPlugin = typeof lookProp === 'object' && lookProp !== null ? lookProp : null;
     const look = lookPlugin ? lookPlugin.name : lookProp === 'dither' ? 'dither' : 'glow';
@@ -232,9 +234,9 @@
     const isPixel = look === 'dither' || lookPlugin?.kind === 'pixel';
     const onCanvas = isSurface || isPixel;
     const engine = isPixel ? 'pixel' : isSurface ? 'surface' : 'glow';
-    const distortion = onCanvas ? 0 : IS_WEBKIT && hostArea > WEBKIT_WARP_MAX_AREA ? 0 : distortionBase;
+    const distortion = onCanvas || skipWarp ? 0 : distortionBase;
     const preset = themePresets[resolvedTheme];
-    const finalBorderRadius = customBorderRadius ?? detectedRadius ?? DEFAULT_RADIUS;
+    const finalBorderRadius = customBorderRadius ?? detectedRadius;
     const typeStyle = resolveVoiceStyle(type, resolvedTheme);
     const strength = strengthProp ?? typeStyle.strength ?? preset.strength ?? 1;
     const hueRange = hueRangeProp ?? preset.hueRange ?? 24;

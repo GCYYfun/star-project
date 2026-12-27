@@ -40,7 +40,7 @@ after(async () => {
   rmSync(bin, { recursive: true, force: true });
 });
 
-function launch(bin, prewarm) {
+function launch(bin, prewarm, direct = false) {
   // Restrict PATH to these three binaries. CI cannot fall back to a signed-in model.
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync(execFileSync('which', ['uv'], { encoding: 'utf8' }).trim(), join(bin, 'uv'));
@@ -48,7 +48,15 @@ function launch(bin, prewarm) {
   chmodSync(join(bin, 'codex'), 0o700);
   return fork('tests/live.mjs', {
     cwd,
-    env: { ...process.env, STAR_SWP_WORKSPACE: root, PATH: bin, AUI_CHAT_PREWARM: prewarm ? '1' : '0' }
+    env: {
+      ...process.env,
+      STAR_SWP_WORKSPACE: root,
+      PATH: bin,
+      AUI_CHAT_PREWARM: prewarm ? '1' : '0',
+      AUI_TEST_RESPONSES: direct ? '1' : '0',
+      OPENAI_API_KEY: 'offline-only-test-value',
+      ...(direct ? { TMPDIR: bin } : {})
+    }
   });
 }
 
@@ -62,18 +70,20 @@ async function address(child) {
   return url;
 }
 
-async function openChat(t, { motion = false, width = 940 } = {}) {
-  if (!server) {
+async function openChat(t, { motion = false, width = 940, url } = {}) {
+  if (!server && !url) {
     server = launch(bin, true);
     origin = await address(server);
     server.on('message', (timing) => timings.push(timing));
+  }
+  if (!browser) {
     const local = resolve('test-results/pw-browsers');
     if (existsSync(local)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= local;
     const { chromium } = await import('playwright');
     browser = await chromium.launch({ channel: process.env.STAR_BROWSER || undefined });
   }
   const page = await browser.newPage({
-    baseURL: origin,
+    baseURL: url ?? origin,
     reducedMotion: motion ? 'no-preference' : 'reduce',
     viewport: { width, height: 840 },
     permissions: ['clipboard-read', 'clipboard-write']
@@ -97,9 +107,10 @@ const composer = (page) => page.getByRole('textbox', { name: '消息' });
 const plan = (key, steps, extra = {}) =>
   writeFileSync(file('plan.json'), JSON.stringify({ key, steps, ...extra }));
 const release = (key, step) => writeFileSync(file(key + '.release-' + step), '');
-async function until(name) {
-  for (let i = 0; i < 500 && !existsSync(file(name)); i++) await delay(30);
-  assert.ok(existsSync(file(name)), 'Missing child event ' + name);
+async function until(name, dir = bin) {
+  const path = join(dir, name);
+  for (let i = 0; i < 500 && !existsSync(path); i++) await delay(30);
+  assert.ok(existsSync(path), 'Missing child event ' + name);
 }
 async function ask(page, text) {
   await composer(page).fill(text);
@@ -292,6 +303,104 @@ test('prepared threads deliver first content once without speculative turns', as
   assert.notEqual(read('empty.pid'), read('another.pid'));
   assert.equal(await page.locator('[data-answer]').last().locator('[data-first-content]').count(), 1);
   assert.equal(events('turn').length, 4);
+});
+
+test('Responses streams through SWP with the full grammar and no credential or silent fallback', async (t) => {
+  const dir = mkdtempSync(file('responses-'));
+  const state = (name) => join(dir, name);
+  const script = (key, steps, option) =>
+    writeFileSync(state('plan.json'), JSON.stringify({ key, steps, ...option }));
+  const body = (key) => JSON.parse(readFileSync(state(key + '.body'), 'utf8'));
+  const child = launch(dir, true, true);
+  const stats = [];
+  child.on('message', (value) => {
+    if (typeof value === 'object') stats.push(value);
+  });
+  t.after(async () => {
+    if (!child.connected) return;
+    const closed = once(child, 'exit');
+    child.disconnect();
+    await closed;
+  });
+  const page = await openChat(t, { url: await address(child) });
+  await page.getByText('aui-offline-test · Responses · SWP', { exact: true }).waitFor();
+  await until('warm', dir);
+  assert.ok(!existsSync(state('requests')));
+  const browserRequests = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/__aui/answer')) browserRequests.push(r.postDataJSON());
+  });
+  await watchAnswerWire(page);
+  script('first', ['分摊费用。\n', slider, null, metric]);
+  await ask(page, '结伴出游，费用怎么算？');
+  await until('first.paused', dir);
+  const range = view(page).getByRole('slider');
+  await range.press('ArrowRight');
+  assert.equal(await view(page).getAttribute('data-aui-answer'), 'streaming');
+  writeFileSync(state('first.resume'), '');
+  await finished(page);
+  assert.equal(await view(page).locator('output').innerText(), '150 元');
+  const first = body('first');
+  assert.equal(first.model, 'aui-offline-test');
+  assert.equal(first.stream, true);
+  assert.equal(first.store, false);
+  assert.equal(first.tools, undefined);
+  assert.deepEqual(first.reasoning, { effort: 'medium' });
+  assert.deepEqual(
+    first.input.map((entry) => entry.role),
+    ['system', 'user']
+  );
+  assert.equal(first.input[1].content, '结伴出游，费用怎么算？');
+  const instructions = first.input[0].content;
+  assert.match(instructions, /@ui .*slider/);
+  assert.match(instructions, /bars/);
+  assert.match(instructions, /dunes/);
+  assert.ok(!instructions.includes(first.input[1].content));
+  const wire = await page.evaluate(() => window.answerWire);
+  assert.match(wire, /"status":"accepted"/);
+  assert.match(wire, /"status":"completed"/);
+  assert.doesNotMatch(wire, /offline-only-test-value|instructions|@ui/);
+  script('next', ['可以继续。']);
+  await button(page, '思考程度，标准').click();
+  await page.getByRole('menuitemradio', { name: '快速' }).click();
+  await ask(page, '刚才多少？');
+  await finished(page);
+  const second = body('next');
+  assert.deepEqual(second.reasoning, { effort: 'low' });
+  assert.deepEqual(
+    second.input.map((entry) => entry.role),
+    ['system', 'user', 'assistant', 'user']
+  );
+  assert.equal(second.input[0].content, instructions);
+  assert.match(second.input[2].content, /150 元/);
+  script('denied', [], { denied: true });
+  await ask(page, '无权限');
+  await finished(page, 'error');
+  assert.equal(await page.locator('[data-answer]').last().locator('[data-first-content]').count(), 0);
+  assert.doesNotMatch(
+    await page.evaluate(() => window.answerWire),
+    /PRIVATE DETAIL|offline-only-test-value/
+  );
+  script('cut', ['收到部分文字。'], { truncated: true });
+  await ask(page, '上游断流');
+  await finished(page, 'error');
+  await view(page).getByText('收到部分文字。', { exact: true }).waitFor();
+  for (let i = 0; i < 100 && stats.length < 4; i++) await delay(10);
+  assert.deepEqual(
+    stats.map((entry) => entry.apiStatus),
+    [200, 200, 401, 200]
+  );
+  assert.equal(stats[2].deltaMs, undefined);
+  assert.equal(stats[2].contentMs, undefined);
+  assert.ok(stats[0].turnMs <= stats[0].sentMs && stats[0].sentMs <= stats[0].apiHeadersMs);
+  assert.ok(stats[0].apiHeadersMs <= stats[0].deltaMs && stats[0].deltaMs <= stats[0].contentMs);
+  assert.equal(readFileSync(state('requests'), 'utf8'), 'POST\n'.repeat(4));
+  assert.ok(!existsSync(state('phases')));
+  assert.equal(browserRequests.length, 4);
+  assert.doesNotMatch(
+    JSON.stringify([first, second, stats, browserRequests]),
+    /offline-only-test-value/
+  );
 });
 
 test('cold startup fails promptly and waits for explicit retry', async (t) => {

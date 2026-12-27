@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 import { preview } from 'vite';
 import {
   createChatAnswerTool,
@@ -14,6 +15,15 @@ import {
 import resources from '../src/routes/chat/liveResources.json' with { type: 'json' };
 
 const efforts = { quick: 'low', standard: 'medium', deep: 'high' };
+
+function responsesKey() {
+  const file = resolve(import.meta.dirname, '.env.local');
+  const key =
+    process.env.OPENAI_API_KEY ??
+    (existsSync(file) ? parseEnv(readFileSync(file, 'utf8')).OPENAI_API_KEY : undefined);
+  if (!key || /\s/.test(key)) throw new Error('请在 aui/live/.env.local 配置 OPENAI_API_KEY。');
+  return key;
+}
 
 // Only public, turn-independent instructions may be used before the user sends.
 function context() {
@@ -64,8 +74,15 @@ function worker(host, file) {
 // shared across actions, including concurrent submissions and retries.
 function prepare(host) {
   const hub = worker(host, 'gateway.py');
-  const model = worker(host, 'model.py');
-  model.prepare(JSON.stringify({ model: host.model, instructions: authoring }));
+  const model = worker(host, host.modelScript);
+  model.prepare(
+    JSON.stringify({
+      provider: host.provider,
+      model: host.model,
+      instructions: authoring,
+      prewarm: host.prewarm
+    })
+  );
   return {
     hub,
     model,
@@ -105,13 +122,15 @@ function standby(host) {
   };
 }
 
-async function* modelStream(model, request, timing, refill) {
+async function* modelStream(model, request, timing, host) {
   const { question, history, instructions, signal, assistant } = request;
   signal.throwIfAborted();
   if (instructions !== authoring) throw new Error('Unexpected Agent instructions');
   signal.addEventListener('abort', model.stop, { once: true });
   try {
-    model.send({ question, history, effort: efforts[assistant] });
+    // Only this private model pipe receives the key. It is never part of an SWP action.
+    const apiKey = host.provider === 'responses' ? responsesKey() : undefined;
+    model.send({ question, history, effort: efforts[assistant], apiKey });
     for await (const line of model.lines) {
       const value = JSON.parse(line);
       if (typeof value === 'string') {
@@ -120,7 +139,13 @@ async function* modelStream(model, request, timing, refill) {
       } else if (value?.stage === 'ack' && timing.ackMs === undefined) {
         timing.ackMs = timing.now();
         // Dispatch the current turn before spawning workers for a future one.
-        refill();
+        host.standby.fill();
+      } else if (value?.stage === 'sent' && timing.sentMs === undefined) {
+        timing.sentMs = timing.now();
+        host.standby.fill();
+      } else if (value?.stage === 'headers' && Number.isInteger(value.status)) {
+        timing.apiHeadersMs = timing.now();
+        timing.apiStatus = value.status;
       } else if (value?.stage === 'userItem') {
         timing.userItemMs ??= timing.now();
       } else if (Number.isSafeInteger(value?.readyForMs) && timing.turnMs === undefined) {
@@ -154,7 +179,7 @@ async function exchange(host, input, signal, emit, timing) {
         throw new Error('Unexpected sender');
       const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
       timing.agentMs = timing.now();
-      return modelStream(pair.model, scoped, timing, host.standby.fill);
+      return modelStream(pair.model, scoped, timing, host);
     }, context);
     writer = await host.Connection.connect(url, {
       identity: 'agent',
@@ -214,6 +239,7 @@ function middleware(host) {
     if (req.headers.host !== address) return res.writeHead(403).end();
     res.setHeader('X-Frame-Options', 'DENY');
     req.headers['x-aui-live-model'] = host.model;
+    req.headers['x-aui-live-provider'] = host.provider;
     if (req.url !== '/__aui/answer') return next();
     res.setHeader('Cache-Control', 'no-store');
     if (
@@ -283,10 +309,14 @@ function swpWorkspace() {
 export async function startLiveChat({
   port = 5198,
   model = 'gpt-6.3-astra',
+  provider = 'codex',
+  modelScript = 'model.py',
   prewarm = true,
   onTiming
 } = {}) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model)) throw new Error('Invalid model name');
+  if (!['codex', 'responses'].includes(provider)) throw new Error('Invalid AUI_CHAT_PROVIDER');
+  if (provider === 'responses') responsesKey();
   const workspace = swpWorkspace();
   const sdk = resolve(workspace, 'packages/star-world-protocol/typescript/dist/index.js');
   if (!existsSync(sdk))
@@ -304,7 +334,7 @@ export async function startLiveChat({
       .filter((k) => process.env[k])
       .map((k) => [k, process.env[k]])
   );
-  const host = { workspace, python, model, Connection, env, prewarm, onTiming };
+  const host = { workspace, python, model, provider, modelScript, Connection, env, prewarm, onTiming };
   return preview({
     preview: { host: '127.0.0.1', port, strictPort: true, cors: false },
     plugins: [
@@ -326,6 +356,7 @@ if (import.meta.main) {
   const server = await startLiveChat({
     port: Number(process.env.AUI_CHAT_PORT ?? 5198),
     model: process.env.AUI_CHAT_MODEL,
+    provider: process.env.AUI_CHAT_PROVIDER,
     prewarm: process.env.AUI_CHAT_PREWARM !== '0',
     onTiming:
       process.env.AUI_CHAT_TIMINGS === '1' ? (times) => console.log(JSON.stringify(times)) : undefined

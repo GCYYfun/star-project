@@ -215,3 +215,8 @@ tests = ["tests/web/aui-live.test.mjs::new answer fragments animate without repl
 method = "受控上游逐步放行。核对待命和每次推理的身份、顺序、输入、取消与分段耗时。区分本轮确认、用户消息事件和正文。确认下一次预热在本轮提交之后开始。浏览器验证首段与纯进度的区别，按 LIVE.md 同模型对照冷启动及待命路径。"
 requirements = ["P-0025/R1", "P-0025/R2"]
 tests = ["tests/web/aui-live.test.mjs::prepared threads deliver first content once without speculative turns", "tests/web/aui-live.test.mjs::cold startup fails promptly and waits for explicit retry", "tests/web/aui-live.test.mjs::live chat rejects foreign requests and isolates failed or stopped actions"]
+
+[A44]
+method = "在本机替换官方 HTTP 端点为可控的 SSE 服务，实跑 Responses 适配器、SWP、编译器和浏览器，比较请求、正文到达与终态。按 LIVE.md 用有效凭据另测空历史标准档问好，分别记录首字、失败次数和一秒内可见次数。"
+requirements = ["P-0026/R1", "P-0026/R2"]
+tests = ["tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]

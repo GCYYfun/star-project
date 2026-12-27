@@ -1,4 +1,4 @@
-"""A single text-only Star Model call using the local Codex App Server login."""
+"""A single text-only Star Model request, via Codex or OpenAI Responses."""
 
 import asyncio
 import json
@@ -10,7 +10,15 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from tempfile import TemporaryDirectory
 
-from star_model import Message, Model, ModelError, Request
+from aiohttp import (
+    ClientError,
+    ClientSession,
+    ClientTimeout,
+    DummyCookieJar,
+    TCPConnector,
+    TraceConfig,
+)
+from star_model import Message, Model, ModelError, OpenAIResponses, Request
 
 
 class CodexText:
@@ -145,9 +153,8 @@ class CodexText:
                 yield params["delta"]
 
 
-async def respond(provider: CodexText, data: dict) -> None:
-    provider.effort = data["effort"]
-    messages = [Message(role="system", content=provider.instructions)]
+def make_request(setup: dict, data: dict) -> Request:
+    messages = [Message(role="system", content=setup["instructions"])]
     for pair in data["history"]:
         messages.extend(
             (
@@ -156,13 +163,71 @@ async def respond(provider: CodexText, data: dict) -> None:
             )
         )
     messages.append(Message(role="user", content=data["question"]))
-    request = Request(messages=tuple(messages), model=provider.model)
+    return Request(messages=tuple(messages), model=setup["model"])
+
+
+async def respond(model: Model, request: Request) -> None:
     async with (
         asyncio.timeout(90),
-        aclosing(Model(provider).stream(request)) as stream,
+        aclosing(model.stream(request)) as stream,
     ):
         async for delta in stream:
             print(json.dumps(delta, ensure_ascii=False), flush=True)
+
+
+async def preconnect(session: ClientSession) -> None:
+    # Warm only the transport. No credentials, cookies, user input or inference.
+    try:
+        async with session.head(
+            "https://api.openai.com/", allow_redirects=False, timeout=ClientTimeout(total=4)
+        ):
+            pass
+    except (ClientError, TimeoutError):
+        pass  # A cold connection is still valid for the one real POST.
+
+
+async def run_responses(setup: dict, reader: asyncio.StreamReader) -> None:
+    trace = TraceConfig()
+
+    async def sent(_session, _ctx, params):
+        if params.method == "POST":
+            print('{"stage":"sent"}', flush=True)
+
+    async def headers(_session, _ctx, params):
+        if params.method == "POST":
+            print(json.dumps({"stage": "headers", "status": params.response.status}), flush=True)
+
+    trace.on_request_headers_sent.append(sent)
+    trace.on_request_end.append(headers)
+
+    def encode(body: dict) -> str:
+        # Star Model's portable Request has no provider-specific effort field.
+        # This one-shot session serializes only the adapter's single Responses POST.
+        return json.dumps({**body, "reasoning": {"effort": effort}}, ensure_ascii=False)
+
+    async with ClientSession(
+        connector=TCPConnector(keepalive_timeout=60),
+        cookie_jar=DummyCookieJar(),
+        json_serialize=encode,
+        trace_configs=[trace],
+    ) as session:
+        ready = time.monotonic_ns()
+        async with asyncio.TaskGroup() as group:
+            warm = group.create_task(preconnect(session)) if setup["prewarm"] else None
+            line = await reader.readline()
+            if warm:
+                warm.cancel()  # Never wait behind a speculative connection.
+        if not line:
+            return
+        ready_for_ms = (time.monotonic_ns() - ready) // 1_000_000
+        data = json.loads(line)
+        effort = data["effort"]
+        if effort not in ("low", "medium", "high"):
+            raise ModelError("invalid_effort")
+        model = Model(OpenAIResponses(session, data["apiKey"]))
+        request = make_request(setup, data)
+        print(json.dumps({"readyForMs": ready_for_ms}), flush=True)
+        await respond(model, request)
 
 
 async def main() -> None:
@@ -177,8 +242,13 @@ async def main() -> None:
     )
     try:
         setup = json.loads(await reader.readline())
-        with TemporaryDirectory(prefix="aui-chat-") as folder:
-            await run_thread(folder, setup, reader)
+        if setup["provider"] == "responses":
+            await run_responses(setup, reader)
+        elif setup["provider"] == "codex":
+            with TemporaryDirectory(prefix="aui-chat-") as folder:
+                await run_thread(folder, setup, reader)
+        else:
+            raise ModelError("invalid_provider")
     finally:
         transport.close()
 
@@ -229,7 +299,9 @@ async def run_thread(folder: str, setup: dict, reader: asyncio.StreamReader) -> 
         provider.ready_for_ms = (time.monotonic_ns() - ready) // 1_000_000
         line = incoming.result()
         if line:
-            await respond(provider, json.loads(line))
+            data = json.loads(line)
+            provider.effort = data["effort"]
+            await respond(Model(provider), make_request(setup, data))
     finally:
         if process.stdin:
             process.stdin.close()

@@ -273,7 +273,11 @@
 <svelte:window onresize={alignMore} />
 <svelte:head><title>AUI Chat</title></svelte:head>
 
-<div class="chat-page" data-live={model || undefined}>
+<div
+  class="chat-page"
+  data-live={model || undefined}
+  data-live-provider={model ? data.liveProvider : undefined}
+>
   {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
   <SiteHeader>
     <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
@@ -406,7 +410,7 @@
 
   <footer>
     {#if model}
-      <span class="provider">{model} · SWP</span>
+      <span class="provider">{model} · {data.liveProvider} · SWP</span>
       <span>发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
     {:else}<span>本地模拟回复，刷新即清空</span>{/if}
     <label title="流式消息动效">

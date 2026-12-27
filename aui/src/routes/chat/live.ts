@@ -97,7 +97,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
           failure =
             outcome.status === 'rejected'
               ? 'Agent 拒绝了这次请求。'
-              : '模型生成中断，请检查本机登录或重试。';
+              : '模型生成中断，请检查本机模型配置或重试。';
           throw new Error('Provider failed');
         }
         if (trace.firstContentMs === undefined && hasAnswerContent(snapshot.items))

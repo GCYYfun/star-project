@@ -24,6 +24,8 @@
   import { isPending, currentTask, replyState, type Turn } from './conversation.js';
   import { previewKind } from '#lib/internal/attachment.js';
   import FilePreview from '#lib/internal/FilePreview.svelte';
+  import AnswerView from '#lib/AnswerView.svelte';
+  import AnswerStructure from './AnswerStructure.svelte';
 
   import TaskView from './TaskView.svelte';
   import type { TaskIntent } from './meeting.js';
@@ -128,6 +130,16 @@
     <strong>AUI</strong><span class="level" data-effort={turn.reasoning}>
       {thinkingLevels[turn.reasoning]}思考
     </span>
+    {#if turn.visual}
+      <!-- Mount the empty runtime while thinking so even a single-frame answer can enter. -->
+      <div hidden={!output}>
+        <AnswerView
+          runtime={turn.visual}
+          textOptions={{ speed: streamSpeed, effect: streamEffect, statusLabel: turn.live?.failure }}
+          paused={prefs.paused}
+        />
+      </div>
+    {/if}
     {#each answer.parts as part}
       {#if part.type === 'activity'}
         <AgentActivity phase="thinking" label={part.label} paused={prefs.paused} />
@@ -154,7 +166,7 @@
           paused={prefs.paused}
           onRetry={part.tool.status === 'error' ? retry : undefined}
         />
-      {:else if part.type === 'text'}
+      {:else if part.type === 'text' && !turn.visual}
         {#if tool?.status === 'denied'}<p role="status">{part.text}</p>
         {:else}<StreamingMessage
             speed={streamSpeed}
@@ -193,7 +205,7 @@
             class="icon-btn"
             title="复制回复"
             aria-label={copied ? '已复制' : '复制回复'}
-            onclick={() => copy(copyText!)}
+            onclick={() => copy(turn.visual?.snapshot.text ?? copyText!)}
           >
             {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
           </button>
@@ -203,6 +215,11 @@
             <RefreshCw size={15} />
           </button>
         {/if}
+        {#if turn.live && turn.visual}<AnswerStructure
+            runtime={turn.visual}
+            receipts={turn.live.receipts}
+            firstContentMs={turn.live.firstContentMs}
+          />{/if}
         {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
       </div>
     {/if}
@@ -268,6 +285,8 @@
     scroll-margin-top: 12px;
   }
   .body {
+    /* Anchor the visually hidden effort label inside this scrollable reply. */
+    position: relative;
     container-type: inline-size;
     min-width: 0;
     flex: 1;
@@ -298,6 +317,7 @@
     gap: 6px;
   }
   .tools {
+    align-items: flex-start;
     margin: 8px 0 0 -6px;
     gap: 2px;
   }

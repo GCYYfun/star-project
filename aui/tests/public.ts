@@ -172,3 +172,33 @@ export const noReference: ActionState = {
   // @ts-expect-error A lookup result must refer to the original operation.
   receipt: { status: 'unknown', detail: 'Waiting' }
 };
+
+import type { AnswerViewProps } from 'aui';
+import type { AnswerViewProps as RendererProps } from 'aui/answer/view';
+import {
+  AnswerRuntime,
+  createChatHistory,
+  createChatInstructions,
+  hasAnswerContent,
+  type AnswerExpression,
+  type AnswerFrame,
+  type AnswerInput,
+  type ChatQuestion
+} from 'aui/answer';
+export const visual: AnswerViewProps = {
+  runtime: new AnswerRuntime('example'),
+  onInput: (input: AnswerInput) => String(input.value)
+};
+export const renderer: RendererProps = visual;
+export const prepared: string = createChatInstructions({ instructions: 'Be concise.' });
+export const readable: boolean = hasAnswerContent(visual.runtime.snapshot.items);
+export const followup: ChatQuestion = {
+  question: 'What is the current value?',
+  assistant: 'standard',
+  history: createChatHistory([{ user: 'Show the curve', answer: visual.runtime.snapshot }])
+};
+export const formula: AnswerExpression = ['*', '$hours', 60];
+// @ts-expect-error Only bounded numeric expressions are part of this vocabulary.
+export const invalidExpression: AnswerExpression = ['eval', '$hours'];
+// @ts-expect-error UI frames cannot approve a request.
+export const invalidApproval: AnswerFrame['blocks'][number] = { type: 'approve', id: 'request' };

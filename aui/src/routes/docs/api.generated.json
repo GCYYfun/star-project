@@ -1,4 +1,11 @@
 {
+  "AnswerView": {
+    "runtime": "AnswerRuntime",
+    "paused?": "boolean",
+    "textOptions?": "Omit<StreamingMessageProps, 'text' | 'status' | 'paused'>",
+    "onInput?": "(event: AnswerInput) => void",
+    "renderItem?": "Snippet<[Readonly<AnswerItem>, Snippet]>"
+  },
   "ChatComposer": {
     "value?": "string",
     "reasoning?": "ReasoningLevel",

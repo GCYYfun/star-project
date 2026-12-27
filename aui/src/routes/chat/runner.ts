@@ -15,6 +15,7 @@ import { startMeeting, type TaskIntent } from './meeting.js';
 import { startReview } from './review.js';
 
 import { scenes } from './scenes.js';
+import { answerDemo } from './answerDemo.js';
 
 type Lookup = { kind: 'search' | 'calendar'; name: string; input: string };
 const calendar: Lookup = {
@@ -221,6 +222,8 @@ export function createRunner(
       turn.answer = newAnswer(turn.answer.conversationId, turn.reasoning);
     }
     clear(turn);
+    turn.visual?.interrupt();
+    turn.visual = undefined;
     turn.file = undefined;
     if (
       !turn.files.length &&
@@ -269,7 +272,20 @@ export function createRunner(
         (turn.text === scenes.stream.prompt || /流式(消息|回复|输出)/.test(turn.text))
       )
         stream(turn, { text: letter });
-      else stream(turn, exampleReply(turn));
+      else {
+        const answer = turn.answer;
+        const demo = !turn.files.length && answerDemo(turn.text, answer.id);
+        if (!demo) return stream(turn, exampleReply(turn));
+        turn.visual = demo.runtime;
+        const receive = () => {
+          const snapshot = demo.advance();
+          const complete = snapshot.status === 'complete';
+          answer.parts = [{ type: 'text', text: snapshot.text, status: snapshot.status }];
+          render(turn, complete);
+          if (!complete) after(turn, 88, receive);
+        };
+        receive();
+      }
     });
   }
   function stop(turn: Turn) {
@@ -280,6 +296,7 @@ export function createRunner(
       return;
     }
     clear(turn);
+    turn.visual?.interrupt();
     const parts = turn.answer.parts;
     const first = parts[0];
     if (first.type === 'activity') parts.shift();

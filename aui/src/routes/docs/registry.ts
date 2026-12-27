@@ -107,6 +107,12 @@ const entries = {
     description: '在确认前核对邀请或文件差异。提交后原位显示结果，结果未知时只核对原操作。',
     chat: 'review'
   },
+  AnswerView: {
+    ...role('results'),
+    label: '交互回答',
+    description: '在正文里插入图片、滑块和曲线。修改数值，观察后续结果。',
+    chat: 'visual'
+  },
   StreamingMessage: {
     ...role('results'),
     label: '流式消息',

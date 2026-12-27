@@ -2,6 +2,9 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import ChartSpline from '@lucide/svelte/icons/chart-spline';
+  import Images from '@lucide/svelte/icons/images';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import Search from '@lucide/svelte/icons/search';
   import FileDiff from '@lucide/svelte/icons/file-diff';
@@ -15,6 +18,7 @@
   import Waves from '@lucide/svelte/icons/waves';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import {
+    ChatComposer,
     createAttachmentUploads,
     streamEffects,
     streamSpeeds,
@@ -46,6 +50,14 @@
   import Assistants from './Assistants.svelte';
   import Exchange from './Exchange.svelte';
 
+  import { createLiveRunner } from './live.js';
+  import type { PageProps } from './$types';
+  import { usePreferences } from '../preferences.svelte.js';
+  import { liveSuggestions } from './livePrompts.js';
+
+  const prefs = usePreferences();
+  let { data }: PageProps = $props();
+  const model = $derived(data.liveModel);
   const suggestions = [
     {
       label: '帮我写作',
@@ -91,7 +103,10 @@
     tools: Search,
     review: FileDiff,
     permission: ShieldCheck,
-    stream: TextCursorInput
+    stream: TextCursorInput,
+    visual: ChartSpline,
+    pictures: Images,
+    schedule: CalendarClock
   };
   const shortcuts: SceneId[] = ['meeting', 'tools', 'review'];
   const secondary = sceneIds.filter((id) => !shortcuts.includes(id));
@@ -119,7 +134,8 @@
   const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
   let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
-  let composer = $state<Composer>();
+  let logHeight = $state(0);
+  let composer = $state<Pick<Composer, 'focus'>>();
 
   function select(index: number) {
     historyPanel.hidePopover();
@@ -146,6 +162,21 @@
   async function scrollToLatest(showReply = false) {
     await tick();
     if (!log) return;
+    // A worker can grow the drawing after the last SWP update. Pin the
+    // question's answer once, so painting layers never moves a pointer target.
+    const scene =
+      model && log.querySelector('[data-answer]:last-child [data-program][data-scene-target]');
+    if (scene) {
+      if (scene.matches(':focus-within')) return;
+      const answer = scene.closest('[data-answer]')!;
+      const top = log.getBoundingClientRect().top;
+      const anchor = Math.min(
+        answer.getBoundingClientRect().top - 12,
+        scene.getBoundingClientRect().top - 8
+      );
+      log.scrollTop += Math.max(0, anchor - top);
+      return;
+    }
     // A long answer should start at its first line, even on a phone.
     if (showReply) log.querySelector('[data-answer]:last-child')?.scrollIntoView({ block: 'start' });
     else {
@@ -157,17 +188,16 @@
     }
   }
 
-  const runner = createRunner(
-    (turn, final) => {
-      // Do not drag a reader back to the bottom of an older turn.
-      if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
-      void scrollToLatest(final);
-    },
-    () => streamSpeed
-  );
-
+  function render(turn: Turn, final?: boolean) {
+    // Do not drag a reader back to the bottom of an older turn.
+    if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
+    void scrollToLatest(final);
+  }
+  const runner = createRunner(render, () => streamSpeed);
+  const live = createLiveRunner(render);
   function respond(turn: Turn, retry = false) {
-    runner.respond(turn, retry);
+    if (model) void live.respond(turn, chat.turns);
+    else runner.respond(turn, retry);
     void scrollToLatest();
   }
 
@@ -193,6 +223,7 @@
     { focus = true, delayedDelivery = false } = {}
   ) {
     if (busy || capture !== 'text' || (!text.trim() && !files.length)) return;
+    if (model && (files.length || text.length > 8192)) return;
     chat.turns.push({
       text,
       delayedDelivery,
@@ -208,12 +239,12 @@
 
   function runDemo(id: SceneId, delayedDelivery = false) {
     more?.hidePopover();
-    if (busy || capture !== 'text' || hasDraft) return;
+    if (model || busy || capture !== 'text' || hasDraft) return;
     send(scenes[id].prompt, chat.reasoning, [], { focus: false, delayedDelivery });
   }
 
   function stop() {
-    if (last && busy) runner.stop(last);
+    if (last && busy) (last.live ? live : runner).stop(last);
   }
 
   onMount(() => {
@@ -245,6 +276,7 @@
     }
   });
   onDestroy(runner.destroy);
+  onDestroy(live.destroy);
 </script>
 
 {#snippet action(id: SceneId, Icon: typeof CalendarDays)}
@@ -256,7 +288,12 @@
 <svelte:window onresize={alignMore} />
 <svelte:head><title>AUI Chat</title></svelte:head>
 
-<div class="chat-page">
+<div
+  class="chat-page"
+  data-live={model || undefined}
+  data-live-provider={model ? data.liveProvider : undefined}
+  data-text-first={model && data.textFirst ? 'true' : undefined}
+>
   {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
   <SiteHeader>
     <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
@@ -303,7 +340,15 @@
         </div>
       {/if}
     {:else}
-      <div class="messages" bind:this={log} role="log" aria-live="off" aria-label="聊天记录">
+      <div
+        class="messages"
+        bind:this={log}
+        bind:clientHeight={logHeight}
+        style:--log-height={logHeight + 'px'}
+        role="log"
+        aria-live="off"
+        aria-label="聊天记录"
+      >
         <div class="column">
           {#each chat.turns as turn (turn)}
             <Exchange
@@ -321,26 +366,56 @@
         </div>
       </div>
     {/if}
-    <div class={['column compose', { standalone: !last && capture !== 'text' }]}>
+    <div
+      class={['column compose', { standalone: !last && capture !== 'text' }]}
+      inert={!!model && !composer}
+    >
       {#key chat}
-        <Composer
-          bind:this={composer}
-          bind:draft={chat.draft}
-          bind:reasoning={chat.reasoning}
-          bind:capture
-          {tone}
-          {motif}
-          {onVoiceTurn}
-          bind:files={chat.files}
-          {uploads}
-          {busy}
-          {submitted}
-          {send}
-          {stop}
-        />
+        {#if model}
+          <!-- Bind only capabilities allowed by the live text contract. -->
+          <ChatComposer
+            bind:this={composer}
+            bind:value={chat.draft}
+            bind:reasoning={chat.reasoning}
+            paused={prefs.paused}
+            {busy}
+            onSend={send}
+            onStop={stop}
+          >
+            {#snippet notice()}
+              {#if chat.draft.length > 8192}<p role="alert">请将问题缩短到 8192 字以内</p>{/if}
+            {/snippet}
+          </ChatComposer>
+        {:else}
+          <Composer
+            bind:this={composer}
+            bind:draft={chat.draft}
+            bind:reasoning={chat.reasoning}
+            bind:capture
+            {tone}
+            {motif}
+            {onVoiceTurn}
+            bind:files={chat.files}
+            {uploads}
+            {busy}
+            {submitted}
+            {send}
+            {stop}
+          />
+        {/if}
       {/key}
     </div>
-    {#if !last && capture === 'text'}
+    {#if model && !last}
+      <div class="shortcuts" inert={hasDraft}>
+        <div class="examples" role="group" aria-label="快捷提问">
+          {#each liveSuggestions as { label, icon: Icon, text, color }}
+            <button type="button" title={text} onclick={() => prompt(text)}>
+              <Icon size={16} {color} />{label}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else if !last && capture === 'text'}
       <div class="shortcuts" inert={hasDraft}>
         <div class="examples" role="group" aria-label="快捷提问">
           {#each shortcuts as id}
@@ -380,7 +455,15 @@
   </main>
 
   <footer>
-    <span>{chat.files.length ? '本地模拟上传，文件不离开浏览器' : '本地模拟回复，刷新即清空'}</span>
+    {#if model}
+      <span>{model} · {data.liveProvider} · SWP</span>
+      {#if data.textFirst}<span title="先用同一模型生成简短正文，按需用所选思考程度续写">
+          文字先行 · 每轮最多两次推理
+        </span>{/if}
+      <span>发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
+    {:else}
+      <span>{chat.files.length ? '本地模拟上传，文件不离开浏览器' : '本地模拟回复，刷新即清空'}</span>
+    {/if}
     <label title="流式消息动效">
       <Waves size={14} aria-hidden="true" />
       {effects[streamEffect]}
@@ -527,6 +610,11 @@
     overflow: auto;
     padding: 36px 0 12px;
     scrollbar-color: var(--line) transparent;
+  }
+  /* Reserve the visible reply area before the worker commits its first
+     layer, including on follow-ups at the end of a long conversation. */
+  .messages :global([data-answer]:last-child:has([data-program][data-scene-target])) {
+    min-height: calc(var(--log-height) - 54px);
   }
   footer {
     display: flex;

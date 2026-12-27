@@ -4,6 +4,8 @@ export {
   type AttachmentUploader,
   type AttachmentUploads
 } from './attachmentUploads.svelte.js';
+export { default as AnswerView, type AnswerViewProps } from './AnswerView.svelte';
+export * from './answer/index.js';
 export { default as ChatComposer, type ChatComposerProps } from './ChatComposer.svelte';
 export { default as CodeResult, type CodeResultProps } from './CodeResult.svelte';
 export { default as SourceList, type SourceItem, type SourceListProps } from './SourceList.svelte';

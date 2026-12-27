@@ -128,6 +128,13 @@ const notes = {
     secondary: '在操作区起始位置放置次要操作，例如修改时间',
     children: '附加资源列表或变更预览'
   },
+  AnswerView: {
+    runtime: '本轮回答的接收与计算实例',
+    paused: '暂停文字动效，保留输入和阅读',
+    textOptions: '应用到各个正文片段的流式消息展示设置',
+    onInput: '用户有效改值后通知宿主，重放时不触发',
+    renderItem: '按内容类型选择自定义视图或调用默认片段'
+  },
   StreamingMessage: {
     text: '已经收到的全部文本，保留换行和空格',
     effect: 'typewriter（默认）、fade、scale、rise 或 wave。切换后仅影响后续文字',

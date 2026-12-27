@@ -3999,7 +3999,7 @@ test('agent catalog follows conversation roles and composer intent', async (t) =
       ['对话输入', ['ChatComposer', 'Dictation', 'VoiceMode']],
       ['执行进度', ['AgentActivity', 'TaskPlan', 'ToolCall']],
       ['提问与确认', ['ChoiceRequest', 'PermissionRequest', 'ActionRequest']],
-      ['回复内容', ['StreamingMessage', 'SourceList', 'CodeResult']]
+      ['回复内容', ['AnswerView', 'StreamingMessage', 'SourceList', 'CodeResult']]
     ]
   );
   assert.ok(

@@ -225,3 +225,98 @@ tests = ["tests/web/aui.test.mjs::composer previews local documents and preserve
 method = "由文档进入预设，在窄屏测量进出过渡，测试滑动、双指缩放和暂停动效。"
 requirements = ["P-0027/R1", "P-0027/R3"]
 tests = ["tests/web/aui.test.mjs::attachment viewer respects motion preferences and touch gestures"]
+
+[A46]
+method = "在独立虚拟机和浏览器执行受限绘图、超时和畸形返回，用同一图形检查键盘、拖动、放大、重置和取消，确认其他内容、权限和状态隔离。"
+requirements = ["P-0033/R2"]
+tests = ["tests/web/aui-answer.test.mjs::offline SDK example replays frames and preserves input without a server", "tests/web/aui-live.test.mjs::isolated program computations bound output and keep capabilities private", "tests/web/aui-live.test.mjs::program errors stay local and stop freezes controls and animated time", "tests/web/aui-live.test.mjs::programs stream over SWP and report only visible readings on followup"]
+
+[A47]
+method = "用非目标场景固定模型分片核对 SWP、会话、读数及运行边界。另按 LIVE.md 在真实 Luna 页面重提原七问，检查自行选择、拖动、预设与电路变化，分别报告生成失败及内容偏差，固定测试不代替在线结果。"
+requirements = ["P-0033/R1", "P-0033/R2", "P-0033/R3"]
+tests = ["tests/web/aui-live.test.mjs::programs stream over SWP and report only visible readings on followup", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]
+
+[A48]
+method = "用本地 Responses 流分别挂起首字、后续解释和界面，核对提交前请求数、首字可见性、重叠、合帧顺序、完整规范、实际入场和可操作性。按 LIVE.md 复测真实 Luna 首字，分别报告成功与失败。"
+requirements = ["P-0028/R1", "P-0028/R2"]
+tests = ["tests/web/aui-live.test.mjs::text first overlaps explanation and full generation in one SWP action"]
+
+[A49]
+method = "投递首段伪指令、跳过开场、上游出错和中途停止，检查终态、已读文字、请求数与权限，复核旧单请求入口。"
+requirements = ["P-0028/R1", "P-0028/R2"]
+tests = ["tests/web/aui-live.test.mjs::text first never executes opening directives or retries interrupted calls", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]
+
+[A50]
+method = "用与实测无关的图形逐字符切分，对照整段、混排和围栏。检查累计预算、闭合、序号、版本隔离及 SWP 剩余回执。"
+requirements = ["P-0029/R1", "P-0029/R2"]
+tests = ["tests/web/aui-live.test.mjs::scene stages are bounded append-only deltas across arbitrary splits"]
+
+[A51]
+method = "在真实 SWP、浏览器和隔离 VM 之间挂起分片。操作局部控件并跨段检查状态、焦点、动画、放大、错误保留、重置与取消。"
+requirements = ["P-0029/R1", "P-0029/R2"]
+tests = ["tests/web/aui-live.test.mjs::live scene upgrades preserve manual input, motion and the last good frame"]
+
+[A52]
+method = "固定 Responses 分片验证绘制与解释并行、旧版、权限和继续提问。按 LIVE.md 在真实 Luna 会话验证两题，记录首次可见与操作，原速查看动作与逻辑偏差。"
+requirements = ["P-0029/R1", "P-0029/R2", "P-0029/R3"]
+tests = ["tests/web/aui-live.test.mjs::Luna can select a progressive scene and explain it within one SWP answer", "tests/web/aui-live.test.mjs::text first never executes opening directives or retries interrupted calls"]
+
+[A53]
+method = "从分发包读取生成提示，切分声明、普通文字与代码，逐步检查可见前缀、终态和一次性编译的等价性。"
+requirements = ["P-0021/R1", "P-0021/R3", "P-0021/R4"]
+tests = ["tests/web/aui-answer.test.mjs::authoring examples compile across arbitrary stream boundaries"]
+
+[A54]
+method = "对照合法内容，加入非法声明、畸形帧、失效资源、未知动作和计算超限，检查文字投影和实际浏览器请求。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::untrusted input cannot add capabilities or unbounded work", "tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources"]
+
+[A55]
+method = "用 SWP SDK 校验和传递业务帧，交叉输入重放、跳版、错误身份和后续表达式，检查运行时快照、输入事件与文本。断网打开 SDK 示例，逐帧核对图表、协议和文字结果。"
+requirements = ["P-0021/R3", "P-0021/R4"]
+tests = ["tests/web/aui-answer.test.mjs::SWP carries ordered frames without resetting answers or replaying input", "tests/web/aui-answer.test.mjs::offline SDK example replays frames and preserves input without a server"]
+
+[A56]
+method = "用独立宿主水合，Chat 在图解完成前调节滑块，切换会话、停止和重新生成，检查之前轮次的选择与复制内容。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui-answer.test.mjs::chat preserves early interaction and isolates retries"]
+
+[A57]
+method = "在窄屏和减少动态时用键盘改选示例时段，核对简答、比较、预览邀请和多图复制，不产生外部操作。"
+requirements = ["P-0021/R2", "P-0021/R3"]
+tests = ["tests/web/aui-answer.test.mjs::chat composes pictures and host supplied choices in reading order"]
+
+[A58]
+method = "单独启动回环宿主。用可审计的模型流贯穿真实 SWP 提供方和调用方，观察指令、问题、推理强度、来源、历史、增量和页面操作。对照长短回答，检查历史长度、已选时段、滑块和结果的当前值。按 LIVE.md 独立抽验真实推理。"
+requirements = ["P-0030/R1", "P-0030/R2"]
+tests = ["tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups", "tests/web/aui-live.test.mjs::followups retain late controls when a long answer needs an excerpt"]
+
+[A59]
+method = "拒绝异源和非文本，强制模型中断并停止、重试，核对进程关闭、动作编号、状态与历史。"
+requirements = ["P-0030/R1", "P-0030/R2"]
+tests = ["tests/web/aui-live.test.mjs::live chat rejects foreign requests and isolates failed or stopped actions", "tests/web/aui-live.test.mjs::ChatComposer isolates live text from offline attachment demos"]
+
+[A60]
+method = "独立 SDK 编译分片，核对版本隔离、无效条目和上限。再核对页面零基线与投影。"
+requirements = ["P-0030/R2"]
+tests = ["tests/web/aui-live.test.mjs::comparison frames validate bounds and keep the original contract", "tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups"]
+
+[A61]
+method = "抓取文字与面板的实际动画，核对输入焦点、停止、暂停、历史重挂及减少动态时的动画与页面文本。"
+requirements = ["P-0030/R3"]
+tests = ["tests/web/aui-live.test.mjs::new answer fragments animate without replaying controls or blocking input"]
+
+[A62]
+method = "受控上游逐步放行。核对待命和每次推理的身份、顺序、输入、取消与分段耗时。区分本轮确认、用户消息事件和正文。确认下一次预热在本轮提交之后开始。浏览器验证首段与纯进度的区别，按 LIVE.md 同模型对照冷启动及待命路径。"
+requirements = ["P-0031/R1", "P-0031/R2"]
+tests = ["tests/web/aui-live.test.mjs::prepared threads deliver first content once without speculative turns", "tests/web/aui-live.test.mjs::cold startup fails promptly and waits for explicit retry", "tests/web/aui-live.test.mjs::live chat rejects foreign requests and isolates failed or stopped actions"]
+
+[A63]
+method = "在本机替换官方 HTTP 端点为可控的 SSE 服务，实跑 Responses 适配器、SWP、编译器和浏览器，比较请求、正文到达与终态。按 LIVE.md 用有效凭据另测空历史标准档问好，分别记录首字、失败次数和一秒内可见次数。"
+requirements = ["P-0032/R1", "P-0032/R2"]
+tests = ["tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]
+
+[A64]
+method = "用任意切分和完整输入编译混合回答，再向三个版本分别投递截断、错误配对、重放和越界程序。对照旧版行为、完整闭合、文字投影与修订连续性。"
+requirements = ["P-0033/R1", "P-0033/R2"]
+tests = ["tests/web/aui-live.test.mjs::program frames commit only on closure and never cross versions"]

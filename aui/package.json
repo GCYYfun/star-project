@@ -6,6 +6,7 @@
   "type": "module",
   "files": [
     "dist",
+    "ANSWER.md",
     "PATTERNS.md",
     "UPSTREAM.md",
     "THIRD_PARTY_NOTICES.md"
@@ -17,6 +18,15 @@
       "types": "./dist/index.d.ts",
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./answer/view": {
+      "types": "./dist/AnswerView.svelte.d.ts",
+      "svelte": "./dist/AnswerView.svelte",
+      "default": "./dist/AnswerView.svelte"
+    },
+    "./answer": {
+      "types": "./dist/answer/index.d.ts",
+      "default": "./dist/answer/index.js"
     }
   },
   "sideEffects": [
@@ -31,10 +41,12 @@
   },
   "scripts": {
     "dev": "vite dev",
+    "chat:live": "pnpm build && node live/server.mjs",
     "build": "vite build && svelte-package && pnpm docs:check",
     "package": "svelte-kit sync && svelte-package && pnpm docs:check",
     "prepack": "pnpm run package",
-    "test": "cd .. && node --test tests/web/aui.test.mjs",
+    "sdk:answer": "pnpm pack --pack-destination .svelte-kit/answer-sdk && node examples/answer/build.mjs",
+    "test": "cd .. && node --test --test-concurrency=1 tests/web/aui*.test.mjs",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -67,8 +79,10 @@
     }
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lucide/svelte": "1.66.0",
     "@paper-design/shaders": "0.0.80",
+    "quickjs-emscripten-core": "0.32.0",
     "three": "0.149.0"
   }
 }

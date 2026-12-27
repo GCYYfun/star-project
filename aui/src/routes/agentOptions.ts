@@ -5,6 +5,7 @@ import { loadExample, exampleCode } from './docs/examples.js';
 // Constrain each preset to the source example's actual prop, without eagerly
 // importing any Svelte module on the home page.
 type Examples = {
+  AnswerView: typeof import('./docs/examples/AnswerView.svelte').default;
   ChatComposer: typeof import('./docs/examples/ChatComposer.svelte').default;
   Dictation: typeof import('./docs/examples/Dictation.svelte').default;
   VoiceMode: typeof import('./docs/examples/VoiceMode.svelte').default;
@@ -31,6 +32,13 @@ type Controls = {
   };
 };
 const controls: Controls = {
+  AnswerView: {
+    label: '示例',
+    items: [
+      ['minutes', '时长换算'],
+      ['area', '正方形面积']
+    ]
+  },
   ChatComposer: {
     label: '输入状态',
     items: [

@@ -31,6 +31,24 @@ export const scenes = {
     shortcut: '写封短笺',
     prompt: '写一篇短笺，讲讲海边小镇的一天。',
     description: '正文逐段出现，回复完成后可以复制或重新生成。'
+  },
+  visual: {
+    title: '波形图解',
+    shortcut: '波形图解',
+    prompt: '频率提高时，波形会怎么变？让我调一调。',
+    description: '在回复完成前调节频率，观察波形的变化。'
+  },
+  pictures: {
+    title: '比较配图',
+    shortcut: '比较配图',
+    prompt: '比较两张旅行手记的配图，哪张更适合写夜行？',
+    description: '按阅读顺序比较两张插画。'
+  },
+  schedule: {
+    title: '邀请草稿',
+    shortcut: '邀请草稿',
+    prompt: '用示例空档给 Alex 预览邀请，我想先选个时间。',
+    description: '在示例空档间改选，查看更新后的草稿。'
   }
 } as const;
 export type SceneId = keyof typeof scenes;
@@ -44,5 +62,8 @@ export const sceneParts: Record<SceneId, readonly ScenePart[]> = {
   ],
   tools: [['ToolCall', 'success'], ['StreamingMessage'], ['SourceList', 'compact']],
   permission: [['PermissionRequest', 'calendar'], ['ToolCall'], ['StreamingMessage']],
+  visual: [['AnswerView']],
+  pictures: [['AnswerView']],
+  schedule: [['AnswerView']],
   stream: [['AgentActivity', 'thinking'], ['StreamingMessage']]
 };

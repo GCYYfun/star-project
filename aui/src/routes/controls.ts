@@ -1,4 +1,5 @@
 import { botAvatarPresets, botAvatarTypes } from '#lib';
+import { avatarSizes, avatarStates, avatarSpeed } from '#lib/internal/avatarControls.js';
 import type { Settings, Slug } from './catalog.js';
 
 type Value = Settings[keyof Settings];
@@ -201,6 +202,7 @@ export function controls(slug: Slug, s: Settings): Control[] {
         range('scale', '波纹大小', 0.5, 1.8, 0.05, '×')
       ];
     case 'bot-avatars':
+      if (s.avatarSeries === 'xingling') return [];
       return [
         options('avatarScene', '展示方式', [
           ['single', '单个'],
@@ -208,17 +210,8 @@ export function controls(slug: Slug, s: Settings): Control[] {
           ['roster', '列表'],
           ['chat', '对话']
         ]),
-        options('avatarSize', '头像尺寸', [
-          [32, '32 px'],
-          [64, '64 px'],
-          [96, '96 px'],
-          [144, '144 px']
-        ]),
-        options('pose', '状态', [
-          ['default', '待机'],
-          ['working', '工作'],
-          ['sleeping', '睡眠']
-        ]),
+        options('avatarSize', '头像尺寸', avatarSizes),
+        options('pose', '状态', avatarStates),
         options(
           'avatar',
           '造型',
@@ -256,7 +249,7 @@ export function controls(slug: Slug, s: Settings): Control[] {
           [false, '关'],
           [true, '开']
         ]),
-        speed
+        { kind: 'slider', key: 'speed', ...avatarSpeed }
       ];
     case 'liquid-metal':
       return [

@@ -68,6 +68,9 @@ button {
     border-color 0.16s;
 }
 .shell {
+  --ui-radius: 8px;
+  --panel-radius: 13px;
+  --ui-highlight: #86e2c9;
   --bg: #111;
   --card: #191919;
   --stage: #0f0f0f;
@@ -94,6 +97,7 @@ button {
 }
 .shell[data-theme='light'] {
   color-scheme: light;
+  --ui-highlight: #086850;
   --bg: #f8f8f8;
   --card: white;
   --stage: #f2f2f3;
@@ -113,9 +117,27 @@ button {
   --surface: #fff;
   --well: #f9f9fa;
 }
+.documents {
+  --wrap-width: 1248px;
+}
+.shell.gallery main.wrap {
+  --wrap-width: 1008px;
+  padding-top: clamp(24px, 3.1vw, 44px);
+}
 .wrap {
-  width: min(1104px, calc(100% - 96px));
+  width: min(var(--wrap-width, 1104px), calc(100% - 96px));
   margin-inline: auto;
+}
+main [id] {
+  scroll-margin-top: 24px;
+}
+header .wrap,
+footer.wrap {
+  --wrap-width: 1248px;
+}
+.shell ::selection {
+  background: color-mix(in srgb, var(--ui-highlight) 29%, transparent);
+  color: var(--text);
 }
 main.wrap {
   padding-top: 46px;
@@ -138,7 +160,7 @@ h2 {
   width: 36px;
   height: 36px;
   color: var(--label);
-  border-radius: 10px;
+  border-radius: var(--ui-radius);
 }
 .icon-btn:hover {
   background: var(--hover);
@@ -150,7 +172,7 @@ h2 {
   justify-content: center;
   gap: 7px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--ui-radius);
   padding: 7px 12px;
   background: var(--control);
   color: var(--label);

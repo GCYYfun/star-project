@@ -446,8 +446,8 @@ test('offline SDK example replays frames and preserves input without a server', 
   const file = (name) => resolve(cwd, '.svelte-kit/answer-sdk', name);
   const contents = (name) => readFileSync(file(name), 'utf8').trimEnd();
   assert.equal(contents('agent-instructions.txt'), sdk.createAnswerPrompt());
-  assert.equal(contents('agent-instructions-v2.txt'), sdk.createAnswerPrompt({}, sdk.chatAnswerVersion));
   assert.deepEqual(JSON.parse(contents('aui-1.schema.json')), sdk.answerFrameSchema);
+  assert.equal(contents('agent-instructions-v2.txt'), sdk.createAnswerPrompt({}, sdk.chatAnswerVersion));
   assert.deepEqual(JSON.parse(contents('aui-2.schema.json')), sdk.chatAnswerFrameSchema);
   const reader = new sdk.AnswerRuntime('external-reader');
   let changed;
@@ -531,6 +531,7 @@ test('packaged renderer hydrates and rejects untrusted resources', async (t) => 
 
 test('chat preserves early interaction and isolates retries', async (t) => {
   const page = await chat(t);
+  await button(page, '更多提问').click();
   await button(page, '波形图解').click();
   await page.clock.runFor(2000);
   const view = reading(page);
@@ -587,6 +588,7 @@ test('chat composes pictures and host supplied choices in reading order', async 
   page.on('request', (request) => {
     if (!['GET', 'HEAD'].includes(request.method())) external.push(request.method());
   });
+  await button(page, '更多提问').click();
   await button(page, '比较配图').click();
   await page.clock.runFor(4500);
   const view = reading(page);
@@ -616,6 +618,7 @@ test('chat composes pictures and host supplied choices in reading order', async 
   assert.equal(await page.getByRole('radio').count(), 0);
   assert.equal(await view.locator('[data-block=intervals]').count(), 1);
   await button(page, '新对话').click();
+  await button(page, '更多提问').click();
   await button(page, '邀请草稿').click();
   await page.clock.runFor(4100);
   const radios = view.getByRole('radio');

@@ -1,20 +1,13 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
   import { ToolCall, type ToolCallStatus } from '#lib';
-  import { onDestroy } from 'svelte';
-  let { paused }: { paused?: boolean } = $props();
-  let status = $state<ToolCallStatus>('success');
-  let open = $state(true);
-  let timer: ReturnType<typeof setTimeout>;
+  let { paused, initial = 'error' }: { paused?: boolean; initial?: ToolCallStatus } = $props();
+  let status = $state<ToolCallStatus>(untrack(() => initial));
+  let timer: number | undefined;
   function search() {
-    clearTimeout(timer);
+    if (status !== 'error') return;
     status = 'running';
-    open = true;
-    timer = setTimeout(() => (status = 'success'), 1400);
-  }
-  function fail() {
-    clearTimeout(timer);
-    status = 'error';
-    open = true;
+    timer = window.setTimeout(() => (status = 'success'), 1400);
   }
   onDestroy(() => clearTimeout(timer));
 </script>
@@ -22,33 +15,10 @@
 <ToolCall
   name="搜索组件库"
   {status}
-  input="Voice"
+  input="语音反馈"
   output="VoiceBeam · VoiceRing · VoiceOrb"
-  error="检索超时，请重试。"
+  error="搜索超时，请重试。"
   {paused}
-  bind:open
+  open
   onRetry={search}
 />
-<div class="actions">
-  <button type="button" onclick={search}>运行示例</button>
-  <button type="button" onclick={fail}>模拟失败</button>
-</div>
-
-<style>
-  .actions {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    margin-top: 18px;
-  }
-  button {
-    font: inherit;
-    font-size: 13px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid #8886;
-    border-radius: 20px;
-    padding: 8px 15px;
-    cursor: pointer;
-  }
-</style>

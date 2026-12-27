@@ -9,9 +9,9 @@ import { createChatAnswerTool, isChatQuestion } from 'aui/answer';
 import resources from '../src/routes/chat/liveResources.json' with { type: 'json' };
 
 const profiles = {
-  clover: '通用助手，直截了当地帮助用户理解和解决问题。',
-  star: '创意助手，重视不同角度的联想和有用的构图建议。',
-  ghost: '编程助手，解释程序时给出精简可读的代码示例。'
+  quick: '个人助手。直接给结论。',
+  standard: '个人助手，简洁清楚地说明要点。',
+  deep: '个人助手。仔细检查事实和计算，解释必要的步骤。'
 };
 
 function context({ assistant }) {
@@ -57,10 +57,16 @@ function worker(host, file, signal) {
   };
 }
 
-async function* modelStream(host, { question, history, instructions, signal }) {
+async function* modelStream(host, { question, history, instructions, signal, assistant }) {
   const process = worker(host, 'model.py', signal);
   try {
-    process.send({ model: host.model, question, history, instructions });
+    process.send({
+      model: host.model,
+      question,
+      history,
+      instructions,
+      effort: { quick: 'low', standard: 'medium', deep: 'high' }[assistant]
+    });
     for await (const line of process.lines) {
       const text = JSON.parse(line);
       if (typeof text !== 'string') throw new TypeError('Model delta expected');

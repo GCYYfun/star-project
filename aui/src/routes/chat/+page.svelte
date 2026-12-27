@@ -1,18 +1,28 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/state';
-  import { replaceState } from '$app/navigation';
-  import Terminal from '@lucide/svelte/icons/terminal';
+  import { goto } from '$app/navigation';
   import ChartSpline from '@lucide/svelte/icons/chart-spline';
   import Images from '@lucide/svelte/icons/images';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import Search from '@lucide/svelte/icons/search';
+  import FileDiff from '@lucide/svelte/icons/file-diff';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import { createRunner, prompts } from './runner.js';
-  import { createLiveRunner } from './live.js';
-  import type { PageProps } from './$types';
-  import ChartBar from '@lucide/svelte/icons/chart-bar';
+  import { createRunner } from './runner.js';
+  import { scenes, sceneIds, type SceneId } from './scenes.js';
+  import Waves from '@lucide/svelte/icons/waves';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import {
+    streamEffects,
+    streamSpeeds,
+    type XingLingTone,
+    type XingLingMotif,
+    type StreamEffect
+  } from '#lib';
   import History from '@lucide/svelte/icons/history';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -22,17 +32,23 @@
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import SiteHeader from '../SiteHeader.svelte';
   import {
-    assistants,
+    exampleReply,
     conversation,
+    newAnswer,
+    currentTask,
     isPending,
     title,
-    type Assistant,
+    type CaptureMode,
     type Turn
   } from './conversation.js';
   import Composer from './Composer.svelte';
+  import ChatSky from './ChatSky.svelte';
   import Assistants from './Assistants.svelte';
   import Exchange from './Exchange.svelte';
 
+  import { createLiveRunner } from './live.js';
+  import type { PageProps } from './$types';
+  import ChartBar from '@lucide/svelte/icons/chart-bar';
   let { data }: PageProps = $props();
   const model = $derived(data.liveModel);
   const liveSuggestions = [
@@ -40,35 +56,30 @@
       label: '为什么会有晚霞？',
       icon: Lightbulb,
       color: 'light-dark(#986007, #f0c476)',
-      bot: 'clover',
       text: '用一句话告诉我，为什么傍晚的云会变红？'
     },
     {
       label: '比较三天的客流',
       icon: ChartBar,
       color: 'light-dark(#2866bd, #8bbcff)',
-      bot: 'clover',
       text: '一家小店周五、周六、周日分别来了 36、92、68 位客人。哪天最忙？三天差多少？'
     },
     {
       label: '探索波形',
       icon: ChartSpline,
       color: 'light-dark(#7643bc, #bb9aff)',
-      bot: 'clover',
       text: '频率和振幅分别怎么影响正弦波？我想自己试几组数。'
     },
     {
       label: '挑一张配图',
       icon: Image,
       color: 'light-dark(#15734b, #75d6a7)',
-      bot: 'star',
       text: '我在写一篇夜行手记，比较一下现有的两张风景插画，哪张更适合当封面？'
     },
     {
       label: '选评审时间',
       icon: CalendarClock,
       color: 'light-dark(#9f503f, #f2a795)',
-      bot: 'clover',
       text: '想在下周和 Alex 评审设计稿，用示例空档让我先选个时间，看看对应的邀请草稿。'
     }
   ] as const;
@@ -78,51 +89,80 @@
       label: '帮我写作',
       icon: PenLine,
       color: 'light-dark(#2866bd, #8bbcff)',
-      bot: 'clover',
       text: '帮我写一封轻松的邀请函，约朋友周六去公园野餐。'
     },
     {
       label: '头脑风暴',
       icon: Lightbulb,
       color: 'light-dark(#986007, #f0c476)',
-      bot: 'star',
       text: '帮我的生活播客想三个有趣的名字。'
     },
     {
       label: '图片灵感',
       icon: Image,
       color: 'light-dark(#15734b, #75d6a7)',
-      bot: 'star',
       text: '给旅行手记挑一张配图，聊聊它的构图。'
     },
     {
       label: '编写代码',
       icon: CodeXml,
       color: 'light-dark(#7643bc, #bb9aff)',
-      bot: 'ghost',
       text: '用 Svelte 写一个能切换状态的 AUI 头像组件。'
     }
   ] as const;
 
-  const demos = [
-    { id: 'visual', label: '波形图解', icon: ChartSpline },
-    { id: 'pictures', label: '比较配图', icon: Images },
-    { id: 'schedule', label: '邀请草稿', icon: CalendarClock },
-    { id: 'tools', label: '工具调用', icon: Terminal },
-    { id: 'permission', label: '权限确认', icon: ShieldCheck },
-    { id: 'stream', label: '流式消息', icon: TextCursorInput }
-  ] as const;
+  const effects: Record<StreamEffect, string> = {
+    typewriter: '打字机',
+    fade: '淡入',
+    scale: '缩放',
+    rise: '上浮',
+    wave: '波浪'
+  };
+  let streamEffect = $state<StreamEffect>('fade');
+
+  let streamSpeed = $state(1);
+  let tone = $state<XingLingTone>('mint');
+  let motif = $state<XingLingMotif>('plain');
+  let capture = $state<CaptureMode>('text');
+  const icons = {
+    meeting: CalendarDays,
+    tools: Search,
+    review: FileDiff,
+    permission: ShieldCheck,
+    stream: TextCursorInput,
+    visual: ChartSpline,
+    pictures: Images,
+    schedule: CalendarClock
+  };
+  const shortcuts: SceneId[] = ['meeting', 'tools', 'review'];
+  const secondary = sceneIds.filter((id) => !shortcuts.includes(id));
+  let more = $state<HTMLDivElement>();
+  let moreButton = $state<HTMLButtonElement>();
+  function alignMore() {
+    if (!more?.matches(':popover-open') || !moreButton) return;
+    const rect = moreButton.getBoundingClientRect();
+    more.style.left =
+      Math.max(8, Math.min(rect.right - more.offsetWidth, innerWidth - more.offsetWidth - 8)) + 'px';
+    const above = rect.top - more.offsetHeight - 9;
+    more.style.top =
+      Math.max(8, Math.min(above > 8 ? above : rect.bottom + 9, innerHeight - more.offsetHeight - 8)) +
+      'px';
+    more.style.visibility = '';
+  }
   const chats = $state([conversation()]);
   let current = $state(0);
   const chat = $derived(chats[current]);
   const last = $derived(chat.turns.at(-1));
+  const hasDraft = $derived(!!chat.draft.trim() || !!chat.attachment);
   const busy = $derived(!!last && isPending(last.answer));
+  const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
   let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
   let composer = $state<Composer>();
 
   function select(index: number) {
     historyPanel.hidePopover();
+    capture = 'text';
     current = index;
     scrollToLatest();
   }
@@ -135,8 +175,9 @@
     composer?.focus();
   }
 
-  function prompt(text: string, assistant: Assistant) {
-    chat.assistant = assistant;
+  function prompt(text: string) {
+    more?.hidePopover();
+    if (hasDraft || capture !== 'text') return;
     chat.draft = text;
     composer?.focus();
   }
@@ -146,7 +187,13 @@
     if (!log) return;
     // A long answer should start at its first line, even on a phone.
     if (showReply) log.querySelector('[data-answer]:last-child')?.scrollIntoView({ block: 'start' });
-    else log.scrollTop = log.scrollHeight;
+    else {
+      log.scrollTop = log.scrollHeight;
+      // Keep the action under review visible above its confirmation controls on short screens.
+      const preview = log.querySelector('[data-answer]:last-child [data-action]');
+      if (preview && preview.getBoundingClientRect().top < log.getBoundingClientRect().top + 6)
+        preview.scrollIntoView({ block: 'start' });
+    }
   }
 
   function render(turn: Turn, final?: boolean) {
@@ -154,54 +201,80 @@
     if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
     void scrollToLatest(final);
   }
-  const runner = createRunner(render);
+  const runner = createRunner(render, () => streamSpeed);
   const live = createLiveRunner(render);
-
-  function respond(turn: Turn) {
+  function respond(turn: Turn, retry = false) {
     if (model) void live.respond(turn, chat.turns);
-    else runner.respond(turn);
+    else runner.respond(turn, retry);
     void scrollToLatest();
   }
 
-  function send() {
+  function onVoiceTurn(spoken: string) {
+    const turn: Turn = {
+      text: spoken,
+      voice: true,
+      reasoning: chat.reasoning,
+      answer: newAnswer(chat.id, chat.reasoning)
+    };
+    const reply = exampleReply(turn).text;
+    turn.answer.parts = [{ type: 'text', text: reply, status: 'complete' }];
+    chat.turns.push(turn);
+    void scrollToLatest();
+    return reply;
+  }
+
+  function send(focus = true, delayedDelivery = false) {
     if (model && (chat.attachment || chat.draft.length > 8192)) return;
-    if (busy || (!chat.draft.trim() && !chat.attachment)) return;
+    if (busy || capture !== 'text' || !hasDraft) return;
     chat.turns.push({
       text: chat.draft,
-      assistant: chat.assistant,
+      delayedDelivery,
+      reasoning: chat.reasoning,
       attachment: chat.attachment,
-      answer: { phase: 'thinking', text: '' }
+      answer: newAnswer(chat.id, chat.reasoning)
     });
     chat.draft = '';
     chat.attachment = undefined;
     respond(chat.turns[chat.turns.length - 1]);
-    composer?.focus();
+    if (focus) composer?.focus();
   }
 
-  function runDemo(id: keyof typeof prompts) {
-    if (model || busy || chat.draft.trim() || chat.attachment) return;
-    chat.draft = prompts[id];
-    send();
+  function runDemo(id: SceneId, delayedDelivery = false) {
+    more?.hidePopover();
+    if (model || busy || capture !== 'text' || hasDraft) return;
+    chat.draft = scenes[id].prompt;
+    send(false, delayedDelivery);
   }
 
   function stop() {
-    if (last && busy) (last.answer.live ? live : runner).stop(last);
+    if (last && busy) (last.live ? live : runner).stop(last);
   }
 
   onMount(() => {
-    const selected = demos.find((demo) => demo.id === page.url.searchParams.get('demo'));
+    streamEffect = streamEffects.find((mode) => mode === page.url.searchParams.get('effect')) ?? 'fade';
+    streamSpeed = streamSpeeds.find((rate) => String(rate) === page.url.searchParams.get('speed')) ?? 1;
+    const selected = sceneIds.find((id) => id === page.url.searchParams.get('demo'));
     if (selected) {
-      replaceState('/chat', page.state);
-      runDemo(selected.id);
+      const delayed = selected === 'meeting' && page.url.searchParams.get('delivery') === 'delayed';
+      void goto('/chat', { shallow: true, replace: true, state: page.state });
+      runDemo(selected, delayed);
     }
   });
   onDestroy(runner.destroy);
   onDestroy(live.destroy);
 </script>
 
+{#snippet action(id: SceneId, Icon: typeof CalendarDays)}
+  <button type="button" data-demo={id} onclick={() => runDemo(id)} title={scenes[id].prompt}>
+    <Icon size={16} />{scenes[id].shortcut}
+  </button>
+{/snippet}
+
+<svelte:window onresize={alignMore} />
 <svelte:head><title>AUI Chat</title></svelte:head>
 
 <div class="chat-page" data-live={model || undefined}>
+  {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
   <SiteHeader>
     <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
       <BookOpen size={18} />
@@ -237,56 +310,96 @@
 
   <main class={{ empty: !last }} aria-label="AUI Chat">
     {#if !last}
-      <div class="welcome">
-        <Assistants bind:selected={chat.assistant} />
-        <h1>{assistants[chat.assistant].greeting}</h1>
-      </div>
+      {#if capture !== 'voice'}
+        <div class="welcome">
+          <Assistants bind:tone bind:motif />
+          <h1>今天想聊点什么？</h1>
+        </div>
+      {/if}
     {:else}
       <div class="messages" bind:this={log} role="log" aria-live="off" aria-label="聊天记录">
         <div class="column">
           {#each chat.turns as turn (turn)}
             <Exchange
+              {streamEffect}
+              {streamSpeed}
+              {tone}
+              {motif}
               {turn}
-              retry={last === turn ? () => respond(turn) : undefined}
+              retry={last === turn && !turn.voice && capture === 'text'
+                ? () => respond(turn, true)
+                : undefined}
               decide={runner.decide}
+              interact={runner.interact}
             />
           {/each}
         </div>
       </div>
     {/if}
-    <div class="column compose">
+    <div class={['column compose', { standalone: !last && capture !== 'text' }]}>
       {#key chat}
         <Composer
+          live={!!model}
           bind:this={composer}
           bind:draft={chat.draft}
-          bind:assistant={chat.assistant}
+          bind:reasoning={chat.reasoning}
+          bind:capture
+          {tone}
+          {motif}
+          {onVoiceTurn}
           bind:attachment={chat.attachment}
-          live={!!model}
           {busy}
+          {submitted}
           {send}
           {stop}
         />
       {/key}
     </div>
-    {#if !last}
-      <div class="shortcuts">
+    {#if model && !last}
+      <div class="shortcuts" inert={hasDraft}>
         <div class="examples" role="group" aria-label="快捷提问">
-          {#each model ? liveSuggestions : suggestions as { label, icon: Icon, text, bot, color }}
-            <button type="button" title={text} onclick={() => prompt(text, bot)}>
-              <Icon size={17} {color} strokeWidth={1.9} />
+          {#each liveSuggestions as { label, icon: Icon, text, color }}
+            <button type="button" title={text} onclick={() => prompt(text)}>
+              <Icon size={16} {color} />{label}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else if !last && capture === 'text'}
+      <div class="shortcuts" inert={hasDraft}>
+        <div class="examples" role="group" aria-label="快捷提问">
+          {#each shortcuts as id}
+            {@render action(id, icons[id])}
+          {/each}
+          <button
+            type="button"
+            bind:this={moreButton}
+            popovertarget="more-prompts"
+            aria-label="更多提问"
+          >
+            <Ellipsis size={16} />更多
+          </button>
+        </div>
+        <div
+          id="more-prompts"
+          bind:this={more}
+          popover="auto"
+          onbeforetoggle={(event) => {
+            if (event.newState === 'open') event.currentTarget.style.visibility = 'hidden';
+          }}
+          ontoggle={alignMore}
+        >
+          {#each secondary as id}
+            {@render action(id, icons[id])}
+          {/each}
+          <p>填入草稿</p>
+          {#each suggestions as { label, icon: Icon, text, color }}
+            <button type="button" title={text} onclick={() => prompt(text)}>
+              <Icon size={16} {color} strokeWidth={1.9} />
               {label}
             </button>
           {/each}
         </div>
-        {#if !model && !chat.draft.trim() && !chat.attachment}
-          <div class="demo-links" role="group" aria-label="交互演示">
-            {#each demos as { id, label, icon: Icon }}
-              <button type="button" onclick={() => runDemo(id)} title={prompts[id]}>
-                <Icon size={15} />{label}
-              </button>
-            {/each}
-          </div>
-        {/if}
       </div>
     {/if}
   </main>
@@ -294,13 +407,45 @@
   <footer>
     {#if model}
       <span class="provider">{model} · SWP</span>
-      <span>向模型发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
-    {:else}本地模拟回复，刷新后对话将清空{/if}
+      <span>发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
+    {:else}<span>本地模拟回复，刷新即清空</span>{/if}
+    <label title="流式消息动效">
+      <Waves size={14} aria-hidden="true" />
+      {effects[streamEffect]}
+      <ChevronDown size={13} aria-hidden="true" />
+      <select aria-label="文字动效" bind:value={streamEffect}>
+        {#each streamEffects as key}
+          <option value={key}>{effects[key]}</option>
+        {/each}
+      </select>
+    </label>
+    <label title="文字速度">
+      {streamSpeed}× <ChevronDown size={13} aria-hidden="true" />
+      <select aria-label="文字速度" bind:value={streamSpeed}>
+        {#each streamSpeeds as speed}<option value={speed}>{speed}×</option>{/each}
+      </select>
+    </label>
   </footer>
 </div>
 
 <style>
+  .provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--label);
+    overflow-wrap: anywhere;
+  }
+  .provider::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: light-dark(#16826b, #72cfb7);
+    border-radius: 50%;
+  }
   .chat-page {
+    position: relative;
+    isolation: isolate;
     height: 100dvh;
     display: flex;
     flex-direction: column;
@@ -340,55 +485,53 @@
     border-radius: 25px;
     box-shadow: 0 10px 36px light-dark(#00000009, #0002);
   }
+  .standalone {
+    margin-block: auto;
+  }
+  .welcome + .standalone {
+    margin-top: 0;
+  }
   .shortcuts {
     margin: 24px auto auto;
     display: grid;
     gap: 18px;
   }
-  [data-live] .shortcuts {
-    max-width: 780px;
+  /* Keep the input and the main action stationary on the first keystroke. */
+  .shortcuts[inert] {
+    visibility: hidden;
   }
-  [data-live] footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 4px 14px;
-    line-height: 1.6;
-  }
-  .provider {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--label);
-  }
-  .provider::before {
-    content: '';
-    inline-size: 6px;
-    block-size: 6px;
-    background: light-dark(#16826b, #72cfb7);
-    border-radius: 50%;
-  }
-  .demo-links,
-  .demo-links button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .demo-links {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .demo-links button {
-    gap: 6px;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 8px 10px;
-    border-radius: 10px;
-  }
-  .demo-links button:hover {
+  #more-prompts {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    min-width: 178px;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
     color: var(--text);
-    background: var(--tile);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  #more-prompts p {
+    padding: 12px 10px 4px;
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    margin: 5px 2px 0;
+  }
+  #more-prompts button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    width: 100%;
+  }
+  #more-prompts button:hover {
+    background: var(--hover);
   }
   .examples {
     display: flex;
@@ -423,10 +566,53 @@
     scrollbar-color: var(--line) transparent;
   }
   footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
     color: light-dark(var(--muted), #888);
     text-align: center;
     font-size: 12px;
-    padding: 15px 8px max(19px, env(safe-area-inset-bottom));
+    padding: 9px 8px max(13px, env(safe-area-inset-bottom));
+  }
+  footer label {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    position: relative;
+    padding: 5px 7px;
+    border-radius: 8px;
+    color: var(--label);
+  }
+  footer label:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  footer label:focus-within {
+    outline: 2px solid var(--text);
+  }
+  footer select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  @media (max-width: 400px) {
+    footer {
+      gap: 3px;
+      font-size: 11px;
+    }
+    footer label {
+      gap: 3px;
+    }
+  }
+  @media (prefers-contrast: more) {
+    footer {
+      color: var(--label);
+    }
   }
   #history {
     position: fixed;
@@ -473,21 +659,16 @@
     text-overflow: ellipsis;
   }
   @media (max-width: 580px) {
+    footer {
+      gap: 3px;
+      font-size: 11px;
+    }
     .column {
       width: calc(100% - 32px);
     }
     .shortcuts {
       margin-top: 20px;
       gap: 10px;
-    }
-    .demo-links {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0;
-    }
-    .demo-links button {
-      padding: 10px 6px;
-      gap: 4px;
     }
     .examples {
       display: grid;
@@ -519,9 +700,6 @@
     }
   }
   @media (max-height: 580px) {
-    .welcome :global(.team) {
-      display: none;
-    }
     main.empty {
       padding-block: 0 10px;
     }

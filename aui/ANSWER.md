@@ -156,7 +156,7 @@ const tool = createChatAnswerTool(
 );
 // 提供方注册 tool。调用方为每次请求创建一个独立 runtime。
 const runtime = new AnswerRuntime(actionId, resources, chatAnswerVersion);
-const params = { question, assistant: 'clover', history: [] };
+const params = { question, assistant: 'standard', history: [] };
 const result = await reader.call('agent', 'assistant.answer', '2', 'display', params, {
   actionId,
   onUpdate(update) {

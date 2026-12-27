@@ -1,12 +1,20 @@
 <script lang="ts">
   import {
     AnswerView,
-    BotAvatar,
+    XingLingAvatar,
+    CodeResult,
+    SourceList,
+    type XingLingTone,
+    type XingLingMotif,
+    thinkingLevels,
     ImageGeneration,
-    ThinkingOrb,
+    AgentActivity,
     ToolCall,
     PermissionRequest,
     StreamingMessage,
+    type AgentMessage,
+    type AgentTask,
+    type StreamEffect,
     type PermissionDecision
   } from '#lib';
   import Check from '@lucide/svelte/icons/check';
@@ -14,23 +22,43 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { onDestroy } from 'svelte';
   import { usePreferences } from '../preferences.svelte.js';
-  import { assistants, isPending, type Answer, type Turn } from './conversation.js';
-  import MediaPreview from './MediaPreview.svelte';
+  import { isPending, currentTask, type Turn } from './conversation.js';
   import AnswerStructure from './AnswerStructure.svelte';
+  import MediaPreview from './MediaPreview.svelte';
 
+  import TaskView from './TaskView.svelte';
+  import type { TaskIntent } from './meeting.js';
   let {
+    streamEffect,
+    streamSpeed,
+    tone,
+    motif,
     turn,
+    interact,
     retry,
     decide
   }: {
+    streamEffect: StreamEffect;
+    streamSpeed: number;
+    tone: XingLingTone;
+    motif: XingLingMotif;
     turn: Turn;
+    interact: (turn: Turn, task: AgentTask, intent: TaskIntent) => void;
     retry?: () => void;
-    decide: (turn: Turn, request: Answer, decision: PermissionDecision) => void;
+    decide: (turn: Turn, request: AgentMessage, decision: PermissionDecision) => void;
   } = $props();
   const prefs = usePreferences();
-  const bot = $derived(assistants[turn.assistant]);
+
   const answer = $derived(turn.answer);
-  const call = $derived(answer.call);
+  const task = $derived(currentTask(answer));
+  const call = $derived(answer.parts.find((p) => p.type === 'tool'));
+  const tool = $derived(call?.tool);
+  const output = $derived(answer.parts.find((p) => p.type === 'text'));
+  const copyText = $derived(output?.text);
+  const waiting = $derived(
+    answer.parts[0]?.type === 'permission' ||
+      (task && ['waiting_input', 'waiting_approval', 'paused'].includes(task.status))
+  );
   const handleDecision = $derived(decide.bind(null, turn, answer));
   const busy = $derived(isPending(answer));
   let copied = $state(false);
@@ -53,129 +81,131 @@
 </script>
 
 <div class="question">
+  {#if turn.voice}<small>语音对话</small>{/if}
   {#if turn.attachment}<MediaPreview blob={turn.attachment} />{/if}
   {#if turn.text}<p>{turn.text}</p>{/if}
 </div>
 <div class="answer" data-answer>
-  <BotAvatar
-    type={turn.assistant}
-    color={bot.color}
-    state={busy && answer.phase !== 'waiting' ? 'working' : 'default'}
+  <XingLingAvatar
+    {tone}
+    {motif}
+    label="个人助手"
+    state={busy && !waiting ? 'working' : 'default'}
     size={38}
-    shading="plastic"
     paused={prefs.paused || !retry}
-    aria-hidden="true"
   />
   <div class="body">
-    <strong>{bot.name}</strong>
-    {#if answer.phase === 'thinking'}
-      <div role="status">
-        <ThinkingOrb size={20} paused={prefs.paused} aria-hidden="true" />{answer.live?.receipts === 0
-          ? '正在连接…'
-          : '正在思考…'}
+    <strong>AUI</strong><span class="level" data-effort={turn.reasoning}>
+      {thinkingLevels[turn.reasoning]}思考
+    </span>
+    {#if turn.visual}
+      <!-- Mount the empty runtime while thinking so even a single-frame answer can enter. -->
+      <div hidden={!output}>
+        <AnswerView
+          runtime={turn.visual}
+          textOptions={{ speed: streamSpeed, effect: streamEffect, statusLabel: turn.live?.failure }}
+          paused={prefs.paused}
+        />
       </div>
     {/if}
-    {#if answer.phase !== 'thinking' || turn.visual}
-      {#if answer.phase === 'waiting' && call}
-        {#key answer}
-          <PermissionRequest
-            title="允许读取示例日历吗？"
-            scope="仅查看周五下午的空忙时段，用于查找一小时空档。仅本次有效，不会访问设备日历。"
-            onDecision={handleDecision}
+    {#each answer.parts as part}
+      {#if part.type === 'activity'}
+        <AgentActivity phase="thinking" label={part.label} paused={prefs.paused} />
+      {:else if part.type === 'permission'}
+        {#key part.id}
+          <PermissionRequest title={part.title} scope={part.scope} onDecision={handleDecision} />
+        {/key}
+      {:else if part.type === 'task'}
+        {#key part.task.id}
+          <TaskView
+            task={part.task}
+            file={turn.file}
+            checking={turn.checking}
+            act={interact.bind(null, turn, part.task)}
           />
         {/key}
-      {:else if call}
+      {:else if part.type === 'tool'}
         <ToolCall
-          name={call.name}
-          input={call.input || '全部组件'}
-          status={call.status}
-          output={call.output}
-          error={call.error}
+          name={part.tool.name}
+          input={part.tool.input}
+          status={part.tool.status}
+          output={part.tool.status === 'success' ? part.tool.output : undefined}
+          error={part.tool.status === 'error' ? part.tool.error : undefined}
           paused={prefs.paused}
-          onRetry={call.status === 'error' ? retry : undefined}
-        >
-          {#if call.matches?.length}
-            <div class="results">
-              {#each call.matches as match}
-                <a href={'/docs/' + match.slug} target="_blank" rel="noreferrer">
-                  {match.name}<span>{match.label}</span>
-                </a>
-              {/each}
-            </div>
-          {/if}
-        </ToolCall>
-      {/if}
-      {#if call?.status === 'denied'}
-        <p role="status">{answer.text}</p>
-      {:else if turn.visual}
-        <div hidden={answer.phase === 'thinking'}>
-          <AnswerView
-            runtime={turn.visual}
-            paused={prefs.paused}
-            textOptions={answer.live?.failure ? { statusLabel: answer.live.failure } : undefined}
-          />
-        </div>
-      {:else if answer.phase === 'streaming' || answer.phase === 'completed' || answer.phase === 'cancelled'}
-        <StreamingMessage
-          text={answer.text}
-          paused={prefs.paused}
-          status={answer.phase === 'streaming'
-            ? 'streaming'
-            : answer.phase === 'cancelled'
-              ? 'stopped'
-              : 'complete'}
+          onRetry={part.tool.status === 'error' ? retry : undefined}
         />
-        {#if answer.code}<pre><code>{answer.code}</code></pre>{/if}
-        {#if answer.image}
-          <ImageGeneration
-            images={answer.image.src}
-            alt={answer.image.alt}
-            theme={prefs.theme}
+      {:else if part.type === 'text' && !turn.visual}
+        {#if tool?.status === 'denied'}<p role="status">{part.text}</p>
+        {:else}<StreamingMessage
+            speed={streamSpeed}
+            effect={streamEffect}
+            text={part.text}
+            status={part.status}
             paused={prefs.paused}
-            revealed
-            autoReveal={false}
-            borderRadius={16}
-            style="display:grid;width:min(100%,360px);margin-top:14px"
+          />{/if}
+      {:else if part.type === 'code'}
+        <div class="result"><CodeResult label="Svelte" code={part.code} wrap /></div>
+      {:else if part.type === 'image'}
+        <ImageGeneration
+          images={part.src}
+          alt={part.alt}
+          theme={prefs.theme}
+          paused={prefs.paused}
+          revealed
+          autoReveal={false}
+          borderRadius={16}
+          style="display:grid;width:min(100%,360px);margin-top:14px"
+        >
+          <div class="landscape"></div>
+        </ImageGeneration>
+      {/if}
+    {/each}
+    {#if tool?.status === 'success' && call?.links?.length}
+      <div class="result">
+        <SourceList items={call.links} label="相关文档" limit={2} compact paused={prefs.paused} />
+      </div>
+    {/if}
+    {#if !busy && tool?.status !== 'error' && (copyText || !task || task.status === 'cancelled')}
+      <div class="tools">
+        {#if copyText && tool?.status !== 'denied'}
+          <button
+            type="button"
+            class="icon-btn"
+            title="复制回复"
+            aria-label={copied ? '已复制' : '复制回复'}
+            onclick={() => copy(turn.visual?.snapshot.text ?? copyText!)}
           >
-            <div class="landscape"></div>
-          </ImageGeneration>
+            {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
+          </button>
         {/if}
-      {/if}
-      {#if !busy && (answer.phase !== 'failed' || answer.live)}
-        <div class="tools">
-          {#if answer.text && call?.status !== 'denied'}
-            <button
-              type="button"
-              class="icon-btn"
-              title="复制回复"
-              aria-label={copied ? '已复制' : '复制回复'}
-              onclick={() => copy(turn.visual?.snapshot.text ?? answer.code ?? answer.text)}
-            >
-              {#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}
-            </button>
-          {/if}
-          {#if retry}
-            <button
-              class="icon-btn"
-              title="重新回复"
-              aria-label="重新回复"
-              type="button"
-              onclick={retry}
-            >
-              <RefreshCw size={15} />
-            </button>
-          {/if}
-          {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
-          {#if answer.live && turn.visual}
-            <AnswerStructure runtime={turn.visual} receipts={answer.live.receipts} />
-          {/if}
-        </div>
-      {/if}
+        {#if retry && (!task || task.status === 'cancelled')}
+          <button class="icon-btn" title="重新回复" aria-label="重新回复" type="button" onclick={retry}>
+            <RefreshCw size={15} />
+          </button>
+        {/if}
+        {#if turn.live && turn.visual}<AnswerStructure
+            runtime={turn.visual}
+            receipts={turn.live.receipts}
+          />{/if}
+        {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
+      </div>
     {/if}
   </div>
 </div>
 
 <style>
+  .level[data-effort='standard'] {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .level {
+    font-size: 12px;
+    color: var(--muted);
+    margin-left: 9px;
+  }
   .question,
   .answer {
     display: flex;
@@ -195,16 +225,22 @@
     padding: 10px 18px;
     margin-bottom: 24px;
   }
+  .question small {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: -10px;
+  }
   .answer {
     margin-bottom: 30px;
     scroll-margin-top: 12px;
   }
   .body {
+    container-type: inline-size;
     min-width: 0;
     flex: 1;
   }
   strong {
-    display: block;
+    display: inline-block;
     font-size: 14px;
     font-weight: 570;
     line-height: 36px;
@@ -212,10 +248,11 @@
   p {
     white-space: pre-wrap;
   }
-  .body :global([data-tool]),
-  .body :global([data-permission]) {
+  .body > :global([data-tool]),
+  .body > :global([data-permission]) {
     margin: 6px 0 14px;
   }
+  .body > :global([data-phase]),
   [role='status'],
   .tools {
     font-size: 14px;
@@ -228,44 +265,18 @@
     gap: 6px;
   }
   .tools {
+    align-items: flex-start;
     margin: 8px 0 0 -6px;
     gap: 2px;
-    align-items: flex-start;
   }
   .icon-btn {
     width: 30px;
     height: 30px;
     color: var(--muted);
   }
-  pre {
-    background: var(--card);
-    border: 1px solid var(--line);
-    padding: 16px 18px;
-    border-radius: 14px;
-    font-size: 14px;
-    max-width: 100%;
-    overflow: auto;
+  .result {
     margin-top: 12px;
-    line-height: 1.65;
-  }
-  .results {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin-block-start: 10px;
-  }
-  .results a {
-    font-size: 13px;
-    padding: 6px 9px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .results a:hover {
-    background: var(--hover);
-  }
-  .results span {
-    color: var(--muted);
-    margin-left: 6px;
+    min-width: 0;
   }
   .landscape {
     aspect-ratio: 4 / 3;
@@ -275,14 +286,13 @@
     .answer {
       font-size: 15px;
     }
+    .body > :global([data-task]),
+    .body > :global([data-permission]),
+    .body > .result:has(:global([data-code-result])) {
+      margin-inline-start: -46px;
+    }
     .answer {
       gap: 8px;
-    }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font-size: 13px;
-      padding: 12px;
     }
   }
 </style>

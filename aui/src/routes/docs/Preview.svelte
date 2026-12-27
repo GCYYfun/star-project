@@ -11,29 +11,20 @@
   let visible = $state(false);
   let width = $state(0);
   let height = $state(0);
-  const dark = $derived(
-    [
-      'BotAvatarDemo',
-      'VoiceRingDemo',
-      'VoiceBeamDemo',
-      'MetalFxDemo',
-      'BorderBeamDemo',
-      'ThinkingOrbLabel',
-      'DistortionWaveDemo',
-      'MetalText',
-      'MetalBadge'
-    ].includes(entry.name)
+  const dark = $derived(entry.dark);
+  const wide = $derived(entry.wide);
+  const interactive = $derived(
+    entry.group === 'input' ||
+      entry.group === 'requests' ||
+      entry.group === 'results' ||
+      entry.group === 'tasks' ||
+      entry.group === 'personal'
   );
-  const wide = $derived(
-    entry.name === 'VoiceRingDemo' || (entry.group === 'signals' && entry.name.endsWith('Demo'))
-  );
-  const naturalWidth = $derived(
-    entry.group === 'agent' ? 390 : wide ? 800 : entry.name.endsWith('Demo') ? 520 : 330
-  );
+  const naturalWidth = $derived(interactive ? 390 : wide ? 800 : entry.group === 'showcase' ? 520 : 330);
   // Liquid controls measure their own DOM positions. Leave their coordinate system intact.
   const scaled = $derived(compact && entry.group !== 'liquid');
   const scale = $derived(
-    Math.min(1, (width - 32) / naturalWidth, (entry.group === 'agent' ? 158 : 150) / Math.max(1, height))
+    Math.min(1, (width - 32) / naturalWidth, (interactive ? 158 : 150) / Math.max(1, height))
   );
   // Release offscreen canvases, shaders and timers instead of keeping a whole gallery running.
   onMount(() => {
@@ -49,9 +40,9 @@
 <div
   bind:this={host}
   bind:clientWidth={width}
-  class={['stage', { compact, dark, agent: entry.group === 'agent', wide }]}
+  class={['stage', { compact, dark, agent: interactive, wide }]}
   inert={compact}
-  aria-hidden={compact}
+  aria-hidden={compact ? true : undefined}
   data-preview={entry.name}
 >
   <div
@@ -64,7 +55,7 @@
       <Example paused={prefs.paused} />
     {:else if visible}
       {#await loadExample(entry.name) then Sample}
-        <Sample paused={true} />
+        <Sample paused={prefs.paused} />
       {:catch}
         <span>打开完整示例</span>
       {/await}
@@ -82,7 +73,6 @@
     background: var(--card);
     padding: 48px 24px;
     min-height: 340px;
-    border-radius: 18px;
   }
   .stage.dark {
     background: #171717;
@@ -104,11 +94,23 @@
   }
   .agent .frame {
     align-items: stretch;
-    max-width: 460px;
+    max-width: 490px;
+    container-type: inline-size;
     gap: 0;
   }
+  [data-preview='AgentActivity'] .frame,
+  [data-preview='TaskPlan'] .frame,
+  [data-preview='ToolCall'] .frame {
+    max-width: 268px;
+  }
+  [data-preview='XingLingAvatar'] .frame {
+    max-width: 820px;
+  }
+  .compact[data-preview='XingLingAvatar'] :global(.parameters) {
+    display: none;
+  }
   .compact {
-    height: 184px;
+    height: 182px;
     min-height: 0;
     padding: 0;
     position: relative;
@@ -116,6 +118,9 @@
   }
   .compact .frame {
     position: absolute;
+  }
+  .compact .frame > :global(.sample) {
+    min-height: 0;
   }
   .compact .frame > :global(.actions),
   .compact .frame > :global(label),

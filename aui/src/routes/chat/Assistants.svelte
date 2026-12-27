@@ -1,93 +1,138 @@
 <script lang="ts">
-  import { BotAvatar } from '#lib';
+  import { XingLingAvatar, XingLingPicker, type XingLingTone, type XingLingMotif } from '#lib';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import { usePreferences } from '../preferences.svelte.js';
-  import { assistants, type Assistant } from './conversation.js';
-
-  let { selected = $bindable() }: { selected: Assistant } = $props();
+  let { tone = $bindable(), motif = $bindable() }: { tone: XingLingTone; motif: XingLingMotif } =
+    $props();
   const prefs = usePreferences();
-  const order = ['star', 'clover', 'ghost'] as const;
+  let picker: HTMLDivElement;
+  let open = $state(false);
+  let trigger: HTMLButtonElement;
+  function position() {
+    if (!picker?.matches(':popover-open')) return;
+    const { bottom } = trigger.getBoundingClientRect();
+    picker.style.top = Math.max(8, Math.min(innerHeight - picker.offsetHeight - 8, bottom + 10)) + 'px';
+    picker.style.visibility = '';
+  }
+  $effect(() => {
+    if (!open) return;
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(picker);
+    window.addEventListener('resize', position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+    };
+  });
 </script>
 
-<div class="team" role="group" aria-label="聊天助手">
-  <svg viewBox="0 0 360 150" aria-hidden="true">
-    <path fill="#ffda79" d="M38 48Q39 59 48 60Q39 61 38 72Q37 61 28 60Q37 59 38 48Z" />
-    <path fill="#c8b6ff" d="M306 31Q307 42 315 43Q307 44 306 55Q305 44 297 43Q305 42 306 31Z" />
-    <path fill="#79ceff" d="M335 79Q336 86 341 87Q336 88 335 95Q334 88 329 87Q334 86 335 79Z" />
-    <circle cx="64" cy="32" r="2.5" fill="#a9cfff" />
-    <circle cx="25" cy="94" r="2" fill="#c8b6ff" />
-  </svg>
-  {#each order as type, index}
-    <button
-      type="button"
-      aria-label={assistants[type].name}
-      aria-pressed={selected === type}
-      title={assistants[type].name}
-      data-seat={selected === type ? 1 : type === 'clover' ? order.indexOf(selected) : index}
-      onclick={() => (selected = type)}
-    >
-      <BotAvatar
-        {type}
-        size={128}
-        turn={0.46}
-        shadow={0.87}
-        color={assistants[type].color}
-        seed={0.14 + index * 0.31}
-        shading="fabric"
-        paused={prefs.paused}
-        aria-hidden="true"
-      />
-    </button>
-  {/each}
+<div class="portrait">
+  <XingLingAvatar {tone} {motif} size={136} paused={prefs.paused} label="个人助手" />
+  <button
+    type="button"
+    class="edit"
+    title="自定义形象"
+    aria-label="自定义形象"
+    popovertarget="appearance-picker"
+    bind:this={trigger}
+  >
+    <SlidersHorizontal size={15} />
+  </button>
+  <div
+    id="appearance-picker"
+    popover="auto"
+    bind:this={picker}
+    onbeforetoggle={(event) => {
+      if (event.newState === 'open') picker.style.visibility = 'hidden';
+    }}
+    ontoggle={() => (open = picker.matches(':popover-open'))}
+  >
+    <div class="heading">
+      星灵系列<a href="/bot-avatars?series=xingling" target="_blank" rel="noreferrer">更多参数 ↗</a>
+    </div>
+    {#if open}<XingLingPicker bind:tone bind:motif />{/if}
+  </div>
 </div>
 
 <style>
-  .team {
+  .portrait {
     position: relative;
-    width: min(360px, 100%);
-    height: 150px;
-    isolation: isolate;
+    display: grid;
+    place-items: center;
+    width: 210px;
+    height: 168px;
     flex: none;
   }
-  svg {
+  .edit {
     position: absolute;
-    left: calc(50% - 180px);
-    width: 360px;
-    pointer-events: none;
-  }
-  button {
-    position: absolute;
-    left: calc(50% - 64px);
-    top: 9px;
-    width: 128px;
-    height: 128px;
+    right: 3px;
+    bottom: 12px;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    background: var(--card);
     border-radius: 50%;
-    transition:
-      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-      translate 0.22s;
+    display: grid;
+    place-items: center;
   }
-  button[data-seat='0'] {
-    transform: translate(-84px, 17px) rotate(-16deg) scale(0.78);
+  .edit:hover,
+  .edit:focus-visible {
+    color: var(--text);
+    background: var(--selected);
   }
-  button[data-seat='2'] {
-    transform: translate(86px, 12px) rotate(14deg) scale(0.82);
+  [popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: min(320px, calc(100% - 24px));
+    padding: 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
   }
-  button[data-seat='1'] {
-    z-index: 1;
+  .heading {
+    margin: 2px 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 550;
   }
-  button:is(:hover, :focus-visible) {
-    translate: 0 -5px;
-  }
-  button :global(canvas) {
-    clip-path: inset(9% 14% 0 round 45%);
-  }
-  :global([data-paused='true']) button {
-    transition: none;
-    translate: none;
+  a {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
   }
   @media (max-width: 580px), (max-height: 700px) {
-    .team {
-      transform: scale(0.78);
-      margin-block: -16px;
+    .portrait {
+      height: 123px;
+    }
+    .portrait > :global(.xingling) {
+      scale: 0.76;
+    }
+    .edit {
+      right: 14px;
+      bottom: 0;
+    }
+  }
+  @media (max-height: 580px) {
+    .portrait {
+      height: 80px;
+    }
+    .portrait > :global(.xingling) {
+      scale: 0.52;
+      translate: 0 -27px;
+    }
+    .edit {
+      right: 30px;
     }
   }
 </style>

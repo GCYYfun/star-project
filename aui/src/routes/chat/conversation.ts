@@ -1,58 +1,79 @@
-import type { AgentPhase, ToolCallStatus } from '#lib';
-
-export const assistants = {
-  clover: { name: '通用助手', color: '#46bfff', greeting: '今天想聊点什么？' },
-  star: { name: '创意助手', color: '#ffcb55', greeting: '一起找点灵感吧！' },
-  ghost: { name: '编程助手', color: '#ba99ff', greeting: '今天想写点什么代码？' }
-} as const;
-
-export type Assistant = keyof typeof assistants;
-export const assistantTypes = Object.keys(assistants) as Assistant[];
-
+import type { AgentMessage, AgentTask, ReasoningLevel } from '#lib';
+export const personalAgentId = 'personal';
 export type Reply = {
   text: string;
   code?: string;
   image?: { src: string; alt: string };
 };
 
-export type Call = {
-  kind: 'calendar' | 'search';
-  name: string;
-  input: string;
-  status: ToolCallStatus;
-  output?: string;
-  matches?: { name: string; label: string; slug: string }[];
-  error?: string;
-};
+let sequence = 0;
 
-export type Answer = Reply & {
-  phase: AgentPhase;
-  live?: { receipts: number; failure?: string };
-  call?: Call;
-};
-
-export function isPending(answer: Answer) {
-  return ['thinking', 'searching', 'waiting', 'executing', 'streaming'].includes(answer.phase);
+export function newAnswer(conversationId: string, reasoning: ReasoningLevel): AgentMessage {
+  return {
+    id: 'M' + ++sequence,
+    role: 'assistant',
+    agentId: personalAgentId,
+    conversationId,
+    createdAt: Date.now(),
+    parts: [
+      {
+        type: 'activity',
+        label: { quick: '正在准备回复…', standard: '正在思考…', deep: '正在深入思考…' }[reasoning]
+      }
+    ]
+  };
 }
 
+export function currentTask(message: AgentMessage): AgentTask | undefined {
+  return message.parts.find((part) => part.type === 'task')?.task;
+}
+
+// Derive activity from live parts. No independent reply flag can declare a running tool finished.
+export function isPending(message: AgentMessage) {
+  return message.parts.some((part) => {
+    switch (part.type) {
+      case 'permission':
+      case 'activity':
+        return true;
+      case 'text':
+        return part.status === 'streaming';
+      case 'tool':
+        return part.tool.status === 'running';
+      case 'task':
+        return !['completed', 'failed', 'cancelled', 'unknown'].includes(part.task.status);
+      default:
+        return false;
+    }
+  });
+}
+
+export type CaptureMode = 'text' | 'note' | 'dictation' | 'voice';
+export const preparationMs: Record<ReasoningLevel, number> = { quick: 120, standard: 460, deep: 1200 };
+
 export type Turn = {
+  live?: { receipts: number; failure?: string };
   visual?: import('#lib/answer/index.js').AnswerRuntime;
+  voice?: boolean;
   text: string;
-  assistant: Assistant;
+  reasoning: ReasoningLevel;
   attachment?: Blob;
-  answer: Answer;
+  answer: AgentMessage;
+  checking?: boolean;
+  delayedDelivery?: boolean;
+  file?: import('./review.js').ReviewFile;
   alternate?: boolean;
 };
 
 export type Conversation = {
+  id: string;
   draft: string;
   attachment?: Blob;
-  assistant: Assistant;
+  reasoning: ReasoningLevel;
   turns: Turn[];
 };
 
 export function conversation(): Conversation {
-  return { draft: '', assistant: 'clover', turns: [] };
+  return { id: 'C' + ++sequence, draft: '', reasoning: 'standard', turns: [] };
 }
 
 export function title(chat: Conversation) {
@@ -64,8 +85,8 @@ export function title(chat: Conversation) {
   return '新对话';
 }
 
-// The offline runner is separate from live.ts. No examples or media go to the model.
-export function exampleReply({ text, assistant, attachment, alternate }: Turn): Reply {
+// Examples stay in the preview page. No message or media is sent to a model.
+export function exampleReply({ text, attachment, alternate }: Turn): Reply {
   if (attachment) {
     return {
       text: attachment.type.startsWith('image/')
@@ -88,7 +109,7 @@ export function exampleReply({ text, assistant, attachment, alternate }: Turn): 
     return {
       text: alternate
         ? '点「图片灵感」可以看到 ImageGeneration 的显影效果。你也可以在组件库里试试边框流光和液态菜单。'
-        : '这页里会眨眼的助手是 BotAvatar，输入框下方的光带是 VoiceBeam，等回复时转动的粒子球是 ThinkingOrb。想看代码的话，可以问我怎么切换头像状态。'
+        : '这页里会眨眼的助手是 XingLingAvatar，输入框下方的光带是 VoiceBeam，等回复时转动的粒子球是 ThinkingOrb。想看代码的话，可以问我怎么切换头像状态。'
     };
   }
   if (/代码|Svelte|组件|切换头像|AUI/i.test(text)) {
@@ -98,8 +119,8 @@ export function exampleReply({ text, assistant, attachment, alternate }: Turn): 
           code: '<script>\n  import { ThinkingOrb } from \'aui\';\n</script>\n\n<ThinkingOrb state="working" size={20} />'
         }
       : {
-          text: '用 AUI 的 BotAvatar 就能让头像在等待回复时动起来。点一下按钮，切换工作和待机状态。',
-          code: "<script>\n  import { BotAvatar } from 'aui';\n  let busy = $state(false);\n</script>\n\n<button onclick={() => busy = !busy}>\n  <BotAvatar state={busy ? 'working' : 'default'} />\n</button>"
+          text: '用 AUI 的 XingLingAvatar 就能让头像在等待回复时动起来。点一下按钮，切换工作和待机状态。',
+          code: "<script>\n  import { XingLingAvatar } from 'aui';\n  let busy = $state(false);\n</script>\n\n<button onclick={() => busy = !busy}>\n  <XingLingAvatar state={busy ? 'working' : 'default'} />\n</button>"
         };
   }
   if (/野餐|邀请函/.test(text)) {
@@ -120,21 +141,15 @@ export function exampleReply({ text, assistant, attachment, alternate }: Turn): 
     return {
       text: alternate
         ? '嗨！你可以让我给生活播客起个名字，或者挑一张旅行手记的配图。'
-        : '你好！我是 AUI 的' +
-          assistants[assistant].name +
-          '。想看看会动的头像是怎么做的？可以问我「怎么用 Svelte 切换头像状态？」'
+        : '你好！我是你的 AUI 助手。想看看会动的头像是怎么做的？可以问我「怎么用 Svelte 切换头像状态？」'
     };
   }
   const characters = Array.from(text.trim());
   const topic = characters.slice(0, 32).join('') + (characters.length > 32 ? '…' : '');
-  const ideas = {
-    clover: '你最想先弄清楚哪一点？也可以试试问我「AUI 有哪些组件？」',
-    star: '把它当作一期播客的主题，你会邀请谁来聊？试试让我给播客想几个名字。',
-    ghost: '想做一个交互示例吗？试试让我写一个会切换状态的 Svelte 头像组件。'
-  };
+
   return {
     text: alternate
       ? '换个角度想，如果要向朋友介绍「' + topic + '」，你会从哪个小故事讲起？'
-      : '我们可以从「' + topic + '」聊起。' + ideas[assistant]
+      : '我们可以从「' + topic + '」聊起。你最想先弄清楚哪一点？也可以试试问我「AUI 有哪些组件？」'
   };
 }

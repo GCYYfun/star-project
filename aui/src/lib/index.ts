@@ -1,5 +1,34 @@
 export { default as AnswerView, type AnswerViewProps } from './AnswerView.svelte';
 export * from './answer/index.js';
+export { default as ChatComposer, type ChatComposerProps } from './ChatComposer.svelte';
+export { default as CodeResult, type CodeResultProps } from './CodeResult.svelte';
+export { default as SourceList, type SourceItem, type SourceListProps } from './SourceList.svelte';
+export { default as Dictation, type DictationProps, type DictationStatus } from './Dictation.svelte';
+export { default as VoiceMode, type VoiceModeProps, type VoiceModeStatus } from './VoiceMode.svelte';
+export { default as XingLingPicker, type XingLingPickerProps } from './XingLingPicker.svelte';
+export {
+  default as ThinkingLevel,
+  thinkingLevels,
+  type ReasoningLevel,
+  type ThinkingLevelProps
+} from './ThinkingLevel.svelte';
+export {
+  default as XingLingAvatar,
+  xingLingMotifs,
+  xingLingTones,
+  type XingLingTone,
+  type XingLingMotif,
+  type XingLingAvatarProps
+} from './XingLingAvatar.svelte';
+export { playText, streamSpeeds, type TextPlaybackOptions } from './playText.js';
+export * from './task.js';
+export { default as TaskPlan, type TaskPlanProps } from './TaskPlan.svelte';
+export { default as ChoiceRequest, type ChoiceRequestProps } from './ChoiceRequest.svelte';
+export {
+  default as ActionRequest,
+  type ActionRequestProps,
+  type ActionState
+} from './ActionRequest.svelte';
 export { default as ToolCall, type ToolCallProps, type ToolCallStatus } from './ToolCall.svelte';
 export {
   default as PermissionRequest,
@@ -10,6 +39,8 @@ export {
 export {
   default as StreamingMessage,
   type StreamingMessageProps,
+  streamEffects,
+  type StreamEffect,
   type StreamStatus
 } from './StreamingMessage.svelte';
 export {
@@ -109,6 +140,7 @@ export type { CaptureFunction, CaptureRequest, Snapshot } from './engines/distor
 
 export { default as BotAvatarDemo, type BotAvatarDemoProps } from './showcase/BotAvatarDemo.svelte';
 export { default as BotAvatar } from './BotAvatar.svelte';
+export { xingLingBot } from './xingLingBot.js';
 export type * from './engines/bot-avatars/types.js';
 export {
   botAvatarPresets,

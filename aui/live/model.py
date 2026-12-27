@@ -15,6 +15,9 @@ from star_model import Message, Model, ModelError, Request
 class CodexText:
     """A short-lived, environment-free thread. No account file or token is read by Chat."""
 
+    def __init__(self, effort: str) -> None:
+        self.effort = effort
+
     async def stream(self, request: Request) -> AsyncIterator[str]:
         with TemporaryDirectory(prefix="aui-chat-") as folder:
             process = await asyncio.create_subprocess_exec(
@@ -147,7 +150,7 @@ class CodexText:
             {
                 "threadId": thread_id,
                 "environments": [],
-                "effort": "low",
+                "effort": self.effort,
                 "input": [{"type": "text", "text": prompt}],
             },
         )
@@ -190,7 +193,10 @@ async def main() -> None:
         )
     messages.append(Message(role="user", content=data["question"]))
     request = Request(messages=tuple(messages), model=data["model"])
-    async with asyncio.timeout(90), aclosing(Model(CodexText()).stream(request)) as stream:
+    async with (
+        asyncio.timeout(90),
+        aclosing(Model(CodexText(data["effort"])).stream(request)) as stream,
+    ):
         async for delta in stream:
             print(json.dumps(delta, ensure_ascii=False), flush=True)
 

@@ -1,8 +1,10 @@
 <script lang="ts">
-  import Search from '@lucide/svelte/icons/search';
-  import X from '@lucide/svelte/icons/x';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import { catalog } from './catalog.js';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { onMount } from 'svelte';
+  import SearchField from './ui/SearchField.svelte';
+  import { familyHref, normalize, relatedComponents } from './docs/registry.js';
+  import { families, familyKinds } from './catalog.js';
   import { usePreferences } from './preferences.svelte.js';
   import Mark from './Mark.svelte';
   import Thumbnail from './Thumbnail.svelte';
@@ -10,100 +12,96 @@
 
   let { data }: PageProps = $props();
   const prefs = usePreferences();
-  const filters = [
-    ['all', '全部'],
-    ['effect', '动效组件'],
-    ['model', '模型界面']
-  ] as const;
-  const query = $derived(prefs.query.trim().toLowerCase().replace(/[\s-]/g, ''));
+  const currentUrl = $derived(page.shallow?.url ?? page.url);
+  const filters = [['all', '全部'], ...familyKinds] as const;
+  const kind = $derived(
+    filters.find(([key]) => key === currentUrl.searchParams.get('category'))?.[0] ?? prefs.kind
+  );
+  onMount(() => {
+    prefs.kind = kind;
+  });
+  function showCategory(value: (typeof filters)[number][0]) {
+    prefs.kind = value;
+    const url = new URL(currentUrl.href);
+    if (value === 'all') url.searchParams.delete('category');
+    else url.searchParams.set('category', value);
+    void goto(url, { shallow: true, replace: true });
+  }
+  function preload(value: (typeof filters)[number][0]) {
+    if (value === 'agent') void import('./AgentThumbnail.svelte');
+  }
+  const query = $derived(normalize(prefs.query));
+  // A component name should open the selected variant, even when the family
+  // normally starts with a different example.
+  function destination(item: (typeof families)[number]) {
+    if (!query) return familyHref(item);
+    const matches = relatedComponents(item.slug).filter((c) =>
+      [c.name, c.label].some((value) => normalize(value).includes(query))
+    );
+    const exact = matches.find((c) => [c.name, c.label].some((value) => normalize(value) === query));
+    return familyHref(item, exact ?? (matches.length === 1 ? matches[0] : undefined));
+  }
   const list = $derived(
-    catalog.filter(
+    families.filter(
       (item) =>
-        (prefs.kind === 'all' || item.kind === prefs.kind) &&
-        (item.name + item.hint + item.slug).toLowerCase().replace(/[\s-]/g, '').includes(query)
+        (kind === 'all' || item.kind === kind) &&
+        [
+          item.name,
+          ...(item.kind === 'agent' ? [item.title] : []),
+          item.hint,
+          item.slug,
+          ...relatedComponents(item.slug).flatMap((c) => [c.label, c.name])
+        ].some((text) => normalize(text).includes(query))
     )
   );
-  let input: HTMLInputElement;
-  function shortcut(event: KeyboardEvent) {
-    if (
-      event.key === '/' &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      event.target !== input
-    ) {
-      event.preventDefault();
-      input.focus();
-    }
-    if (event.key === 'Escape' && event.target === input) {
-      prefs.query = '';
-      input.blur();
-    }
-  }
 </script>
 
-<svelte:head><title>AUI · Svelte 组件库</title></svelte:head>
-<svelte:window onkeydown={shortcut} />
-<section aria-labelledby="heading">
-  <div class="title">
-    <h1 id="heading">组件库</h1>
-    <span aria-label={list.length + ' 项'}>{list.length}</span>
-    <a href="/guide#patterns">AI 交互模式<ArrowUpRight size={15} /></a>
-  </div>
-  <div class="toolbar">
-    <div class="filters" role="group" aria-label="组件分类">
+<svelte:head><title>组件库 · AUI</title></svelte:head>
+
+<section aria-label="组件库">
+  <h1>组件库</h1>
+  <div class="tools">
+    <div class="filters" role="group" aria-label="组件类型">
       {#each filters as [key, label]}
-        <button aria-pressed={prefs.kind === key} onclick={() => (prefs.kind = key)}>{label}</button>
+        <button
+          aria-pressed={kind === key}
+          onclick={() => showCategory(key)}
+          onpointerenter={() => preload(key)}
+          onfocus={() => preload(key)}
+        >
+          {label}
+        </button>
       {/each}
     </div>
-    <div class="query">
-      <Search size={16} aria-hidden="true" />
-      <input
-        type="search"
-        aria-label="搜索组件"
-        placeholder="搜索组件"
-        bind:value={prefs.query}
-        bind:this={input}
-      />
-      {#if prefs.query}
-        <button
-          aria-label="清空搜索"
-          onclick={() => {
-            prefs.query = '';
-            input.focus();
-          }}
-        >
-          <X size={15} />
-        </button>
-      {:else}<kbd>/</kbd>{/if}
-    </div>
+    <SearchField label="搜索组件" bind:value={prefs.query} />
   </div>
-
-  <div class="catalog">
+  <div class="catalog" data-category={kind}>
     {#each list as item (item.slug)}
-      <article>
+      <article data-family={item.kind}>
         <div class="art" inert aria-hidden="true">
-          <Thumbnail slug={item.slug} initial={data.first[item.slug]} />
+          <Thumbnail
+            {item}
+            agent={data.agent}
+            initial={item.kind === 'agent' ? undefined : data.first[item.slug]}
+          />
           {#if item.kind === 'model'}<span>模拟输入</span>{/if}
         </div>
         <div class="caption">
           <Mark slug={item.slug} />
           <div class="info">
-            <h2><a href={'/' + item.slug} data-card={item.slug}>{item.name}</a></h2>
+            <h2><a href={destination(item)} data-card={item.slug}>{item.name}</a></h2>
             <p>{item.hint}</p>
           </div>
-          <ArrowUpRight size={17} strokeWidth={1.8} />
         </div>
       </article>
     {:else}
       <div class="empty" role="status">
-        <Search size={28} />
         <h2>没有匹配的组件</h2>
         <button
           class="small-btn"
           onclick={() => {
             prefs.query = '';
-            prefs.kind = 'all';
+            showCategory('all');
           }}
         >
           查看全部组件
@@ -114,166 +112,96 @@
 </section>
 
 <style>
-  .title,
-  .toolbar,
+  h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .tools,
   .filters,
-  .query,
-  .query button,
   .caption,
   .art,
   .empty {
     display: flex;
     align-items: center;
   }
-  .title {
-    gap: 11px;
-  }
-  .title a {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-inline-start: auto;
-    min-height: 36px;
-    font-size: 14px;
-    color: var(--muted);
-  }
-  .title a:hover {
-    color: var(--text);
-  }
-  .title span {
-    font-size: 13px;
-    font-weight: 520;
-    font-variant-numeric: tabular-nums;
-    padding: 2px 8px;
-    color: var(--muted);
-    border-radius: 8px;
-    background: var(--tile);
-  }
-  .toolbar {
+  .tools {
     justify-content: space-between;
-    margin: 24px 0 22px;
-    gap: 12px;
+    gap: 16px;
+    margin-bottom: 24px;
   }
   .filters {
-    gap: 5px;
+    gap: 4px;
   }
   .filters button {
-    font-size: 14px;
-    color: var(--muted);
-    border-radius: 9px;
-    min-height: 36px;
-    padding: 0 15px;
-    font-weight: 500;
     white-space: nowrap;
+    font-size: 14px;
+    font-weight: 510;
+    padding: 8px 14px;
+    border-radius: 24px;
+    color: var(--muted);
+  }
+  .filters button:hover {
+    color: var(--text);
+    background: var(--card);
   }
   .filters button[aria-pressed='true'] {
     color: var(--text);
     background: var(--hover);
   }
-  .filters button:hover {
-    color: var(--text);
-  }
-  .query {
-    display: flex;
-    gap: 9px;
-    color: var(--muted);
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    padding: 0 10px 0 13px;
-    height: 39px;
-  }
-  .query:focus-within {
-    border-color: var(--subtle);
-  }
-  .query button {
-    color: var(--muted);
-    width: 20px;
-    justify-content: center;
-  }
-  input {
-    width: 156px;
-    font-size: 13px;
-    outline: none;
-    background: none;
-    border: none;
-    color: var(--text);
-    padding: 0;
-  }
-  input::placeholder {
-    color: var(--subtle);
-  }
-  input::-webkit-search-cancel-button {
-    appearance: none;
-  }
-  kbd {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 21px;
-    font-size: 12px;
-    line-height: 1;
-    border: 1px solid var(--line);
-    color: var(--muted);
-    border-radius: 5px;
-  }
   .catalog {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    gap: 24px;
   }
   article {
     position: relative;
-    padding: 11px 11px 0;
     background: var(--card);
-    border-radius: 23px;
     border: 1px solid var(--stroke);
-    box-shadow: inset 0 1px 0 #ffffff03;
-    transition: border-color 0.2s;
+    border-radius: 23px;
+    padding: 11px;
+    transition:
+      border-color 0.2s,
+      background-color 0.2s;
   }
   article:hover {
-    border-color: var(--subtle);
+    border-color: color-mix(in srgb, var(--subtle) 60%, var(--stroke));
+    background: color-mix(in srgb, var(--card) 80%, var(--hover));
   }
   .art {
     justify-content: center;
     position: relative;
     isolation: isolate;
-    aspect-ratio: 1.29;
+    aspect-ratio: 1.165;
     width: 100%;
     overflow: hidden;
     border-radius: 14px;
     background: var(--stage);
-    border: 1px solid var(--stroke);
+    box-shadow: 0 0 0 1px var(--stroke);
   }
   .art > span {
     position: absolute;
-    top: 12px;
-    left: 14px;
+    inset: 12px auto auto 14px;
     color: var(--muted);
     font-size: 11px;
-    letter-spacing: 0.25px;
   }
   .caption {
-    padding: 15px 5px 17px;
+    padding: 16px 4px 4px;
     gap: 12px;
   }
-  .caption :global(> svg) {
-    margin-left: auto;
-    flex: none;
-    color: var(--subtle);
-    transition: transform 0.18s;
-  }
-  article:hover .caption :global(> svg) {
-    color: var(--text);
-    transform: translate(1px, -1px);
+  .caption :global(.mark) {
+    width: 46px;
+    height: 46px;
   }
   .info {
     min-width: 0;
   }
   h2 {
-    font-size: 16px;
-    font-weight: 550;
-    letter-spacing: -0.3px;
+    font-size: 15px;
+    font-weight: 530;
+    letter-spacing: -0.22px;
     white-space: nowrap;
   }
   article a::after {
@@ -293,66 +221,87 @@
   p {
     color: var(--muted);
     margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.5;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 13px;
   }
   .empty {
     grid-column: 1/-1;
-    justify-content: center;
     flex-direction: column;
-    height: 320px;
+    justify-content: center;
+    height: 300px;
     gap: 16px;
     color: var(--muted);
   }
-  @media (max-width: 1020px) {
+  @media (min-width: 931px) {
+    .catalog {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    article {
+      grid-column: span 2;
+    }
+    article[data-family='agent'] {
+      grid-column: span 3;
+    }
+    article[data-family='agent'] .art {
+      aspect-ratio: 1.84;
+    }
+  }
+  @media (min-width: 931px) and (max-height: 910px) {
+    .catalog[data-category='agent'] {
+      row-gap: 16px;
+    }
+    [data-category='agent'] article .art {
+      max-height: clamp(174px, 50svh - 191px, 258px);
+    }
+    [data-category='agent'] .caption {
+      padding-block: 10px 0;
+    }
+  }
+  @media (max-width: 1000px) {
+    .catalog {
+      gap: 16px;
+    }
+  }
+  @media (max-width: 930px) {
     .catalog {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .art {
-      aspect-ratio: 1.45;
+      aspect-ratio: 1.32;
     }
   }
-  @media (max-width: 735px) {
-    .catalog {
-      gap: 14px;
-    }
-    .art {
-      aspect-ratio: 1.23;
-    }
-    .caption {
-      gap: 9px;
-      padding-inline: 1px;
-    }
-  }
-  @media (max-width: 650px) {
-    .catalog {
-      grid-template-columns: 1fr;
-      gap: 18px;
-    }
-    .art {
-      aspect-ratio: 1.38;
-    }
-    .toolbar {
-      margin: 22px 0 17px;
-      align-items: stretch;
+  @media (max-width: 730px) {
+    .tools {
       flex-direction: column-reverse;
-      gap: 15px;
+      align-items: stretch;
+      margin-bottom: 16px;
     }
-    .query input {
-      flex: 1;
+    .tools :global(.search) {
+      width: 100%;
     }
-    .query kbd {
-      display: none;
+    .filters {
+      justify-content: space-between;
     }
     .filters button {
-      padding-inline: 13px;
       font-size: 13px;
-      min-height: 33px;
+      padding: 8px clamp(8px, 2vw, 14px);
     }
-    .caption {
-      padding-inline: 5px;
+  }
+  @media (max-width: 610px) {
+    .catalog {
+      grid-template-columns: 1fr;
+    }
+    .art {
+      aspect-ratio: 1.35;
+    }
+  }
+  @media (max-width: 370px) {
+    .filters button {
+      padding: 8px 6px;
+      font-size: 12px;
     }
   }
 </style>

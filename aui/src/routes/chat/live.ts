@@ -4,7 +4,7 @@ import {
   receiveAnswer,
   type ChatQuestion
 } from '#lib/answer/index.js';
-import type { Turn } from './conversation.js';
+import { newAnswer, type Turn } from './conversation.js';
 import catalog from './liveResources.json';
 
 function excerpt(text: string) {
@@ -16,10 +16,10 @@ function excerpt(text: string) {
 function question(turn: Turn, turns: Turn[]): ChatQuestion {
   const history = turns
     .slice(0, turns.indexOf(turn))
-    .filter((t) => t.answer.phase === 'completed' && t.answer.live && t.visual?.snapshot.text.trim())
+    .filter((t) => t.visual?.snapshot.status === 'complete' && t.live && t.visual?.snapshot.text.trim())
     .slice(-4)
     .map((t) => ({ user: excerpt(t.text), assistant: excerpt(t.visual!.snapshot.text) }));
-  return { question: turn.text, assistant: turn.assistant, history };
+  return { question: turn.text, assistant: turn.reasoning, history };
 }
 
 async function* outcomes(response: Response) {
@@ -54,7 +54,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     active.delete(turn);
     controller.abort();
     turn.visual?.interrupt();
-    turn.answer.phase = 'cancelled';
+    turn.answer.parts = [{ type: 'text', status: 'stopped', text: turn.visual?.snapshot.text ?? '' }];
     render(turn, true);
   }
 
@@ -65,7 +65,9 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     const id = 'chat-' + crypto.randomUUID();
     const runtime = new AnswerRuntime(id, catalog, chatAnswerVersion);
     turn.visual = runtime;
-    turn.answer = { phase: 'thinking', text: '', live: { receipts: 0 } };
+    turn.answer = newAnswer(turn.answer.conversationId, turn.reasoning);
+    turn.live = { receipts: 0 };
+    const trace = turn.live;
     const answer = turn.answer;
     const current = () => active.get(turn) === controller && turn.answer === answer;
     let failure = '连接中断，未收到最终结果。';
@@ -85,33 +87,23 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
       for await (const outcome of outcomes(response)) {
         if (!current()) return;
         if (
-          outcome.sequence !== answer.live!.receipts ||
+          outcome.sequence !== trace.receipts ||
           outcome.sequence >= 32 ||
           (outcome.status === 'accepted' && outcome.sequence !== 0) ||
           !receiveAnswer(runtime, outcome)
         )
           throw new Error('Invalid outcome');
-        answer.live!.receipts++;
+        trace.receipts++;
         if (outcome.status === 'accepted') continue;
         const snapshot = runtime.snapshot;
-        answer.text = snapshot.text;
-        switch (snapshot.status) {
-          case 'complete':
-            answer.phase = 'completed';
-            break;
-          case 'streaming':
-            answer.phase = 'streaming';
-            break;
-          case 'stopped':
-            answer.phase = 'cancelled';
-            break;
-          case 'error':
-            failure =
-              outcome.status === 'rejected'
-                ? 'Agent 拒绝了这次请求。'
-                : '模型生成中断，请检查本机登录或重试。';
-            throw new Error('Provider failed');
+        if (snapshot.status === 'error') {
+          failure =
+            outcome.status === 'rejected'
+              ? 'Agent 拒绝了这次请求。'
+              : '模型生成中断，请检查本机登录或重试。';
+          throw new Error('Provider failed');
         }
+        answer.parts = [{ type: 'text', text: snapshot.text, status: snapshot.status }];
         const done = snapshot.status !== 'streaming';
         render(turn, done);
         if (done) return;
@@ -120,8 +112,8 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     } catch {
       if (!current()) return;
       runtime.interrupt('error');
-      answer.phase = 'failed';
-      answer.live!.failure = failure;
+      answer.parts = [{ type: 'text', text: runtime.snapshot.text, status: 'error' }];
+      trace.failure = failure;
       render(turn, true);
     } finally {
       if (current()) active.delete(turn);

@@ -1,24 +1,28 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { loadDemo, type DemoComponent } from './demos.js';
-  import { defaults, type Slug } from './catalog.js';
+  import { defaults, type Family } from './catalog.js';
   import { usePreferences } from './preferences.svelte.js';
 
-  let { slug, initial: Initial }: { slug: Slug; initial?: DemoComponent } = $props();
+  let {
+    item,
+    initial: Initial,
+    agent: Agent
+  }: {
+    item: Family;
+    initial?: DemoComponent;
+    agent?: typeof import('./AgentThumbnail.svelte').default;
+  } = $props();
   const prefs = usePreferences();
-  const settings = $derived(defaults(slug));
+  const settings = $derived(item.kind === 'agent' ? undefined : defaults(item.slug));
   let marker: HTMLSpanElement;
-  let nearby = $state(false);
+  let nearby = $state(untrack(() => !!Initial || (item.kind === 'agent' && !!Agent)));
   // Delay the lower rows' WebGL contexts until their cards approach the
   // viewport. The caption, link and fixed-size preview slot are always SSR.
   onMount(() => {
-    if (Initial) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          nearby = true;
-          observer.disconnect();
-        }
+        nearby = entry.isIntersecting;
       },
       { rootMargin: '180px' }
     );
@@ -28,12 +32,22 @@
 </script>
 
 <span bind:this={marker} style="position:absolute;inset:0;pointer-events:none"></span>
-{#if Initial}
-  <Initial {slug} {settings} paused={prefs.paused} mini />
-{:else if nearby}
-  {#await loadDemo(slug) then Demo}
-    <Demo {slug} {settings} paused={prefs.paused} mini />
-  {:catch}
-    <span>预览加载失败</span>
-  {/await}
+{#if nearby}
+  {#if item.kind === 'agent'}
+    {#if Agent}
+      <Agent slug={item.slug} paused={prefs.paused} />
+    {:else}
+      {#await import('./AgentThumbnail.svelte') then module}
+        <module.default slug={item.slug} paused={prefs.paused} />
+      {:catch}<span>预览加载失败</span>{/await}
+    {/if}
+  {:else if settings}
+    {#if Initial}
+      <Initial slug={item.slug} {settings} paused={prefs.paused} mini />
+    {:else}
+      {#await loadDemo(item.slug) then Demo}
+        <Demo slug={item.slug} {settings} paused={prefs.paused} mini />
+      {:catch}<span>预览加载失败</span>{/await}
+    {/if}
+  {/if}
 {/if}

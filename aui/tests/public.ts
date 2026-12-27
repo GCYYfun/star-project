@@ -2,7 +2,6 @@
 // Host projects do not necessarily load Vite's declarations for stylesheets.
 import type {
   AgentActivityProps,
-  AnswerViewProps,
   AgentPhase,
   VoiceBeamDemoProps,
   BotAvatarDemoProps,
@@ -16,16 +15,6 @@ import type {
 const phone: VoiceBeamDemoProps = { type: 'mobile', offset: 4.5, onLevel: (level) => level.toFixed(2) };
 const phase: AgentPhase = 'waiting';
 export const task: AgentActivityProps = { phase, label: 'Review changes' };
-import { AnswerRuntime, type AnswerExpression, type AnswerFrame, type AnswerInput } from 'aui/answer';
-export const visual: AnswerViewProps = {
-  runtime: new AnswerRuntime('example'),
-  onInput: (input: AnswerInput) => String(input.value)
-};
-export const formula: AnswerExpression = ['*', '$hours', 60];
-// @ts-expect-error Only bounded numeric expressions are part of this vocabulary.
-export const invalidExpression: AnswerExpression = ['eval', '$hours'];
-// @ts-expect-error UI frames cannot approve a request.
-export const invalidApproval: AnswerFrame['blocks'][number] = { type: 'approve', id: 'request' };
 // @ts-expect-error Task progress does not decide a display phase.
 export const invalidTask: AgentActivityProps = { label: 'Indexing', progress: 0.5 };
 // @ts-expect-error Host actions are separate from display states.
@@ -56,3 +45,116 @@ export const noHandler: PermissionRequestProps = { title: 'Calendar', scope: 'To
 export const noState: ToolCallProps = { name: 'Lookup' };
 // @ts-expect-error Streams take plain text.
 export const htmlStream: StreamingMessageProps = { text: { html: 'content' } };
+
+import {
+  createTask,
+  applyTaskEvent,
+  type TaskChange,
+  type TaskReceipt,
+  type AgentTask,
+  type AgentMessage
+} from 'aui';
+const queued = createTask({
+  id: 'id',
+  conversationId: 'thread',
+  agentId: 'agent',
+  title: 'Plan',
+  createdAt: 1,
+  steps: [{ id: 'review', title: 'Review' }]
+});
+const active = applyTaskEvent(queued, {
+  type: 'start',
+  taskId: 'id',
+  revision: 1,
+  at: 1,
+  label: 'Started'
+});
+export const message: AgentMessage = {
+  id: 'msg',
+  conversationId: active.conversationId,
+  agentId: active.agentId,
+  role: 'assistant',
+  parts: [{ type: 'task', task: active }],
+  createdAt: 1
+};
+// @ts-expect-error Waiting for approval requires the exact action under review.
+export const missingPreview: AgentTask = { ...queued, status: 'waiting_approval' };
+// @ts-expect-error Decisions apply only to the request that created the option.
+export const detachedChoice: TaskChange = { type: 'choose', optionId: 'slot' };
+// @ts-expect-error A receipt identifies the submitted operation.
+export const unidentifiedReceipt: TaskReceipt = { status: 'success', detail: 'Sent' };
+
+import {
+  xingLingBot,
+  xingLingTones,
+  xingLingMotifs,
+  streamEffects,
+  type BotAvatarProps,
+  type StreamEffect,
+  type XingLingTone,
+  type XingLingMotif,
+  type XingLingAvatarProps,
+  type XingLingPickerProps
+} from 'aui';
+const tone: XingLingTone = 'iris';
+const motif: XingLingMotif = 'halo';
+export const appearance: XingLingAvatarProps = {
+  tone,
+  motif,
+  size: 120,
+  label: xingLingTones[tone].label + xingLingMotifs[motif]
+};
+export const picker: XingLingPickerProps = { tone, motif, detailed: true };
+export const personal: BotAvatarProps = { ...xingLingBot, state: 'working' };
+export const arrivals: readonly StreamEffect[] = streamEffects;
+export const waveArrival: StreamingMessageProps = { text: 'Hello', effect: 'wave' };
+// @ts-expect-error Static or motionless display is controlled by paused.
+export const invalidArrival: StreamingMessageProps = { text: '', effect: 'random' };
+
+import type { SourceListProps, CodeResultProps } from 'aui';
+export const sources: SourceListProps = { items: [{ label: 'API', href: '/docs' }], limit: 2 };
+export const code: CodeResultProps = { code: '<button>Submit</button>', wrap: true };
+// @ts-expect-error Results require both a user-visible label and a link.
+export const badResult: SourceListProps = { items: [{ href: '/docs' }] };
+
+import type { ActionState, ActionRequestProps, ChatComposerProps, TaskPlanProps } from 'aui';
+
+export const composer: ChatComposerProps = {
+  reasoning: 'standard',
+  onSend(text, level) {
+    void text;
+    void level;
+  }
+};
+// @ts-expect-error A chat draft needs a host to receive send intents.
+export const unhandledComposer: ChatComposerProps = { value: 'draft' };
+export const change: CodeResultProps = { code: '-line\n+new', diff: true };
+export const plan: TaskPlanProps = {
+  task: { ...active, tools: [{ id: 'calendar', name: 'Calendar', status: 'running' }] }
+};
+export const approval: ActionRequestProps = {
+  state: { status: 'waiting_approval', action: { id: 'edit', title: 'Apply', fields: [] } },
+  onDecision: (id, decision) => {
+    void id;
+    void decision;
+  }
+};
+// @ts-expect-error The submitted action snapshot cannot be omitted.
+export const noAction: ActionState = { status: 'submitted' };
+export const noReference: ActionState = {
+  status: 'resolved',
+  // @ts-expect-error A lookup result must refer to the original operation.
+  receipt: { status: 'unknown', detail: 'Waiting' }
+};
+
+import type { AnswerViewProps } from 'aui';
+import { AnswerRuntime, type AnswerExpression, type AnswerFrame, type AnswerInput } from 'aui/answer';
+export const visual: AnswerViewProps = {
+  runtime: new AnswerRuntime('example'),
+  onInput: (input: AnswerInput) => String(input.value)
+};
+export const formula: AnswerExpression = ['*', '$hours', 60];
+// @ts-expect-error Only bounded numeric expressions are part of this vocabulary.
+export const invalidExpression: AnswerExpression = ['eval', '$hours'];
+// @ts-expect-error UI frames cannot approve a request.
+export const invalidApproval: AnswerFrame['blocks'][number] = { type: 'approve', id: 'request' };

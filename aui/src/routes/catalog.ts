@@ -8,6 +8,8 @@ import type {
   BotAvatarShading,
   BotAvatarState,
   BotAvatarType,
+  XingLingTone,
+  XingLingMotif,
   ImageGenerationPreset,
   LiquidEffect,
   MetalFxPreset,
@@ -78,7 +80,7 @@ export const catalog = [
   {
     slug: 'magnetic-ui',
     name: 'Magnetic UI',
-    hint: '按住拖动，让控件靠近磁极，松开后回弹',
+    hint: '随指针吸附、松开回弹的控件',
     ref: 'magnetic',
     kind: 'model'
   },
@@ -92,13 +94,69 @@ export const catalog = [
   {
     slug: 'mood-recognition',
     name: 'Mood recognition',
-    hint: '观察模拟结账时指针轨迹和情绪读数的变化',
+    hint: '跟随指针轨迹变化的情绪读数',
     ref: 'mood-recognition',
     kind: 'model'
   }
 ] as const;
 export type Entry = (typeof catalog)[number];
 export type Slug = Entry['slug'];
+
+// Navigation and API categories share the same conversation roles.
+export const agentCatalog = [
+  {
+    slug: 'agent-input',
+    id: 'input',
+    title: '对话输入',
+    featured: 'ChatComposer',
+    name: 'Composer',
+    hint: '输入消息、听写或开始语音对话',
+    kind: 'agent'
+  },
+  {
+    slug: 'agent-progress',
+    id: 'tasks',
+    title: '执行进度',
+    featured: 'TaskPlan',
+    name: 'Activity',
+    hint: '查看当前步骤、任务计划和工具调用',
+    kind: 'agent'
+  },
+  {
+    slug: 'agent-decisions',
+    id: 'requests',
+    title: '提问与确认',
+    featured: 'ActionRequest',
+    name: 'Requests',
+    hint: '回答追问、授予权限或审阅改动',
+    kind: 'agent'
+  },
+  {
+    slug: 'agent-messages',
+    id: 'results',
+    title: '回复内容',
+    featured: 'StreamingMessage',
+    name: 'Responses',
+    hint: '阅读流式回复、查阅来源和复制代码',
+    kind: 'agent'
+  }
+] as const;
+export type AgentEntry = (typeof agentCatalog)[number];
+export type Family = Entry | AgentEntry;
+export type FamilySlug = Family['slug'];
+
+export const families: readonly Family[] = [
+  ...catalog.filter((c) => c.kind === 'effect'),
+  ...agentCatalog,
+  ...catalog.filter((c) => c.kind === 'model')
+];
+export const familyKinds = [
+  ['effect', '视觉动效'],
+  ['agent', 'Agent 交互'],
+  ['model', '输入可视化']
+] as const;
+
+export const avatarSeriesLabels = { classic: '经典', xingling: '星灵系列' } as const;
 
 export interface Settings {
   showcase: boolean;
@@ -133,6 +191,10 @@ export interface Settings {
   loopWave: boolean;
   palette: PaletteName;
   scale: number;
+  avatarSeries: keyof typeof avatarSeriesLabels;
+  tone: XingLingTone;
+  motif: XingLingMotif;
+  xingLingSize: number;
   avatar: BotAvatarType;
   avatarSize: number;
   avatarScene: 'single' | 'team' | 'roster' | 'chat';
@@ -191,6 +253,10 @@ export function defaults(slug: Slug): Settings {
     loopWave: false,
     palette: 'colorful',
     scale: 1,
+    avatarSeries: 'classic',
+    tone: 'mint',
+    motif: 'plain',
+    xingLingSize: 144,
     avatar: 'clover',
     avatarSize: 96,
     avatarScene: 'single',

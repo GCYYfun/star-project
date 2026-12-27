@@ -1,11 +1,5 @@
 import { createAnswerStream, type AnswerResources, type AnswerSlot } from '#lib/answer/index.js';
 
-export const answerPrompts = {
-  visual: '频率提高时，波形会怎么变？让我调一调。',
-  pictures: '比较两张旅行手记的配图，哪张更适合写夜行？',
-  schedule: '用示例空档给 Alex 预览邀请，我想先选个时间。'
-} as const;
-
 const wave = [
   '频率越高，同样的时间里，波峰就越密。试着调高频率，数一数两秒里有几个波峰。',
   '@ui {"type":"slider","id":"frequency","label":"频率","min":1,"max":6,"step":1,"initial":2,"unit":"Hz"}',

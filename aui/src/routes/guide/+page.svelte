@@ -1,8 +1,6 @@
 <script lang="ts">
   import CodeBlock from '../CodeBlock.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import { exampleFor } from '../examples.js';
-  import { defaults } from '../catalog.js';
+  import { name, version, peerDependencies } from '../../../package.json';
   import { usePreferences } from '../preferences.svelte.js';
   import ActivityExample from './ActivityExample.svelte';
   import activitySource from './ActivityExample.svelte?raw';
@@ -13,31 +11,91 @@
 
 <svelte:head><title>使用指南 · AUI</title></svelte:head>
 <article>
-  <a href="/" aria-label="返回组件库"><ArrowLeft size={16} />返回组件库</a>
-  <h1>使用指南</h1>
-  <p>在 Svelte 5 应用里按需导入组件。样式随组件一起加载，支持服务端渲染。</p>
+  <h1>快速开始</h1>
+  <p>AUI 为 Svelte 5 提供对话、任务和动效组件。应用负责业务状态与数据，组件负责渲染和交互。</p>
+  <h2>安装</h2>
   <p>
-    在<a href="/docs">开发文档</a>中按分类浏览组件，或从<a href="#patterns">
-      AI 任务状态
-    </a>开始，了解如何组合工具调用、权限确认与流式回复。
+    当前版本通过本地压缩包分发，要求 <code>svelte {peerDependencies.svelte}</code>。将
+    <code>{name}-{version}.tgz</code> 放入应用根目录后运行
   </p>
-  <h2>构建本地包</h2>
-  <p>在 Star Space 仓库根目录运行以下命令。AUI 有自己的锁文件，使用 pnpm 独立构建。</p>
-  <CodeBlock
-    title="终端"
-    code={'pnpm --dir aui install --frozen-lockfile\npnpm --dir aui run package'}
-  />
-  <h2>接入应用</h2>
-  <p>
-    在使用方项目中安装本地包。下面以仓库的 <code>apps/star-link/web</code> 为例，其他位置请调整相对路径。需要
-    Svelte 5.57.3 或更高的 5.x 版本。
-  </p>
-  <CodeBlock title="终端" code="pnpm add aui@file:../../../aui" />
+  <CodeBlock title="终端" code={'pnpm add ./' + name + '-' + version + '.tgz'} />
+  <details>
+    <summary>从仓库构建安装包</summary>
+    <p>在仓库根目录执行下列命令，生成的压缩包位于 <code>aui/</code>。</p>
+    <CodeBlock title="终端" code={'pnpm --dir aui install --frozen-lockfile\npnpm --dir aui pack'} />
+  </details>
   <h2>使用第一个组件</h2>
-  <p>将示例粘贴到 .svelte 文件中，修改 state 就能切换<a href="/thinking-orbs">粒子球</a>的工作状态。</p>
-  <CodeBlock code={exampleFor('thinking-orbs', defaults('thinking-orbs'))} />
+  <p>
+    在 Svelte 页面中导入 <a href="/docs/thinking-orb">ThinkingOrb</a>。样式随组件加载，改变
+    <code>state</code> 即可切换粒子状态。
+  </p>
+  <CodeBlock
+    title="App.svelte"
+    code={`<script lang="ts">
+  import { ThinkingOrb } from 'aui';
+<\/script>
+
+<ThinkingOrb state="searching" size={64} />`}
+  />
+  <h2 id="appearance">主题与动效</h2>
+  <p>
+    支持自动主题的组件会读取最近容器上的 <code>data-theme="light"</code> 或
+    <code>data-theme="dark"</code>。没有显式主题时，Agent 控件沿用宿主的 <code>color-scheme</code>。使用
+    <code>paused</code> 控制持续动画，保留键盘操作和已接收的内容。示例默认遵循系统的减少动态设置。
+  </p>
+  <p>
+    <a href="/docs/voice-beam">VoiceBeam</a> 和 <a href="/docs/voice-ring">VoiceRing</a>
+    可直接接收音量或音频流。应用负责申请麦克风权限和关闭音轨。图片示例里的 <code>/images/</code> 路径需要换成自己的资源地址。
+  </p>
+  <h2 id="motion">动效设计</h2>
+  <p>先确定用户在等什么，再选择动作。每个视图只保留一个主要运动区域，让标题、操作和已有内容保持稳定。</p>
+  <dl>
+    <dt>持续等待</dt>
+    <dd>
+      <a href="/thinking-orbs">思考粒子</a>用同一组粒子切换状态。<a href="/agent-progress">
+        任务状态
+      </a>在检索时持续运动，等待确认或结束时静止。只有拿到已完成的工作量才显示进度。
+    </dd>
+    <dt>跟随输入</dt>
+    <dd>
+      <a href="/voice-ring">声环</a>按输入强度改变形态，起音快、衰减慢。<a href="/gooey">
+        液态控件
+      </a>按距离融合，松开后回到稳定位置。两者都由输入驱动。
+    </dd>
+    <dt>增量出现</dt>
+    <dd>
+      <a href="/agent-messages">流式消息</a>只为新到的字形做入场，保留前文和换行。原速淡入为 520
+      毫秒，速度可在 0.5 到 2 倍间调节。真实消息直接传入已收到的前缀。
+    </dd>
+    <dt>确认与结果</dt>
+    <dd>
+      <a href="/agent-decisions">确认操作</a>保持按钮位置不动。<a
+        href="/agent-messages?component=source-list"
+      >
+        检索来源
+      </a>在 240 毫秒内上移 4 像素并淡入，相邻项错开 35 毫秒，最多延后 140 毫秒。减少动态时立即展示结果。
+    </dd>
+  </dl>
   <section id="patterns" aria-labelledby="activity-title">
-    <h2 id="activity-title">AI 任务状态</h2>
+    <h2 id="activity-title">AI 交互模式</h2>
+    <dl>
+      <dt><a href="/agent-input">对话输入</a></dt>
+      <dd>用 ChatComposer 绑定草稿和思考程度。听写结果由用户确认后插入草稿，语音对话独立成轮。</dd>
+      <dt><a href="/agent-progress">执行进度</a></dt>
+      <dd>
+        短暂等待用 AgentActivity。只有一次调用时用 ToolCall，多个步骤则用 TaskPlan，展开后再显示分项。
+      </dd>
+      <dt><a href="/agent-decisions">提问与确认</a></dt>
+      <dd>
+        追问用 ChoiceRequest，访问数据前用 PermissionRequest。修改文件或发送邀请前，用 ActionRequest
+        核对具体内容并决定是否执行。
+      </dd>
+      <dt><a href="/agent-messages">回复内容</a></dt>
+      <dd>
+        StreamingMessage 展示正文。用 SourceList 附上可直接打开的引用，CodeResult
+        支持复制代码和查看行级差异。
+      </dd>
+    </dl>
     <p>
       <code>AgentActivity</code> 接收应用传入的阶段。点「下一步」模拟一次检索和摘要生成，也可以直接切换阶段，试试拒绝、停止和重试。示例在本地运行，不读取文件。
     </p>
@@ -51,54 +109,17 @@
       <summary>查看并复制完整示例</summary>
       <CodeBlock code={example} title="ActivityExample.svelte" />
     </details>
-    <h2>选择交互方式</h2>
-    <p>根据用户要判断的事情选一种主要反馈，再把操作留给真实的按钮、输入框或滑块。</p>
-    <dl>
-      <dt>任务进行到哪一步</dt>
-      <dd>
-        <a href="/thinking-orbs">粒子球</a>表达阶段，<a href="/border-beam">
-          边光
-        </a>标出正在工作的输入区。任务结束由应用确认。
-      </dd>
-      <dt>系统有没有听到我</dt>
-      <dd>
-        <a href="/voice">语音光带</a>或<a href="/voice-ring">
-          声环
-        </a>接收音量。让绘制时钟独立运行，减少音量变化时的跳动。
-      </dd>
-      <dt>拖动和点击会发生什么</dt>
-      <dd>
-        <a href="/gooey">液态控件</a>和<a href="/liquid-metal">
-          金属按钮
-        </a>跟随指针，松开后回弹。保留可聚焦的原生控件。
-      </dd>
-      <dt>结果什么时候可用</dt>
-      <dd>
-        <a href="/image-generation">图像显影</a>和<a href="/distortion-waves">
-          波纹转场
-        </a>衔接前后内容。新请求取代旧请求时，只显示仍然有效的结果。
-      </dd>
-    </dl>
+    <p>
+      涉及多个步骤、授权或回执时，参考<a href="/docs/lifecycle">任务生命周期</a>中的事件模型。<a
+        href="/chat?demo=meeting"
+      >
+        安排会议
+      </a>展示多步骤任务。<a href="/examples?demo=review">
+        审阅改动
+      </a>展示如何在确认前对比文件内容，并在确认后查看结果。
+    </p>
   </section>
-  <h2>主题、动效和数据</h2>
-  <p>
-    设置容器的 <code>data-theme="dark"</code> 或
-    <code>data-theme="light"</code>。支持自动主题的组件会读取最近的主题容器。传入 <code>paused</code> 可以停止持续动效，默认跟随系统减少动态设置。
-  </p>
-  <p>
-    <a href="/voice">Voice</a> 和 <a href="/voice-ring">Voice ring</a> 可以接收音量或媒体流。只有预览页的麦克风按钮会发起权限请求。宿主提供的音轨需要由宿主关闭。
-  </p>
-  <p>
-    图片显影需要提供图片地址。「手动控制」可以显示、隐藏图片或重新生成。语音示例的手机文本为预设内容，仅显示节奏跟随音量。
-  </p>
-  <p>
-    <a href="/magnetic-ui">磁吸</a>支持按住拖动或方向键。<a href="/voice-position">声源位置</a>和<a
-      href="/mood-recognition"
-    >
-      交互情绪
-    </a>按脚本循环播放。调整参数会切换到手动模式，代码也会替换为接收外部数据的组件。
-  </p>
-  <h2>来源和范围</h2>
+  <h2 id="sources">来源和范围</h2>
   <p>
     九组动效采用 <a
       href="https://github.com/Jakubantalik/Libraries.dev/tree/3ea7a872c6d1e4ce0176c52925307891dde8d855/packages"
@@ -108,17 +129,13 @@
       Libraries.dev 公开仓库的 3ea7a87 版本 ↗
     </a> 的渲染代码。AUI 使用 Svelte 组件管理生命周期与交互。付费插件、设备端模型和 Studio 未包含在包内。
   </p>
-  <p>
-    官网部分选项虽然锁定，公开包里仍有对应实现，例如 Thinking orbs 的 Weaving 和 Shaping。 Border beam 的
-    Fall、Wave 和 Voice 的 Mosaic、Dots、Lines 需要额外插件。
-  </p>
+
   <p><a href="/licenses.txt" rel="external">第三方许可与声明</a></p>
 </article>
 
 <style>
   article {
-    margin-inline: auto;
-    max-width: 720px;
+    max-width: 760px;
   }
   a {
     color: var(--text);
@@ -126,19 +143,11 @@
     text-underline-offset: 4px;
     text-decoration-color: var(--subtle);
   }
-  article > a {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 13px;
-    color: var(--muted);
-    text-decoration: none;
-  }
   a:hover {
     color: var(--accent);
   }
   h1 {
-    margin: 25px 0 17px;
+    margin: 0 0 17px;
   }
   h2 {
     margin: 34px 0 12px;
@@ -154,6 +163,16 @@
     color: var(--label);
     overflow-wrap: anywhere;
   }
+  dt {
+    font-size: 15px;
+    font-weight: 560;
+  }
+  dd {
+    margin: 5px 0 18px;
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.85;
+  }
   #patterns {
     scroll-margin-block-start: 24px;
   }
@@ -166,28 +185,7 @@
   details[open] summary {
     margin-bottom: 12px;
   }
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    column-gap: 28px;
-    row-gap: 16px;
-    line-height: 1.75;
-    font-size: 14px;
-  }
-  dt {
-    font-weight: 550;
-  }
-  dd {
-    margin: 0;
-    color: var(--muted);
-  }
-  @media (max-width: 560px) {
-    dl {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: 5px;
-    }
-    dd {
-      margin-bottom: 12px;
-    }
+  details {
+    margin-top: 16px;
   }
 </style>

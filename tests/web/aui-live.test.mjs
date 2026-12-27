@@ -183,6 +183,8 @@ test('live chat streams model choices through SWP and scopes followups', async (
   assert.equal(sent.length, 0);
   assert.equal(await button(page, '添加图片').count(), 0);
   assert.equal(await button(page, '录制语音').count(), 0);
+  assert.equal(await page.locator('input[type=file]').count(), 0);
+  for (const name of ['语音对话', '听写', '添加附件']) assert.equal(await button(page, name).count(), 0);
   await watchAnswerWire(page);
   plan('numeric', [
     '一共 600 元。\n',
@@ -209,6 +211,7 @@ test('live chat streams model choices through SWP and scopes followups', async (
   assert.match(thread.developerInstructions, /dunes/);
   assert.ok(!thread.developerInstructions.includes(question));
   assert.equal(read('numeric.input').input[0].text, question);
+  assert.equal(read('numeric.input').effort, 'medium');
   release('numeric', 'partial');
   const range = view(page).getByRole('slider');
   await range.press('ArrowRight');
@@ -257,18 +260,24 @@ test('live chat streams model choices through SWP and scopes followups', async (
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(copied, /人数  4 人[\s\S]+150 元[\s\S]+出库  -10 箱/);
   plan('follow', ['合计还是 600 元。']);
+  await button(page, '思考程度，标准').click();
+  await page.getByRole('menuitemradio', { name: '快速' }).click();
   await ask(page, '总价有变化吗？');
   await until('follow.input');
   await finished(page);
   assert.deepEqual(sent[1].params.history, [{ user: question, assistant: copied }]);
   assert.ok(read('follow.input').input[0].text.includes('150 元'));
+  assert.equal(read('follow.input').effort, 'low');
   assert.equal(await view(page).locator('[data-block]').count(), 1);
   await button(page, '新对话').click();
   plan('other', ['新对话。']);
+  await button(page, '思考程度，标准').click();
+  await page.getByRole('menuitemradio', { name: '深入' }).click();
   await ask(page, '查看示例日历');
   await until('other.input');
   await finished(page);
   assert.equal(read('other.input').input[0].text, '查看示例日历');
+  assert.equal(read('other.input').effort, 'high');
   assert.deepEqual(sent[2].params.history, []);
   assert.equal(await page.locator('[data-permission],[data-tool]').count(), 0);
   await page.goto('/chat?demo=visual');
@@ -281,7 +290,7 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
   const page = await openChat(t);
   const body = {
     id: 'chat-' + randomUUID(),
-    params: { question: '你好', history: [], assistant: 'clover' }
+    params: { question: '你好', history: [], assistant: 'standard' }
   };
   const post = (value, source = origin) =>
     fetch(origin + '/__aui/answer', {
@@ -399,6 +408,7 @@ test('new answer fragments animate without replaying controls or blocking input'
   assert.match(await view(page).innerText(), /测试新增文字和 🐋。/);
   assert.equal(await view(page).locator('output').innerText(), '150 元');
   const entries = await page.evaluate(() => window.entries);
+  assert.equal(entries.filter((e) => e.type === 'text').length, 1);
   assert.equal(entries.filter((e) => e.type === 'slider').length, 1);
   assert.ok(entries.some((e) => e.type === 'curve' && e.duration > 100));
   assert.equal(entries.filter((e) => e.type === 'bar').length, 3);

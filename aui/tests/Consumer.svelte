@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { SourceList, CodeResult } from 'aui';
   import { BorderBeam, VoiceBeam, VoiceRing, ImageGeneration, Liquid, LiquidItem, MetalFx } from 'aui';
   import { AgentActivity, type AgentPhase } from 'aui';
   import {
     ToolCall,
     PermissionRequest,
     StreamingMessage,
+    type StreamEffect,
+    streamEffects,
     type ToolCallStatus,
     type PermissionStatus,
     type PermissionDecision,
@@ -16,6 +19,11 @@
   let streamState = $state<StreamStatus>('streaming');
   let prefix = $state('<em>raw</em>\n  text');
   let expanded = $state(false);
+  let style = $state<StreamEffect>('fade');
+  let testText = $state('abc');
+  let state = $state<StreamStatus>('streaming');
+  let freeze = $state(false);
+  import TaskConsumer from './TaskConsumer.svelte';
   import Playback from './Playback.svelte';
   let playback = $state(false);
 
@@ -151,5 +159,30 @@
     <StreamingMessage paused status={streamState} text={prefix} />
     <button onclick={() => (prefix += '!')}>Append</button>
     <button onclick={() => (streamState = 'error')}>Interrupt stream</button>
+  </section>
+  <TaskConsumer />
+  <section aria-label="Results">
+    <SourceList
+      limit={1}
+      items={[
+        { label: 'Guide', href: '/guide' },
+        { label: 'Website', href: 'https://example.org/' },
+        { label: 'Invalid', href: 'javascript:void(0)' },
+        { label: 'Empty', href: ' ' }
+      ]}
+    />
+    <CodeResult code={'<b>Hello</b>\nSecond line'} lineNumbers />
+  </section>
+  <section aria-label="Arrivals">
+    <select aria-label="Effect" bind:value={style}>
+      {#each streamEffects as key}<option value={key}>{key}</option>{/each}
+    </select>
+    <textarea aria-label="Text prefix" bind:value={testText}></textarea>
+    <button onclick={() => (freeze = !freeze)}>Freeze text motion</button>
+    <button onclick={() => (state = 'complete')}>Finish text</button>
+    <button onclick={() => (state = 'stopped')}>Stop text</button>
+    <button onclick={() => (state = 'error')}>Fail text</button>
+    <button onclick={() => (state = 'streaming')}>Write text</button>
+    <StreamingMessage text={testText} effect={style} status={state} paused={freeze || undefined} />
   </section>
 {/if}

@@ -280,6 +280,7 @@
   class="chat-page"
   data-live={model || undefined}
   data-live-provider={model ? data.liveProvider : undefined}
+  data-text-first={model && data.textFirst ? 'true' : undefined}
 >
   {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
   <SiteHeader>
@@ -415,6 +416,9 @@
   <footer>
     {#if model}
       <span class="provider">{model} · {data.liveProvider} · SWP</span>
+      {#if data.textFirst}<span title="先用同一模型生成简短正文，按需用所选思考程度续写">
+          文字先行 · 每轮最多两次推理
+        </span>{/if}
       <span>发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
     {:else}<span>本地模拟回复，刷新即清空</span>{/if}
     <label title="流式消息动效">

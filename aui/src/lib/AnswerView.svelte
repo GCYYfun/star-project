@@ -79,7 +79,10 @@
   }
 </script>
 
-<div class="answer-view" data-aui-answer={$runtime.status}>
+<div
+  class={['answer-view', { writing: !still && $runtime.status === 'streaming' }]}
+  data-aui-answer={$runtime.status}
+>
   {#key instance}
     {#each $runtime.items as item, i (i)}
       {#snippet content()}
@@ -172,6 +175,29 @@
   }
   [data-block] {
     min-width: 0;
+  }
+  /* The cursor lives outside the text projection. Pausing or ending the
+     stream removes it, including during the wait for a richer block. */
+  .writing [data-block='text']:last-child :global(.text:not(:empty))::after {
+    content: '';
+    display: inline-block;
+    width: 0.42em;
+    height: 0.42em;
+    margin-inline: 0.24em -0.66em;
+    vertical-align: 0.1em;
+    border-radius: 50%;
+    background: var(--answer-ink);
+    animation: breathe 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes breathe {
+    from {
+      opacity: 0.34;
+      transform: scale(0.75);
+    }
+    to {
+      opacity: 0.9;
+      transform: scale(1);
+    }
   }
   [data-block] + [data-block] {
     margin-top: 12px;

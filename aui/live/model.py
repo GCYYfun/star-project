@@ -1,4 +1,4 @@
-"""A single text-only Star Model request, via Codex or OpenAI Responses."""
+"""One Chat action, via Codex or OpenAI Responses."""
 
 import asyncio
 import json
@@ -18,6 +18,7 @@ from aiohttp import (
     TCPConnector,
     TraceConfig,
 )
+from opening import text_first
 from star_model import Message, Model, ModelError, OpenAIResponses, Request
 
 
@@ -186,48 +187,72 @@ async def preconnect(session: ClientSession) -> None:
         pass  # A cold connection is still valid for the one real POST.
 
 
-async def run_responses(setup: dict, reader: asyncio.StreamReader) -> None:
+def response_session(
+    connector: TCPConnector, effort: str, *, continuation: bool = False
+) -> ClientSession:
     trace = TraceConfig()
 
     async def sent(_session, _ctx, params):
         if params.method == "POST":
-            print('{"stage":"sent"}', flush=True)
+            print(json.dumps({"stage": "sent", "continuation": continuation}), flush=True)
 
     async def headers(_session, _ctx, params):
         if params.method == "POST":
-            print(json.dumps({"stage": "headers", "status": params.response.status}), flush=True)
+            print(
+                json.dumps(
+                    {
+                        "stage": "headers",
+                        "status": params.response.status,
+                        "continuation": continuation,
+                    }
+                ),
+                flush=True,
+            )
 
     trace.on_request_headers_sent.append(sent)
     trace.on_request_end.append(headers)
 
     def encode(body: dict) -> str:
-        # Star Model's portable Request has no provider-specific effort field.
-        # This one-shot session serializes only the adapter's single Responses POST.
+        # Per-session effort stays fixed even when the two streams overlap.
         return json.dumps({**body, "reasoning": {"effort": effort}}, ensure_ascii=False)
 
-    async with ClientSession(
-        connector=TCPConnector(keepalive_timeout=60),
+    return ClientSession(
+        connector=connector,
+        connector_owner=False,
         cookie_jar=DummyCookieJar(),
         json_serialize=encode,
         trace_configs=[trace],
-    ) as session:
+    )
+
+
+async def run_responses(setup: dict, reader: asyncio.StreamReader) -> None:
+    async with TCPConnector(keepalive_timeout=60) as connector:
         ready = time.monotonic_ns()
-        async with asyncio.TaskGroup() as group:
-            warm = group.create_task(preconnect(session)) if setup["prewarm"] else None
-            line = await reader.readline()
-            if warm:
-                warm.cancel()  # Never wait behind a speculative connection.
-        if not line:
-            return
-        ready_for_ms = (time.monotonic_ns() - ready) // 1_000_000
-        data = json.loads(line)
-        effort = data["effort"]
-        if effort not in ("low", "medium", "high"):
-            raise ModelError("invalid_effort")
-        model = Model(OpenAIResponses(session, data["apiKey"]))
-        request = make_request(setup, data)
-        print(json.dumps({"readyForMs": ready_for_ms}), flush=True)
-        await respond(model, request)
+        async with response_session(connector, "none") as quick:
+            async with asyncio.TaskGroup() as group:
+                warm = group.create_task(preconnect(quick)) if setup["prewarm"] else None
+                line = await reader.readline()
+                if warm:
+                    warm.cancel()  # Never wait behind a speculative connection.
+            if not line:
+                return
+            ready_for_ms = (time.monotonic_ns() - ready) // 1_000_000
+            data = json.loads(line)
+            effort = data["effort"]
+            if effort not in ("low", "medium", "high"):
+                raise ModelError("invalid_effort")
+            split = setup.get("textFirst") is True
+            request = make_request(setup, data)
+            print(json.dumps({"readyForMs": ready_for_ms}), flush=True)
+            async with response_session(connector, effort, continuation=split) as session:
+                full = Model(OpenAIResponses(session, data["apiKey"]))
+                if split:
+                    async with asyncio.timeout(90):
+                        await text_first(
+                            Model(OpenAIResponses(quick, data["apiKey"])), full, request
+                        )
+                else:
+                    await respond(full, request)
 
 
 async def main() -> None:

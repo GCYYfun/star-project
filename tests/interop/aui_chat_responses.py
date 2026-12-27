@@ -26,8 +26,10 @@ async def head(request: web.Request) -> web.Response:
 async def answer(request: web.Request) -> web.StreamResponse:
     assert request.headers.get("Authorization") == "Bearer offline-only-test-value"
     plan = json.loads((folder / "plan.json").read_text())
-    prefix = folder / plan["key"]
     body = await request.json()
+    if "next" in plan and body["reasoning"]["effort"] != "none":
+        plan = plan["next"]
+    prefix = folder / plan["key"]
     with (folder / "requests").open("a") as log:
         log.write("POST\n")
     prefix.with_suffix(".body").write_text(json.dumps(body))
@@ -42,11 +44,12 @@ async def answer(request: web.Request) -> web.StreamResponse:
 
     await event("created")
     for text in plan["steps"]:
-        if text is None:
-            prefix.with_suffix(".paused").touch()
+        if text is None or isinstance(text, dict):
+            barrier = prefix if text is None else folder / text["barrier"]
+            barrier.with_suffix(".paused").touch()
             # The browser test releases the stream from a different process.
             for _ in range(1500):
-                if prefix.with_suffix(".resume").exists():
+                if barrier.with_suffix(".resume").exists():
                     break
                 await asyncio.sleep(0.01)
             else:

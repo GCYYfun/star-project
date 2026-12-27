@@ -1,5 +1,8 @@
 node_modules
 
+# Local Python Chat host
+__pycache__/
+
 # Output
 .output
 .vercel

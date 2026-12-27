@@ -85,15 +85,85 @@ function prepare(host, version = programAnswerVersion) {
       provider: host.provider,
       model: host.model,
       instructions: authoring[version],
+      textFirst: host.textFirst && version === programAnswerVersion,
       prewarm: host.prewarm
     })
   );
+  const warmLink = host.prewarm && host.textFirst && version === programAnswerVersion;
+  let writer, active;
+  let closed = false;
+  function stop() {
+    if (closed) return;
+    closed = true;
+    writer?.close();
+    hub.stop();
+    model.stop();
+  }
+
+  // No user action is bound while this single-use connection warms up.
+  const tool = createChatAnswerTool(
+    (request) => {
+      if (
+        !active ||
+        closed ||
+        active.consumed ||
+        request.sender !== 'chat' ||
+        request.answerId !== active.id
+      )
+        throw new Error('Unexpected action');
+      active.consumed = true;
+      const { signal, timing } = active;
+      const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
+      timing.agentMs = timing.now();
+      return modelStream(model, scoped, timing, host, version);
+    },
+    context,
+    version
+  );
+
+  async function connect() {
+    hub.prepare('');
+    const first = await hub.lines.next();
+    const { url, ticket } = JSON.parse(first.value);
+    if (closed || !/^ws:\/\/127\.0\.0\.1:\d+\/swp$/.test(url)) throw new Error('Missing hub');
+    writer = await host.Connection.connect(
+      url,
+      {
+        identity: 'agent',
+        ticket,
+        accepts: [],
+        tools: [tool]
+      },
+      undefined,
+      () => {
+        if (!active) stop();
+      }
+    );
+    if (closed) {
+      writer.close();
+      throw new Error('Hub stopped');
+    }
+    if (warmLink) {
+      hub.prepare(tool.spec.revision);
+      const reply = await hub.lines.next();
+      if (JSON.parse(reply.value).ready !== tool.spec.revision) throw new Error('Unprepared contract');
+    }
+    return performance.now();
+  }
+  const prepared = warmLink ? connect() : undefined;
+  // A failed standby must not start a replacement loop or reject unobserved.
+  prepared?.catch(stop);
   return {
     hub,
     model,
-    stop() {
-      hub.stop();
-      model.stop();
+    stop,
+    async send(input, signal, timing) {
+      const ready = await (prepared ?? connect());
+      signal.throwIfAborted();
+      if (closed || active) throw new Error('Unavailable hub');
+      if (warmLink) timing.swpReadyForMs = Math.round(performance.now() - ready);
+      active = { id: input.id, signal, timing, consumed: false };
+      hub.send({ ...input, revision: tool.spec.revision });
     }
   };
 }
@@ -147,12 +217,21 @@ async function* modelStream(model, request, timing, host, version) {
         timing.ackMs = timing.now();
         // Dispatch the current turn before spawning workers for a future one.
         host.standby.fill();
+      } else if (value?.stage === 'sent' && value.continuation) {
+        timing.continuationSentMs = timing.now();
       } else if (value?.stage === 'sent' && timing.sentMs === undefined) {
         timing.sentMs = timing.now();
+        // Start after dispatch. Even a short greeting should leave the next
+        // action enough time to authenticate its own SWP connection.
         host.standby.fill();
       } else if (value?.stage === 'headers' && Number.isInteger(value.status)) {
-        timing.apiHeadersMs = timing.now();
-        timing.apiStatus = value.status;
+        if (value.continuation) {
+          timing.continuationHeadersMs = timing.now();
+          timing.continuationStatus = value.status;
+        } else {
+          timing.apiHeadersMs = timing.now();
+          timing.apiStatus = value.status;
+        }
       } else if (value?.stage === 'userItem') {
         timing.userItemMs ??= timing.now();
       } else if (Number.isSafeInteger(value?.readyForMs) && timing.turnMs === undefined) {
@@ -173,33 +252,9 @@ async function exchange(host, input, signal, emit, timing, version) {
   signal.throwIfAborted();
   const pair = host.standby.take(version);
   signal.addEventListener('abort', pair.stop, { once: true });
-  const { hub } = pair;
-  let writer;
   try {
-    const lines = hub.lines;
-    hub.prepare('');
-    const first = await lines.next();
-    const { url, ticket } = JSON.parse(first.value);
-    if (!/^ws:\/\/127\.0\.0\.1:\d+\/swp$/.test(url)) throw new Error('Missing hub');
-    const tool = createChatAnswerTool(
-      (request) => {
-        if (request.sender !== 'chat' || request.answerId !== input.id)
-          throw new Error('Unexpected sender');
-        const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
-        timing.agentMs = timing.now();
-        return modelStream(pair.model, scoped, timing, host, version);
-      },
-      context,
-      version
-    );
-    writer = await host.Connection.connect(url, {
-      identity: 'agent',
-      ticket,
-      accepts: [],
-      tools: [tool]
-    });
-    signal.throwIfAborted();
-    hub.send({ ...input, revision: tool.spec.revision });
+    const lines = pair.hub.lines;
+    await pair.send(input, signal, timing);
     for await (const line of lines) {
       signal.throwIfAborted();
       const outcome = JSON.parse(line);
@@ -216,7 +271,6 @@ async function exchange(host, input, signal, emit, timing, version) {
     throw new Error('Missing terminal');
   } finally {
     signal.removeEventListener('abort', pair.stop);
-    writer?.close();
     pair.stop();
     host.standby.fill();
   }
@@ -251,6 +305,7 @@ function middleware(host) {
     res.setHeader('X-Frame-Options', 'DENY');
     req.headers['x-aui-live-model'] = host.model;
     req.headers['x-aui-live-provider'] = host.provider;
+    req.headers['x-aui-text-first'] = host.textFirst ? '1' : '0';
     if (req.url !== '/__aui/answer') return next();
     res.setHeader('Cache-Control', 'no-store');
     if (
@@ -323,6 +378,7 @@ export async function startLiveChat({
   model = 'gpt-6.3-astra',
   provider = 'codex',
   modelScript = 'model.py',
+  textFirst = model === 'gpt-6-luna',
   prewarm = true,
   onTiming
 } = {}) {
@@ -346,7 +402,18 @@ export async function startLiveChat({
       .filter((k) => process.env[k])
       .map((k) => [k, process.env[k]])
   );
-  const host = { workspace, python, model, provider, modelScript, Connection, env, prewarm, onTiming };
+  const host = {
+    workspace,
+    python,
+    model,
+    provider,
+    modelScript,
+    Connection,
+    env,
+    prewarm,
+    onTiming,
+    textFirst: provider === 'responses' && textFirst
+  };
   return preview({
     preview: { host: '127.0.0.1', port, strictPort: true, cors: false },
     plugins: [
@@ -370,6 +437,10 @@ if (import.meta.main) {
     model: process.env.AUI_CHAT_MODEL,
     provider: process.env.AUI_CHAT_PROVIDER,
     prewarm: process.env.AUI_CHAT_PREWARM !== '0',
+    textFirst:
+      process.env.AUI_CHAT_TEXT_FIRST === undefined
+        ? undefined
+        : process.env.AUI_CHAT_TEXT_FIRST === '1',
     onTiming:
       process.env.AUI_CHAT_TIMINGS === '1' ? (times) => console.log(JSON.stringify(times)) : undefined
   });

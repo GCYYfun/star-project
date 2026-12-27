@@ -1,10 +1,18 @@
-// Explicit online benchmark. One real "你好" per origin per round. No transcript logging.
+// Explicit online benchmark. By default one real "你好" per origin per round. No transcript logging.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const origins = process.argv.slice(2);
+const chat = process.argv[2] === '--conversation';
+const origins = process.argv.slice(chat ? 3 : 2);
+const questions = chat ? JSON.parse(readFileSync(0, 'utf8')) : ['你好'];
+assert.ok(
+  Array.isArray(questions) &&
+    questions.length &&
+    questions.every((q) => typeof q === 'string' && q.trim() && q.length <= 8192)
+);
 const rounds = Number(process.env.AUI_CHAT_ROUNDS ?? 1);
 const settleMs = Number(process.env.AUI_CHAT_SETTLE_MS ?? 0);
 const effort = process.env.AUI_CHAT_EFFORT ?? 'standard';
@@ -37,51 +45,127 @@ try {
         await page.getByRole('menuitemradio', { name: levels[effort] }).click();
       }
       const input = page.getByRole('textbox', { name: '消息' });
-      await input.fill('你好');
+      const textFirst = (await page.locator('[data-live]').getAttribute('data-text-first')) === 'true';
       await page.evaluate(async () => {
         await document.fonts.ready;
-        const ms = () => Math.round(performance.now() - window.startTime);
-        const sample = (window.sample = {});
-        document.addEventListener(
-          'keydown',
-          (event) => {
-            if (event.key !== 'Enter') return;
-            window.startTime = performance.now();
-            function firstText() {
-              const text = document.querySelector('[data-block="text"] .text');
-              if (
-                text?.innerText.trim() &&
-                text.checkVisibility({ opacityProperty: true }) &&
-                text.getBoundingClientRect().height
-              ) {
-                sample.visibleMs = ms();
-              } else requestAnimationFrame(firstText);
-            }
-            requestAnimationFrame(firstText);
-          },
-          { capture: true, once: true }
-        );
         const send = window.fetch;
         window.fetch = async function (...args) {
           const response = await send.apply(this, args);
-          if (response.url.endsWith('/__aui/answer')) sample.headersMs = ms();
+          if (response.url.endsWith('/__aui/answer'))
+            window.sample.headersMs = Math.round(performance.now() - window.startTime);
           return response;
         };
       });
-      await input.press('Enter');
-      const done = page.locator('[data-aui-answer]:not([data-aui-answer="streaming"])');
-      await done.waitFor();
-      if ((await done.getAttribute('data-aui-answer')) !== 'complete') {
-        console.log(JSON.stringify({ ...trial, failed: true }));
-        throw new Error('No complete answer. Check the host timing and API status before retrying.');
+      for (const [index, question] of questions.entries()) {
+        await input.fill(question);
+        await page.evaluate((index) => {
+          const sample = (window.sample = {});
+          function firstGlyphVisible(el) {
+            if (!el || !el.checkVisibility({ opacityProperty: true })) return false;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const start = node.data.search(/\S/u);
+              if (start < 0 || !node.parentElement.checkVisibility({ opacityProperty: true })) continue;
+              const range = new Range();
+              range.setStart(node, start);
+              range.setEnd(node, start + (node.data.codePointAt(start) > 65535 ? 2 : 1));
+              const box = range.getBoundingClientRect();
+              const bounds = el.closest('[role=log]').getBoundingClientRect();
+              if (
+                box.width &&
+                box.height &&
+                box.top >= Math.max(0, bounds.top) &&
+                box.bottom <= Math.min(innerHeight, bounds.bottom) &&
+                box.left >= 0 &&
+                box.right <= innerWidth
+              )
+                return true;
+            }
+            return false;
+          }
+          document.addEventListener(
+            'keydown',
+            (event) => {
+              if (event.key !== 'Enter') return;
+              const start = (window.startTime = performance.now());
+              function measure() {
+                const answer = document.querySelectorAll('[data-aui-answer]')[index];
+                const ms = Math.round(performance.now() - start);
+                if (answer) {
+                  if (
+                    sample.visibleMs === undefined &&
+                    firstGlyphVisible(answer.querySelector('[data-block="text"] .text'))
+                  )
+                    sample.visibleMs = ms;
+                  if (answer.querySelector('[data-block="building"]')) sample.buildingMs ??= ms;
+                  if (answer.querySelector('[data-program="ready"]')) sample.programReadyMs ??= ms;
+                  if (
+                    answer.querySelector(
+                      '[data-block]:not([data-block="text"],[data-block="app"],[data-block="building"],[data-block="notice"])'
+                    )
+                  )
+                    sample.componentMs ??= ms;
+                  if (answer.dataset.auiAnswer !== 'streaming') {
+                    sample.finishedMs ??= ms;
+                    const program = answer.querySelector('[data-program]');
+                    // A short answer may finish before the first visible animation frame.
+                    const waitForPaint =
+                      sample.visibleMs === undefined &&
+                      ms - sample.finishedMs < 500 &&
+                      answer.querySelector('[data-block="text"] .text')?.textContent.trim();
+                    if (!waitForPaint && (!program || program.dataset.program !== 'loading')) {
+                      sample.programFailed = program?.dataset.program === 'failed';
+                      sample.measured = true;
+                      return;
+                    }
+                  }
+                }
+                requestAnimationFrame(measure);
+              }
+              requestAnimationFrame(measure);
+            },
+            { capture: true, once: true }
+          );
+        }, index);
+        const row = { ...trial, textFirst, turn: index + 1 };
+        await input.press('Enter');
+        try {
+          await page.waitForFunction(() => window.sample.measured);
+        } catch {
+          console.log(JSON.stringify({ ...row, failed: true, reason: 'timeout' }));
+          throw new Error('No final frame before deadline');
+        }
+        const sample = await page.evaluate((index) => {
+          const view = document.querySelectorAll('[data-aui-answer]')[index];
+          const first = view.closest('[data-answer]').querySelector('[data-first-content]')
+            ?.dataset.firstContent;
+          const blocks = Array.from(view.querySelectorAll('[data-block]'), (n) => n.dataset.block);
+          const { measured, ...times } = window.sample;
+          return {
+            ...times,
+            blocks,
+            firstContentMs: first === undefined ? undefined : Number(first),
+            failed:
+              view.dataset.auiAnswer !== 'complete' ||
+              times.programFailed ||
+              blocks.includes('notice') ||
+              (!blocks.length && times.visibleMs === undefined)
+          };
+        }, index);
+        console.log(
+          JSON.stringify({
+            ...row,
+            ...sample,
+            underOneSecond: !sample.failed && sample.visibleMs < 1000
+          })
+        );
+        if (sample.failed) {
+          // A local program failure need not discard the remaining questions.
+          // Keep this sample failed and never retry the original request.
+          if (chat && sample.programFailed) process.exitCode = 1;
+          else throw new Error('No complete answer. Check host stages before trying again.');
+        }
       }
-      await page.waitForFunction(() => window.sample.visibleMs !== undefined, null, { timeout: 3000 });
-      const sample = await page.evaluate(() => ({
-        ...window.sample,
-        firstContentMs: document.querySelector('[data-first-content]')?.dataset.firstContent
-      }));
-      if (sample.firstContentMs !== undefined) sample.firstContentMs = Number(sample.firstContentMs);
-      console.log(JSON.stringify({ ...trial, ...sample, underOneSecond: sample.visibleMs < 1000 }));
       await page.close();
     }
   }

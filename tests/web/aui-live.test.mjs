@@ -40,7 +40,7 @@ after(async () => {
   rmSync(bin, { recursive: true, force: true });
 });
 
-function launch(bin, prewarm, direct = false) {
+function launch(bin, prewarm, direct = false, textFirst = false) {
   // Restrict PATH to these three binaries. CI cannot fall back to a signed-in model.
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync(execFileSync('which', ['uv'], { encoding: 'utf8' }).trim(), join(bin, 'uv'));
@@ -54,6 +54,7 @@ function launch(bin, prewarm, direct = false) {
       PATH: bin,
       AUI_CHAT_PREWARM: prewarm ? '1' : '0',
       AUI_TEST_RESPONSES: direct ? '1' : '0',
+      AUI_TEST_TEXT_FIRST: textFirst ? '1' : '0',
       OPENAI_API_KEY: 'offline-only-test-value',
       ...(direct ? { TMPDIR: bin } : {})
     }
@@ -1060,4 +1061,218 @@ test('program errors stay local and stop freezes controls and animated time', as
   await app.getByText('110', { exact: true }).waitFor();
   await button(app, '重置交互图').click();
   await app.getByText('100', { exact: true }).waitFor();
+});
+
+async function textFirstHost(t) {
+  const dir = mkdtempSync(file('text-first-'));
+  const state = (name) => join(dir, name);
+  const child = launch(dir, true, true, true);
+  const stats = [];
+  child.on('message', (value) => {
+    if (typeof value === 'object') stats.push(value);
+  });
+  t.after(async () => {
+    if (!child.connected) return;
+    const closed = once(child, 'exit');
+    child.disconnect();
+    await closed;
+  });
+  const page = await openChat(t, { url: await address(child), motion: true });
+  await page.getByText('文字先行 · 每轮最多两次推理').waitFor();
+  await until('warm', dir);
+  const requests = () =>
+    existsSync(state('requests'))
+      ? readFileSync(state('requests'), 'utf8').trim().split('\n').length
+      : 0;
+  assert.equal(requests(), 0);
+  const actions = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/__aui/answer')) actions.push(r.postDataJSON());
+  });
+  return {
+    page,
+    stats,
+    actions,
+    requests,
+    plan: (spec) => writeFileSync(state('plan.json'), JSON.stringify(spec)),
+    paused: (key) => until(key + '.paused', dir),
+    resume: (key) => writeFileSync(state(key + '.resume'), ''),
+    body: (key) => JSON.parse(readFileSync(state(key + '.body'), 'utf8'))
+  };
+}
+
+test('text first overlaps explanation and full generation in one SWP action', async (t) => {
+  const { page, stats, actions, requests, plan, paused, resume, body } = await textFirstHost(t);
+  await watchAnswerWire(page);
+  plan({ key: 'hello', steps: [' ', '=', ' 你好！\n'] });
+  await ask(page, '问好');
+  await finished(page);
+  assert.equal(requests(), 1);
+  assert.equal(await view(page).locator('.text').innerText(), '你好！');
+  await page.evaluate(() => {
+    window.stages = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (this.closest('[data-program]')) window.stages.push(options.delay);
+      return animate.call(this, frames, options);
+    };
+  });
+  await button(page, '思考程度，标准').click();
+  await page.getByRole('menuitemradio', { name: '深入' }).click();
+  const key = 'opening';
+  plan({
+    key,
+    steps: [
+      '+',
+      { barrier: 'marker' },
+      '横',
+      { barrier: 'character' },
+      '坐标决定水平位置。\r\n',
+      null,
+      '向右移动时数值增加。'
+    ],
+    next: {
+      key: 'continuation',
+      steps: [slider, '@app 标记点\n', null, drawing + '\n@end\n', { barrier: 'tail' }, metric]
+    }
+  });
+  await ask(page, '请画一个可以拖动的点');
+  await paused('marker');
+  assert.equal(await page.locator('[data-first-content]').count(), 1);
+  resume('marker');
+  await paused('character');
+  const row = view(page);
+  await row.getByText('横', { exact: true }).waitFor();
+  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(requests(), 2);
+  resume('character');
+  await paused(key);
+  await paused('continuation');
+  assert.equal(requests(), 3);
+  assert.equal(await row.locator('input').count(), 0);
+  const lead = body(key);
+  const next = body('continuation');
+  assert.equal(lead.reasoning.effort, 'none');
+  assert.equal(next.reasoning.effort, 'high');
+  assert.equal(lead.model, next.model);
+  assert.deepEqual(lead.input.slice(1, -1), next.input.slice(1, -1));
+  assert.equal(next.input[2].content, '你好！');
+  assert.deepEqual(JSON.parse(next.input.at(-1).content), {
+    question: '请画一个可以拖动的点',
+    opening: '横坐标决定水平位置。'
+  });
+  assert.match(next.input[0].content, /@app /);
+  assert.match(next.input[0].content, /@ui .*slider/);
+  assert.doesNotMatch(next.input[0].content, /横坐标决定|请画一个/);
+  resume(key);
+  await row.locator('[data-block=building]').waitFor();
+  assert.match(await row.innerText(), /横坐标决定水平位置。[\s\S]*向右移动时数值增加。/);
+  assert.equal(await row.locator('[data-program]').count(), 0);
+  const original = row.getByRole('slider', { name: '人数' });
+  await original.press('ArrowRight');
+  resume('continuation');
+  await paused('tail');
+  const app = row.locator('[data-program=ready]');
+  await app.waitFor();
+  assert.equal(await original.evaluate((n) => document.activeElement === n), true);
+  assert.deepEqual(await page.evaluate(() => window.stages), [0, 75, 150]);
+  await button(app, '加十').click();
+  await app.getByText('110', { exact: true }).waitFor();
+  await button(page, '暂停动效').click();
+  assert.equal(await row.evaluate((n) => n.getAnimations({ subtree: true }).length), 0);
+  resume('tail');
+  await finished(page);
+  await row.getByText('150 元', { exact: true }).waitFor();
+  assert.equal(requests(), 3);
+  assert.equal(actions.length, 2);
+  const wire = await page.evaluate(() => window.answerWire);
+  const outcomes = wire.trim().split('\n').map(JSON.parse);
+  assert.ok(outcomes.every((o, i) => o.sequence === i && o.refs[0] === actions[1].id));
+  assert.deepEqual(
+    outcomes
+      .flatMap((o) => o.data?.blocks ?? [])
+      .filter((b) => b.type !== 'text')
+      .map((b) => b.type),
+    ['slider', 'building', 'app', 'metric']
+  );
+  assert.doesNotMatch(wire, /offline-only-test-value|instructions|首字符是|opening/);
+  for (let i = 0; i < 150 && stats.length < 2; i++) await delay(10);
+  assert.ok(stats[0].swpReadyForMs >= 0);
+  assert.equal(stats[0].continuationSentMs, undefined);
+  assert.ok(stats[1].contentMs < stats[1].continuationSentMs);
+  assert.equal(stats[1].continuationStatus, 200);
+  assert.doesNotMatch(JSON.stringify(stats), /横坐标|offline-only-test-value|请画/);
+});
+
+test('text first never executes opening directives or retries interrupted calls', async (t) => {
+  const { page, requests, plan, paused, resume, actions } = await textFirstHost(t);
+  plan({
+    key: 'decl',
+    steps: ['=', '  @', 'app 非法\n', drawing, '\n@end'],
+    next: { key: 'proper', steps: ['安全正文。'] }
+  });
+  await ask(page, '说明图形');
+  await finished(page);
+  assert.equal(await view(page).locator('[data-block]').count(), 1);
+  assert.equal(await view(page).locator('.text').innerText(), '安全正文。');
+  assert.equal(requests(), 2);
+
+  plan({ key: 'skip', steps: ['!'], next: { key: 'exact', steps: ['23'] } });
+  await ask(page, '只给数字');
+  await finished(page);
+  assert.equal(await view(page).locator('.text').innerText(), '23');
+  assert.equal(requests(), 4);
+
+  plan({
+    key: 'partial',
+    steps: ['+首行。\n', '后续说明。'],
+    next: { key: 'broken', steps: ['补充。\n'], truncated: true }
+  });
+  await ask(page, '断流');
+  await finished(page, 'error');
+  assert.match(await view(page).innerText(), /首行。[\s\S]*后续说明。/);
+  assert.equal(requests(), 6);
+  plan({ key: 'denied', steps: [], denied: true });
+  await button(page, '重新回复').click();
+  await finished(page, 'error');
+  assert.equal(requests(), 7);
+  assert.equal(await view(page).locator('[data-block]').count(), 0);
+  plan({
+    key: 'cancelLead',
+    steps: ['+先看到的说明。\n', null, '迟到文字'],
+    next: { key: 'cancelNext', steps: [null, slider] }
+  });
+  await button(page, '重新回复').click();
+  await paused('cancelLead');
+  await paused('cancelNext');
+  await view(page).getByText('先看到的说明。', { exact: true }).waitFor();
+  await button(page, '停止回复').click();
+  await finished(page, 'stopped');
+  resume('cancelLead');
+  resume('cancelNext');
+  plan({ key: 'recover', steps: ['=恢复完成。'] });
+  await button(page, '重新回复').click();
+  await finished(page);
+  assert.equal(requests(), 10);
+  assert.equal(new Set(actions.map((a) => a.id)).size, 6);
+  assert.equal(await view(page).locator('.text').innerText(), '恢复完成。');
+
+  plan({
+    key: 'plain',
+    steps: ['  ', '温', null, '度影响蒸发。\n', '@', 'app 不应运行\n', drawing, '\n@end'],
+    next: { key: 'continued', steps: ['风也有影响。'] }
+  });
+  await ask(page, '举个例子');
+  await paused('plain');
+  await view(page).getByText('温', { exact: true }).waitFor();
+  assert.equal(requests(), 11);
+  resume('plain');
+  await finished(page);
+  assert.equal(requests(), 12);
+  assert.equal(await view(page).locator('[data-block]').count(), 1);
+  assert.match(await view(page).locator('.text').innerText(), /^温度影响蒸发。\s*风也有影响。$/);
+  assert.doesNotMatch(
+    await page.locator('main').innerText(),
+    /迟到文字|PRIVATE|offline-only-test-value/
+  );
 });

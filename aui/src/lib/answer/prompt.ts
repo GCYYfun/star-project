@@ -65,15 +65,15 @@ export function createAnswerPrompt(
   return lines.join('\n');
 }
 
-// The model chooses the medium. No task-specific renderer, lookup or second request.
+// The model chooses the medium. No task-specific renderer or lookup.
 const programInstructions = `
 另一种形式是本地可编程交互图 @app。日常简答用文字，普通比较、换算、单函数图优先上面的 @ui。需要展示具体结构、空间关系、直接拖拽、编辑对象、分步模拟或标准组件表达不了的交互时，主动用 @app 实现实物图解和操作，不要以字符图、只有参数滑块或代码教程代替。在正文先用一句话告诉用户怎么操作。每轮最多一个独立程序，上轮只保留读数，若要新功能请生成完整程序。
 格式严格为行首 @app 空格 短标题，换行写多行原始 JS 函数体，最后另起一行 @end，不要 Markdown 围栏，不用 JSON 包裹。每次事件重跑函数体并清空重绘。仅有标准 JS 数学和下面的 API，无 DOM、ctx、网络、库或计时器。不要声明外层函数。保持精简。
 s 是本图持久 JSON 对象，初始 {}，用 ??= 赋初值。e.type 为 init、down、drag、up、tap、button、slider 或 tick。指针 e.x,e.y 是画布绝对坐标，drag 有增量 e.dx,e.dy，tap 仅未拖动时触发。控件 e.id 和滑块 e.value。调用 animate() 自愿请求下一帧 tick，e.dt 为秒，只有必要时使用。先处理输入，再从 s 计算重绘，不能依赖跨帧变量。
-每帧都调用控件函数，按原生布局放在画布外。button(id,标题,选中=false) 被本次点击时返回 true。slider(id,标题,min,max,step,当前值) 返回最新数值，需写回 s。id 为唯一英文短名。metric(标签,数或短字符串) 显示实时结果，保留合理小数。宿主自带复位。
+每帧都调用控件函数，按原生布局放在画布外。button(id,标题,选中=false) 被本次点击时返回 true。slider(id,标题,min,max,step,当前值) 返回最新数值，需写回 s。id 必须唯一且仅含英文字母、数字、下划线或短横线。最多 32 个控件、16 个读数，滑块当前值必须在范围内。metric(标签,数或短字符串) 显示实时结果，保留合理小数。宿主自带复位。
 画布固定 W=480,H=300，左上为原点。仅有这些绘图函数，按调用顺序叠加，颜色传字符串 'ink','muted','grid','surface','accent','blue','orange','purple','red','none' 或 #RRGGBB。保持边距，文字与图形不重叠。
 line(x1,y1,x2,y2,color,width=2)，arrow 同参数。poly([[x,y],...],stroke,width=2,fill='none')。circle(cx,cy,r,fill,stroke='none',width=1)，ellipse(cx,cy,rx,ry,fill,stroke,width)，rect(x,y,w,h,fill,stroke,width,radius)。text(x,y,内容,color='ink',size=16,align='center') 垂直居中，align 可为 left/right。
-三维图必须可旋转。每帧调用一次 const P=orbit(240,150,100)，自动处理拖动视角，P(x,y,z) 或 P([x,y,z]) 把三维点投影成 [屏幕x,屏幕y,深度]，z向上，深度正值在前。poly 可直接传投影点数组。用同一个 P 投影所有线、对象与标签，区分远近，标注留在图内。unit([x,y,z]) 返回单位向量。另用图外控件修改对象自身和切换预设。始终先算真实状态，再投影，检查归一化、边界、守恒等约束，不能用屏幕坐标当物理值。
+三维图必须可旋转。每帧调用一次 const P=orbit(240,150,100)，自动处理拖动视角，P(x,y,z) 或 P([x,y,z]) 把三维点投影成 [屏幕x,屏幕y,深度]，z向上，深度正值在前。poly 可直接传投影点数组，单条至少两点，每帧共不超过 5000 点、1024 条指令。其他绘图函数请只传投影点前两项，例如 const [px,py]=P(v); circle(px,py,4,'accent'); 不可展开三项。用同一个 P 投影所有线、对象与标签，区分远近，标注留在图内。unit([x,y,z]) 返回单位向量。另用图外控件修改对象自身和切换预设。始终先算真实状态，再投影，检查归一化、边界、守恒等约束，不能用屏幕坐标当物理值。
 涉及流程、结构或组合时，特别是追问“可以交互”时，要能真正编辑。用数组存可变步骤，提供增删/替换、顺序或开关等操作，按当前配置依次运算，图形和关键结果同步更新。不能只显示说明或切换预制步骤。先处理 e.type==='button' 与 e.id 再画选中态。避免重复标题和复位按钮，不在图里放大段文字。
 格式示例
 @app 调整线段

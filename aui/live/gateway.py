@@ -14,7 +14,7 @@ def emit(value: dict) -> None:
 
 
 async def exchange() -> None:
-    # A standby process imports the SDK, but opens no socket and holds no ticket.
+    # Only the parent can start the private one-shot loopback link.
     if sys.stdin.buffer.readline(2) != b"\n":
         return
     chat, agent = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
@@ -30,6 +30,12 @@ async def exchange() -> None:
             # Only the host receives the short-lived provider credential.
             emit({"url": url, "ticket": agent})
             raw = await asyncio.to_thread(sys.stdin.buffer.readline, 163840)
+            if raw == b"3\n":
+                # Discover the public display contract only after agent admission.
+                # No action or model request is allowed until the actual command.
+                await reader.discover("agent", "tool", "assistant.answer", "3")
+                emit({"ready": "3"})
+                raw = await asyncio.to_thread(sys.stdin.buffer.readline, 163840)
             if not raw:
                 return
             request = json.loads(raw)

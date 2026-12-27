@@ -235,3 +235,13 @@ tests = ["tests/web/aui-answer.test.mjs::offline SDK example replays frames and 
 method = "用非目标场景固定模型分片核对 SWP、会话、读数及运行边界。另按 LIVE.md 在真实 Luna 页面重提原七问，检查自行选择、拖动、预设与电路变化，分别报告生成失败及内容偏差，固定测试不代替在线结果。"
 requirements = ["P-0027/R1", "P-0027/R2", "P-0027/R3"]
 tests = ["tests/web/aui-live.test.mjs::programs stream over SWP and report only visible readings on followup", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]
+
+[A48]
+method = "用本地 Responses 流分别挂起首字、后续解释和界面，核对提交前请求数、首字可见性、重叠、合帧顺序、完整规范、实际入场和可操作性。按 LIVE.md 复测真实 Luna 首字，分别报告成功与失败。"
+requirements = ["P-0028/R1", "P-0028/R2"]
+tests = ["tests/web/aui-live.test.mjs::text first overlaps explanation and full generation in one SWP action"]
+
+[A49]
+method = "投递首段伪指令、跳过开场、上游出错和中途停止，检查终态、已读文字、请求数与权限，复核旧单请求入口。"
+requirements = ["P-0028/R1", "P-0028/R2"]
+tests = ["tests/web/aui-live.test.mjs::text first never executes opening directives or retries interrupted calls", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback"]

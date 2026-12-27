@@ -29,7 +29,11 @@
   let popup: HTMLDialogElement;
   let expanded = $state(false);
   let reveal = untrack(() => intro && !scene);
-  let entry: Animation | undefined;
+  const entries = new Set<Animation>();
+  function cancelIntro() {
+    for (const entry of entries) entry.cancel();
+    entries.clear();
+  }
   async function expand() {
     expanded = true;
     await tick();
@@ -39,17 +43,34 @@
     if (!reveal) return;
     reveal = false;
     if (still || !node.animate) return;
-    entry = node.animate(
-      [
-        { opacity: 0.22, transform: 'translateY(6px)', clipPath: 'inset(0 0 14% 0)' },
-        { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0)' }
-      ],
-      { duration: 320, easing: 'cubic-bezier(.2,.76,.25,1)' }
-    );
-    return () => entry?.cancel();
+    // Only animate the first validated scene. Keep the stage's hit target
+    // fixed and don't replay animations when controls update their values.
+    node.querySelectorAll(':scope > .stage svg, :scope > .controls, :scope > dl').forEach((part, i) => {
+      const graph = part.tagName.toLowerCase() === 'svg';
+      const entry = part.animate(
+        graph
+          ? [
+              { opacity: 0.26, transform: 'scale(.975)' },
+              { opacity: 1, transform: 'scale(1)' }
+            ]
+          : [
+              { opacity: 0.28, transform: 'translateY(5px)' },
+              { opacity: 1, transform: 'translateY(0)' }
+            ],
+        {
+          duration: graph ? 420 : 290,
+          delay: 75 * i,
+          fill: 'backwards',
+          easing: 'cubic-bezier(.2,.76,.25,1)'
+        }
+      );
+      entries.add(entry);
+      entry.onfinish = entry.oncancel = () => entries.delete(entry);
+    });
+    return cancelIntro;
   }
   $effect(() => {
-    if (still) entry?.cancel();
+    if (still) cancelIntro();
   });
   let visible = $state(false);
   let generation = $state(0);
@@ -176,7 +197,7 @@
 </script>
 
 <div
-  class="scene"
+  class={{ scene: true, still }}
   data-program={scene ? 'ready' : scene === null ? 'failed' : 'loading'}
   bind:this={container}
 >
@@ -366,6 +387,9 @@
     font-size: 14px;
     min-width: 0;
   }
+  .still button {
+    transition: none;
+  }
   header,
   button,
   .controls,
@@ -445,6 +469,7 @@
     cursor: grabbing;
   }
   svg {
+    transform-origin: center;
     display: block;
     width: 100%;
     pointer-events: none;

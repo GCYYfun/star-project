@@ -18,12 +18,14 @@ await consumer.listen();
 const { default: Consumer } = await consumer.ssrLoadModule('/tests/Consumer.svelte');
 const { render } = await consumer.ssrLoadModule('svelte/server');
 const { body } = await render(Consumer);
-const { default: AnswerConsumer } = await consumer.ssrLoadModule('/tests/AnswerConsumer.svelte');
-const answer = await render(AnswerConsumer);
-consumer.middlewares.use('/answer', (_, res) => {
+const { default: InteractiveConsumer } = await consumer.ssrLoadModule(
+  '/tests/InteractiveConsumer.svelte'
+);
+const interactive = await render(InteractiveConsumer);
+consumer.middlewares.use('/interactive', (_, res) => {
   res.setHeader('content-type', 'text/html');
-  res.end(`<!doctype html><meta charset="utf-8"><main>${answer.body}</main>
-    <script type="module" src="/tests/mount-answer.js"></script>`);
+  res.end(`<!doctype html><meta charset="utf-8"><main>${interactive.body}</main>
+    <script type="module" src="/tests/mount-interactive.js"></script>`);
 });
 consumer.middlewares.use('/example', (_, res) => {
   res.setHeader('content-type', 'text/html; charset=utf-8');
@@ -34,7 +36,7 @@ const url = (server) => 'http://127.0.0.1:' + server.httpServer.address().port;
 process.send({
   site: url(site),
   consumer: url(consumer) + '/example',
-  answer: url(consumer) + '/answer'
+  interactive: url(consumer) + '/interactive'
 });
 process.on('disconnect', async () => {
   await consumer.close();

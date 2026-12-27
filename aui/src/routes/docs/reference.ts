@@ -128,7 +128,7 @@ const notes = {
     secondary: '在操作区起始位置放置次要操作，例如修改时间',
     children: '附加资源列表或变更预览'
   },
-  AnswerView: {
+  InteractiveRenderer: {
     runtime: '本轮回答的接收与计算实例',
     paused: '暂停文字动效，保留输入和阅读',
     textOptions: '应用到各个正文片段的流式消息展示设置',

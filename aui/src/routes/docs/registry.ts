@@ -107,10 +107,10 @@ const entries = {
     description: '在确认前核对邀请或文件差异。提交后原位显示结果，结果未知时只核对原操作。',
     chat: 'review'
   },
-  AnswerView: {
+  InteractiveRenderer: {
     ...role('results'),
     label: '交互回答',
-    description: '在正文里插入图片、滑块和曲线。修改数值，观察后续结果。',
+    description: 'Interactive UI 将正文、图表和控件按顺序呈现。试着调节滑块，观察后续读数。',
     chat: 'visual'
   },
   StreamingMessage: {

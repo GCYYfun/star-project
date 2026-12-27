@@ -1,4 +1,4 @@
-import { createAnswerStream, type AnswerResources, type AnswerSlot } from '#lib/answer/index.js';
+import { createInteractiveStream, type UIResources, type UISlot } from '#lib/interactive/index.js';
 
 const wave = [
   '频率越高，同样的时间里，波峰就越密。试着调高频率，数一数两秒里有几个波峰。',
@@ -17,7 +17,7 @@ const pictures = [
 ].join('\n');
 
 const clock = (hour: number) => String(hour).padStart(2, '0') + ':00';
-function slot(id: string, label: string, hour: number): AnswerSlot {
+function slot(id: string, label: string, hour: number): UISlot {
   return {
     id,
     label,
@@ -36,7 +36,7 @@ function slot(id: string, label: string, hour: number): AnswerSlot {
 
 const available = [slot('tue', '周二', 14), slot('wed', '周三', 10), slot('thu', '周四', 16)];
 
-function compose(text: string): { source: string; resources?: AnswerResources } | undefined {
+function compose(text: string): { source: string; resources?: UIResources } | undefined {
   if (/波形|调节频率|声波图解/.test(text)) return { source: wave };
   if (/比较.*(配图|插画)|对比.*配图/.test(text))
     return { source: pictures, resources: { images: { dunes: '/dunes.svg', peaks: '/mountains.svg' } } };
@@ -76,7 +76,7 @@ function compose(text: string): { source: string; resources?: AnswerResources } 
 export function answerDemo(text: string, id: string) {
   const demo = compose(text);
   if (!demo) return;
-  const stream = createAnswerStream(id, demo.resources);
+  const stream = createInteractiveStream(id, demo.resources);
   let offset = 0;
   return {
     runtime: stream.runtime,

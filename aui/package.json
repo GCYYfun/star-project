@@ -6,7 +6,7 @@
   "type": "module",
   "files": [
     "dist",
-    "ANSWER.md",
+    "INTERACTIVE.md",
     "PATTERNS.md",
     "UPSTREAM.md",
     "THIRD_PARTY_NOTICES.md"
@@ -19,14 +19,38 @@
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./answer/view": {
-      "types": "./dist/AnswerView.svelte.d.ts",
-      "svelte": "./dist/AnswerView.svelte",
-      "default": "./dist/AnswerView.svelte"
+    "./interactive": {
+      "types": "./dist/interactive/index.d.ts",
+      "default": "./dist/interactive/index.js"
     },
-    "./answer": {
-      "types": "./dist/answer/index.d.ts",
-      "default": "./dist/answer/index.js"
+    "./interactive/renderer": {
+      "types": "./dist/interactive/renderer/InteractiveRenderer.svelte.d.ts",
+      "svelte": "./dist/interactive/renderer/InteractiveRenderer.svelte",
+      "default": "./dist/interactive/renderer/InteractiveRenderer.svelte"
+    },
+    "./interactive/runtime": {
+      "types": "./dist/interactive/runtime/index.d.ts",
+      "default": "./dist/interactive/runtime/index.js"
+    },
+    "./interactive/compiler": {
+      "types": "./dist/interactive/compiler.d.ts",
+      "default": "./dist/interactive/compiler.js"
+    },
+    "./interactive/state": {
+      "types": "./dist/interactive/state/index.d.ts",
+      "default": "./dist/interactive/state/index.js"
+    },
+    "./interactive/adapters/swp": {
+      "types": "./dist/interactive/adapters/swp.d.ts",
+      "default": "./dist/interactive/adapters/swp.js"
+    },
+    "./interactive/prompt": {
+      "types": "./dist/interactive/prompt.d.ts",
+      "default": "./dist/interactive/prompt.js"
+    },
+    "./interactive/protocol": {
+      "types": "./dist/interactive/protocol/index.d.ts",
+      "default": "./dist/interactive/protocol/index.js"
     }
   },
   "sideEffects": [
@@ -45,7 +69,7 @@
     "build": "vite build && svelte-package && pnpm docs:check",
     "package": "svelte-kit sync && svelte-package && pnpm docs:check",
     "prepack": "pnpm run package",
-    "sdk:answer": "pnpm pack --pack-destination .svelte-kit/answer-sdk && node examples/answer/build.mjs",
+    "sdk:interactive": "pnpm pack --pack-destination .svelte-kit/interactive-sdk && node examples/interactive/build.mjs",
     "test": "cd .. && node --test --test-concurrency=1 tests/web/aui*.test.mjs",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",

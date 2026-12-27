@@ -51,7 +51,7 @@ try {
         const send = window.fetch;
         window.fetch = async function (...args) {
           const response = await send.apply(this, args);
-          if (response.url.endsWith('/__aui/answer'))
+          if (response.url.endsWith('/__aui/interactive'))
             window.sample.headersMs = Math.round(performance.now() - window.startTime);
           return response;
         };
@@ -109,7 +109,7 @@ try {
               if (event.key !== 'Enter') return;
               const start = (window.startTime = performance.now());
               function measure() {
-                const answer = document.querySelectorAll('[data-aui-answer]')[index];
+                const answer = document.querySelectorAll('[data-aui-interactive]')[index];
                 const ms = Math.round(performance.now() - start);
                 if (answer) {
                   if (
@@ -144,10 +144,10 @@ try {
                     )
                   )
                     sample.componentMs ??= ms;
-                  if (answer.dataset.auiAnswer !== 'streaming') {
+                  if (answer.dataset.auiInteractive !== 'streaming') {
                     sample.finishedMs ??= ms;
                     const waitingForStage =
-                      answer.dataset.auiAnswer === 'complete' &&
+                      answer.dataset.auiInteractive === 'complete' &&
                       scene?.program === 'ready' &&
                       !scene.sceneFault &&
                       target > step;
@@ -159,7 +159,7 @@ try {
                     if (
                       !waitForPaint &&
                       !waitingForStage &&
-                      (answer.dataset.auiAnswer !== 'complete' || scene?.program !== 'loading')
+                      (answer.dataset.auiInteractive !== 'complete' || scene?.program !== 'loading')
                     ) {
                       sample.programFailed = scene?.program === 'failed' || !!scene?.sceneFault;
                       sample.measured = true;
@@ -183,7 +183,7 @@ try {
           throw new Error('No final frame before deadline');
         }
         const sample = await page.evaluate((index) => {
-          const view = document.querySelectorAll('[data-aui-answer]')[index];
+          const view = document.querySelectorAll('[data-aui-interactive]')[index];
           const first = view.closest('[data-answer]').querySelector('[data-first-content]')
             ?.dataset.firstContent;
           const blocks = Array.from(view.querySelectorAll('[data-block]'), (n) => n.dataset.block);
@@ -193,7 +193,7 @@ try {
             blocks,
             firstContentMs: first === undefined ? undefined : Number(first),
             failed:
-              view.dataset.auiAnswer !== 'complete' ||
+              view.dataset.auiInteractive !== 'complete' ||
               times.programFailed ||
               blocks.includes('notice') ||
               (!blocks.length && times.visibleMs === undefined)

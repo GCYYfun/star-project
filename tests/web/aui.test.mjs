@@ -2113,7 +2113,12 @@ test('developer docs cover every public component and runnable example', async (
     }
     const snippet = await page.locator('#usage pre code').innerText();
     const source = readFileSync(resolve(cwd, 'src/routes/docs/examples', name + '.svelte'), 'utf8');
-    assert.equal(snippet, source.replace("from '#lib'", "from 'aui'").trim(), name);
+    const expected = source
+      .replace("from '#lib'", "from 'aui'")
+      .replace("from '#lib/interactive/index.js'", "from 'aui/interactive'");
+    assert.equal(snippet, expected.trim(), name);
+    assert.doesNotMatch(snippet, /#lib/);
+    if (name === 'InteractiveRenderer') assert.match(snippet, /from 'aui\/interactive'/);
     compile(snippet, { filename: name + '.svelte' });
     if (name === 'ToolCall') {
       assert.equal(await button(preview, '模拟失败').count(), 0);
@@ -3999,7 +4004,7 @@ test('agent catalog follows conversation roles and composer intent', async (t) =
       ['对话输入', ['ChatComposer', 'Dictation', 'VoiceMode']],
       ['执行进度', ['AgentActivity', 'TaskPlan', 'ToolCall']],
       ['提问与确认', ['ChoiceRequest', 'PermissionRequest', 'ActionRequest']],
-      ['回复内容', ['AnswerView', 'StreamingMessage', 'SourceList', 'CodeResult']]
+      ['回复内容', ['InteractiveRenderer', 'StreamingMessage', 'SourceList', 'CodeResult']]
     ]
   );
   assert.ok(

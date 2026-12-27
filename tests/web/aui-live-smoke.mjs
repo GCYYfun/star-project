@@ -33,15 +33,15 @@ try {
       await page.getByRole('button', { name: '新对话' }).click();
       count = 0;
     }
-    const next = page.waitForResponse((res) => res.url() === origin + '/__aui/answer');
+    const next = page.waitForResponse((res) => res.url() === origin + '/__aui/interactive');
     const start = Date.now();
     await input.fill(text);
     await input.press('Enter');
     const response = await next;
     assert.equal(response.status(), 200);
-    const view = page.locator('[data-aui-answer]').nth(count++);
-    await view.locator('xpath=self::*[@data-aui-answer!="streaming"]').waitFor();
-    const state = await view.getAttribute('data-aui-answer');
+    const view = page.locator('[data-aui-interactive]').nth(count++);
+    await view.locator('xpath=self::*[@data-aui-interactive!="streaming"]').waitFor();
+    const state = await view.getAttribute('data-aui-interactive');
     const frames = (await page.evaluate(() => window.answerWire))
       .trim()
       .split('\n')

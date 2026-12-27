@@ -52,7 +52,7 @@ export const preparationMs: Record<ReasoningLevel, number> = { quick: 120, stand
 
 export type Turn = {
   live?: { receipts: number; firstContentMs?: number; failure?: string };
-  visual?: import('#lib/answer/index.js').AnswerRuntime;
+  visual?: import('#lib/interactive/runtime/index.js').InteractiveRuntime;
   voice?: boolean;
   text: string;
   reasoning: ReasoningLevel;

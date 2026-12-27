@@ -1,11 +1,6 @@
-import {
-  AnswerRuntime,
-  sceneAnswerVersion,
-  createChatHistory,
-  hasAnswerContent,
-  receiveAnswer,
-  type ChatQuestion
-} from '#lib/answer/index.js';
+import { InteractiveRuntime } from '#lib/interactive/runtime/index.js';
+import { sceneVersion, hasUIContent } from '#lib/interactive/protocol/index.js';
+import { createChatHistory, receiveOutcome, type ChatQuestion } from '#lib/interactive/adapters/swp.js';
 import { newAnswer, type Turn } from './conversation.js';
 import catalog from './liveResources.json';
 
@@ -33,7 +28,7 @@ async function* outcomes(response: Response) {
       while ((index = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, index);
         buffer = buffer.slice(index + 1);
-        yield JSON.parse(line) as Parameters<typeof receiveAnswer>[1] & { sequence: number };
+        yield JSON.parse(line) as Parameters<typeof receiveOutcome>[1] & { sequence: number };
       }
     }
   } finally {
@@ -59,7 +54,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     const controller = new AbortController();
     active.set(turn, controller);
     const id = 'chat-' + crypto.randomUUID();
-    const runtime = new AnswerRuntime(id, catalog, sceneAnswerVersion);
+    const runtime = new InteractiveRuntime(id, catalog, sceneVersion);
     turn.visual = runtime;
     turn.answer = newAnswer(turn.answer.conversationId, turn.reasoning);
     turn.live = { receipts: 0 };
@@ -69,7 +64,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     const current = () => active.get(turn) === controller && turn.answer === answer;
     let failure = '连接中断，未收到最终结果。';
     try {
-      const response = await fetch('/__aui/answer', {
+      const response = await fetch('/__aui/interactive', {
         method: 'POST',
         signal: controller.signal,
         headers: { 'content-type': 'application/json', 'x-aui-chat': '4' },
@@ -87,7 +82,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
           outcome.sequence !== trace.receipts ||
           outcome.sequence >= 32 ||
           (outcome.status === 'accepted' && outcome.sequence !== 0) ||
-          !receiveAnswer(runtime, outcome)
+          !receiveOutcome(runtime, outcome)
         )
           throw new Error('Invalid outcome');
         trace.receipts++;
@@ -100,7 +95,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
               : '模型生成中断，请检查本机模型配置或重试。';
           throw new Error('Provider failed');
         }
-        if (trace.firstContentMs === undefined && hasAnswerContent(snapshot.items))
+        if (trace.firstContentMs === undefined && hasUIContent(snapshot.items))
           trace.firstContentMs = Math.round(performance.now() - started);
         answer.parts = [{ type: 'text', text: snapshot.text, status: snapshot.status }];
         const done = snapshot.status !== 'streaming';

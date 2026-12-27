@@ -1,17 +1,18 @@
 <script lang="ts">
-  import type { AnswerRuntime, AnswerItem } from '#lib/answer/index.js';
+  import type { InteractiveState } from '#lib/interactive/state/index.js';
+  import type { UIItem } from '#lib/interactive/protocol/index.js';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
   let {
-    runtime,
+    source,
     receipts,
     firstContentMs
   }: {
-    runtime: AnswerRuntime;
+    source: InteractiveState;
     receipts: number;
     firstContentMs?: number;
   } = $props();
-  const names: Record<AnswerItem['type'], string> = {
+  const names: Record<UIItem['type'], string> = {
     text: '正文',
     image: '配图',
     plot: '函数图',
@@ -24,14 +25,14 @@
     app: '本地交互图',
     notice: '显示提示'
   };
-  const blocks = $derived($runtime.items.filter((item) => item.type !== 'text' || item.text.trim()));
+  const blocks = $derived($source.items.filter((item) => item.type !== 'text' || item.text.trim()));
 </script>
 
 <details>
   <summary>回答结构 <ChevronDown size={14} /></summary>
   <div>
     <p>
-      SWP · {receipts} 条回执 · {$runtime.revision} 帧{#if firstContentMs !== undefined}
+      SWP · {receipts} 条回执 · {$source.revision} 帧{#if firstContentMs !== undefined}
         · <span data-first-content={firstContentMs}>
           首段到达 {firstContentMs < 1000
             ? firstContentMs + ' 毫秒'

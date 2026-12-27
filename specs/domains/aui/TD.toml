@@ -229,7 +229,7 @@ tests = ["tests/web/aui.test.mjs::attachment viewer respects motion preferences 
 [A46]
 method = "在独立虚拟机和浏览器执行受限绘图、超时和畸形返回，用同一图形检查键盘、拖动、放大、重置和取消，确认其他内容、权限和状态隔离。"
 requirements = ["P-0033/R2"]
-tests = ["tests/web/aui-answer.test.mjs::offline SDK example replays frames and preserves input without a server", "tests/web/aui-live.test.mjs::isolated program computations bound output and keep capabilities private", "tests/web/aui-live.test.mjs::program errors stay local and stop freezes controls and animated time", "tests/web/aui-live.test.mjs::programs stream over SWP and report only visible readings on followup"]
+tests = ["tests/web/aui-interactive.test.mjs::offline SDK example replays frames and preserves input without a server", "tests/web/aui-live.test.mjs::isolated program computations bound output and keep capabilities private", "tests/web/aui-live.test.mjs::program errors stay local and stop freezes controls and animated time", "tests/web/aui-live.test.mjs::programs stream over SWP and report only visible readings on followup"]
 
 [A47]
 method = "用非目标场景固定模型分片核对 SWP、会话、读数及运行边界。另按 LIVE.md 在真实 Luna 页面重提原七问，检查自行选择、拖动、预设与电路变化，分别报告生成失败及内容偏差，固定测试不代替在线结果。"
@@ -264,27 +264,27 @@ tests = ["tests/web/aui-live.test.mjs::Luna can select a progressive scene and e
 [A53]
 method = "从分发包读取生成提示，切分声明、普通文字与代码，逐步检查可见前缀、终态和一次性编译的等价性。"
 requirements = ["P-0021/R1", "P-0021/R3", "P-0021/R4"]
-tests = ["tests/web/aui-answer.test.mjs::authoring examples compile across arbitrary stream boundaries"]
+tests = ["tests/web/aui-interactive.test.mjs::authoring examples compile across arbitrary stream boundaries"]
 
 [A54]
 method = "对照合法内容，加入非法声明、畸形帧、失效资源、未知动作和计算超限，检查文字投影和实际浏览器请求。"
 requirements = ["P-0021/R2", "P-0021/R3"]
-tests = ["tests/web/aui-answer.test.mjs::untrusted input cannot add capabilities or unbounded work", "tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources"]
+tests = ["tests/web/aui-interactive.test.mjs::untrusted input cannot add capabilities or unbounded work", "tests/web/aui-interactive.test.mjs::packaged renderer hydrates and rejects untrusted resources"]
 
 [A55]
 method = "用 SWP SDK 校验和传递业务帧，交叉输入重放、跳版、错误身份和后续表达式，检查运行时快照、输入事件与文本。断网打开 SDK 示例，逐帧核对图表、协议和文字结果。"
 requirements = ["P-0021/R3", "P-0021/R4"]
-tests = ["tests/web/aui-answer.test.mjs::SWP carries ordered frames without resetting answers or replaying input", "tests/web/aui-answer.test.mjs::offline SDK example replays frames and preserves input without a server"]
+tests = ["tests/web/aui-interactive.test.mjs::SWP carries ordered frames without resetting answers or replaying input", "tests/web/aui-interactive.test.mjs::offline SDK example replays frames and preserves input without a server"]
 
 [A56]
 method = "用独立宿主水合，Chat 在图解完成前调节滑块，切换会话、停止和重新生成，检查之前轮次的选择与复制内容。"
 requirements = ["P-0021/R2", "P-0021/R3"]
-tests = ["tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui-answer.test.mjs::chat preserves early interaction and isolates retries"]
+tests = ["tests/web/aui-interactive.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui-interactive.test.mjs::chat preserves early interaction and isolates retries"]
 
 [A57]
 method = "在窄屏和减少动态时用键盘改选示例时段，核对简答、比较、预览邀请和多图复制，不产生外部操作。"
 requirements = ["P-0021/R2", "P-0021/R3"]
-tests = ["tests/web/aui-answer.test.mjs::chat composes pictures and host supplied choices in reading order"]
+tests = ["tests/web/aui-interactive.test.mjs::chat composes pictures and host supplied choices in reading order"]
 
 [A58]
 method = "单独启动回环宿主。用可审计的模型流贯穿真实 SWP 提供方和调用方，观察指令、问题、推理强度、来源、历史、增量和页面操作。对照长短回答，检查历史长度、已选时段、滑块和结果的当前值。按 LIVE.md 独立抽验真实推理。"
@@ -320,3 +320,8 @@ tests = ["tests/web/aui-live.test.mjs::Responses streams through SWP with the fu
 method = "用任意切分和完整输入编译混合回答，再向三个版本分别投递截断、错误配对、重放和越界程序。对照旧版行为、完整闭合、文字投影与修订连续性。"
 requirements = ["P-0033/R1", "P-0033/R2"]
 tests = ["tests/web/aui-live.test.mjs::program frames commit only on closure and never cross versions"]
+
+[A65]
+method = "在无框架进程逐项加载公开子路径并检查旧导入失败。按修订 4 编译增量，接收 SWP 回执，观察只读选择器在重复帧、改值、终帧和退订之后的行为。独立加载 Svelte 渲染器并水合。"
+requirements = ["P-0034/R1", "P-0034/R2"]
+tests = ["tests/web/aui-interactive.test.mjs::interactive modules compose without a legacy SDK or a UI framework", "tests/web/aui-interactive.test.mjs::packaged renderer hydrates and rejects untrusted resources", "tests/web/aui.test.mjs::Svelte consumers compose independent effects"]

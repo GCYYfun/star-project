@@ -6,15 +6,9 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { preview } from 'vite';
-import {
-  chatAnswerVersion,
-  programAnswerVersion,
-  sceneAnswerVersion,
-  createChatAnswerTool,
-  createChatInstructions,
-  hasAnswerContent,
-  isChatQuestion
-} from 'aui/answer';
+import { chatVersion, programVersion, sceneVersion, hasUIContent } from 'aui/interactive/protocol';
+import { createChatInstructions } from 'aui/interactive/prompt';
+import { createChatTool, isChatQuestion } from 'aui/interactive/adapters/swp';
 import resources from '../src/routes/chat/liveResources.json' with { type: 'json' };
 
 const efforts = { quick: 'low', standard: 'medium', deep: 'high' };
@@ -45,9 +39,9 @@ function context() {
 }
 
 const authoring = {
-  [chatAnswerVersion]: createChatInstructions(context()),
-  [programAnswerVersion]: createChatInstructions(context(), programAnswerVersion),
-  [sceneAnswerVersion]: createChatInstructions(context(), sceneAnswerVersion)
+  [chatVersion]: createChatInstructions(context()),
+  [programVersion]: createChatInstructions(context(), programVersion),
+  [sceneVersion]: createChatInstructions(context(), sceneVersion)
 };
 
 function worker(host, file) {
@@ -79,7 +73,7 @@ function worker(host, file) {
 
 // One spare pair per explicitly started host. No thread, socket or ticket is
 // shared across actions, including concurrent submissions and retries.
-function prepare(host, version = sceneAnswerVersion) {
+function prepare(host, version = sceneVersion) {
   const hub = worker(host, 'gateway.py');
   const model = worker(host, host.modelScript);
   model.prepare(
@@ -87,12 +81,12 @@ function prepare(host, version = sceneAnswerVersion) {
       provider: host.provider,
       model: host.model,
       instructions: authoring[version],
-      textFirst: host.textFirst && version !== chatAnswerVersion,
-      progressive: version === sceneAnswerVersion,
+      textFirst: host.textFirst && version !== chatVersion,
+      progressive: version === sceneVersion,
       prewarm: host.prewarm
     })
   );
-  const warmLink = host.prewarm && host.textFirst && version !== chatAnswerVersion;
+  const warmLink = host.prewarm && host.textFirst && version !== chatVersion;
   let writer, active;
   let closed = false;
   function stop() {
@@ -104,7 +98,7 @@ function prepare(host, version = sceneAnswerVersion) {
   }
 
   // No user action is bound while this single-use connection warms up.
-  const tool = createChatAnswerTool(
+  const tool = createChatTool(
     (request) => {
       if (
         !active ||
@@ -188,7 +182,7 @@ function standby(host) {
   return {
     take(version) {
       // Older clients never borrow a thread with program authoring instructions.
-      if (version !== sceneAnswerVersion) return prepare(host, version);
+      if (version !== sceneVersion) return prepare(host, version);
       const pair = spare ?? prepare(host);
       spare = undefined;
       return pair;
@@ -216,7 +210,7 @@ async function* modelStream(model, request, timing, host, version) {
       if (typeof value === 'string') {
         if (value.trim()) timing.deltaMs ??= timing.now();
         yield value;
-      } else if (value?.stage === 'scene' && version === sceneAnswerVersion) {
+      } else if (value?.stage === 'scene' && version === sceneVersion) {
         timing.sceneSelectedMs ??= timing.now();
       } else if (value?.stage === 'ack' && timing.ackMs === undefined) {
         timing.ackMs = timing.now();
@@ -264,11 +258,7 @@ async function exchange(host, input, signal, emit, timing, version) {
       signal.throwIfAborted();
       const outcome = JSON.parse(line);
       if (outcome.refs?.[0] !== input.id) throw new Error('Unexpected action');
-      if (
-        timing.contentMs === undefined &&
-        outcome.data?.blocks &&
-        hasAnswerContent(outcome.data.blocks)
-      )
+      if (timing.contentMs === undefined && outcome.data?.blocks && hasUIContent(outcome.data.blocks))
         timing.contentMs = timing.now();
       for (const block of outcome.data?.blocks ?? []) {
         if (block.type === 'stage') (timing.sceneStagesMs ??= []).push(timing.now());
@@ -315,7 +305,7 @@ function middleware(host) {
     req.headers['x-aui-live-model'] = host.model;
     req.headers['x-aui-live-provider'] = host.provider;
     req.headers['x-aui-text-first'] = host.textFirst ? '1' : '0';
-    if (req.url !== '/__aui/answer') return next();
+    if (req.url !== '/__aui/interactive') return next();
     res.setHeader('Cache-Control', 'no-store');
     if (
       req.method !== 'POST' ||
@@ -351,10 +341,10 @@ function middleware(host) {
         (outcome) => res.write(JSON.stringify(outcome) + '\n'),
         timing,
         req.headers['x-aui-chat'] === '4'
-          ? sceneAnswerVersion
+          ? sceneVersion
           : req.headers['x-aui-chat'] === '3'
-            ? programAnswerVersion
-            : chatAnswerVersion
+            ? programVersion
+            : chatVersion
       );
     } catch {
       // EOF without a terminal is explicitly "unknown" on the client, never success.

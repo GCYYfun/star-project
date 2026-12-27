@@ -62,8 +62,8 @@ export const sceneParts: Record<SceneId, readonly ScenePart[]> = {
   ],
   tools: [['ToolCall', 'success'], ['StreamingMessage'], ['SourceList', 'compact']],
   permission: [['PermissionRequest', 'calendar'], ['ToolCall'], ['StreamingMessage']],
-  visual: [['AnswerView']],
-  pictures: [['AnswerView']],
-  schedule: [['AnswerView']],
+  visual: [['InteractiveRenderer']],
+  pictures: [['InteractiveRenderer']],
+  schedule: [['InteractiveRenderer']],
   stream: [['AgentActivity', 'thinking'], ['StreamingMessage']]
 };

@@ -173,32 +173,37 @@ export const noReference: ActionState = {
   receipt: { status: 'unknown', detail: 'Waiting' }
 };
 
-import type { AnswerViewProps } from 'aui';
-import type { AnswerViewProps as RendererProps } from 'aui/answer/view';
-import {
-  AnswerRuntime,
-  createChatHistory,
-  createChatInstructions,
-  hasAnswerContent,
-  type AnswerExpression,
-  type AnswerFrame,
-  type AnswerInput,
-  type ChatQuestion
-} from 'aui/answer';
-export const visual: AnswerViewProps = {
-  runtime: new AnswerRuntime('example'),
-  onInput: (input: AnswerInput) => String(input.value)
+import type { InteractiveRendererProps } from 'aui';
+import type { InteractiveRendererProps as RendererProps } from 'aui/interactive/renderer';
+import { InteractiveRuntime } from 'aui/interactive/runtime';
+import { createChatHistory, type ChatQuestion } from 'aui/interactive/adapters/swp';
+import { createChatInstructions } from 'aui/interactive/prompt';
+import { hasUIContent, type UIExpression, type UIFrame, type UIInput } from 'aui/interactive/protocol';
+import { StreamingCompiler } from 'aui/interactive/compiler';
+import { createStateAdapter } from 'aui/interactive/state';
+import { createInteractiveStream } from 'aui/interactive';
+// @ts-expect-error The component barrel does not expose the retired SDK.
+import type { AnswerRuntime } from 'aui';
+export const compiler = new StreamingCompiler('example');
+export const status = createStateAdapter(
+  createInteractiveStream('state').runtime.state,
+  (s) => s.status
+);
+
+export const visual: InteractiveRendererProps = {
+  runtime: new InteractiveRuntime('example'),
+  onInput: (input: UIInput) => String(input.value)
 };
 export const renderer: RendererProps = visual;
 export const prepared: string = createChatInstructions({ instructions: 'Be concise.' });
-export const readable: boolean = hasAnswerContent(visual.runtime.snapshot.items);
+export const readable: boolean = hasUIContent(visual.runtime.snapshot.items);
 export const followup: ChatQuestion = {
   question: 'What is the current value?',
   assistant: 'standard',
   history: createChatHistory([{ user: 'Show the curve', answer: visual.runtime.snapshot }])
 };
-export const formula: AnswerExpression = ['*', '$hours', 60];
+export const formula: UIExpression = ['*', '$hours', 60];
 // @ts-expect-error Only bounded numeric expressions are part of this vocabulary.
-export const invalidExpression: AnswerExpression = ['eval', '$hours'];
+export const invalidExpression: UIExpression = ['eval', '$hours'];
 // @ts-expect-error UI frames cannot approve a request.
-export const invalidApproval: AnswerFrame['blocks'][number] = { type: 'approve', id: 'request' };
+export const invalidApproval: UIFrame['blocks'][number] = { type: 'approve', id: 'request' };

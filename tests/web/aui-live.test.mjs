@@ -28,7 +28,7 @@ let sdk, server, browser, origin;
 const timings = [];
 before(async () => {
   execFileSync('pnpm', ['build'], { cwd, stdio: 'inherit', timeout: 240000 });
-  sdk = await import(pathToFileURL(resolve(cwd, 'dist/answer/index.js')));
+  sdk = await import(pathToFileURL(resolve(cwd, 'dist/interactive/index.js')));
 });
 after(async () => {
   await browser?.close();
@@ -106,7 +106,7 @@ async function openChat(t, { motion = false, width = 940, url } = {}) {
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const view = (page) => page.locator('[data-answer]').last().locator('[data-aui-answer]');
+const view = (page) => page.locator('[data-answer]').last().locator('[data-aui-interactive]');
 const composer = (page) => page.getByRole('textbox', { name: '消息' });
 const plan = (key, steps, extra = {}) =>
   writeFileSync(file('plan.json'), JSON.stringify({ key, steps, ...extra }));
@@ -122,7 +122,7 @@ async function ask(page, text) {
   await composer(page).press('Enter');
 }
 const finished = async (page, status = 'complete') =>
-  page.locator('[data-answer]').last().locator(`[data-aui-answer="${status}"]`).waitFor();
+  page.locator('[data-answer]').last().locator(`[data-aui-interactive="${status}"]`).waitFor();
 const slider =
   '@ui {"type":"slider","label":"人数","id":"n","min":2,"max":9,"initial":3,"step":1,"unit":"人"}\n';
 const metric = '@ui {"type":"metric","label":"每人","value":["/",600,"$n"],"unit":"元"}\n';
@@ -141,16 +141,16 @@ const compare = '@ui ' + JSON.stringify(bars) + '\n';
 
 test('comparison frames validate bounds and keep the original contract', () => {
   const id = 'version-check';
-  assert.throws(() => new sdk.AnswerRuntime(id, {}, 'aui/99'), /version/);
-  assert.throws(() => new sdk.AnswerCompiler(id, 'aui/99'), /version/);
-  const old = sdk.createAnswerStream(id);
+  assert.throws(() => new sdk.InteractiveRuntime(id, {}, 'aui/99'), /version/);
+  assert.throws(() => new sdk.StreamingCompiler(id, 'aui/99'), /version/);
+  const old = sdk.createInteractiveStream(id);
   old.push(compare);
   old.finish();
   assert.deepEqual(
     old.runtime.snapshot.items.map((item) => item.type),
     ['notice']
   );
-  const stream = sdk.createAnswerStream(id, {}, sdk.chatAnswerVersion);
+  const stream = sdk.createInteractiveStream(id, {}, sdk.chatVersion);
   for (const char of compare) stream.push(char);
   assert.deepEqual(stream.runtime.snapshot.items, [bars]);
   assert.equal(stream.runtime.snapshot.text, '库存变化\n入库  20 箱\n出库  -10 箱\n调整  0 箱');
@@ -160,11 +160,11 @@ test('comparison frames validate bounds and keep the original contract', () => {
   assert.ok(stream.runtime.snapshot.text.endsWith('≈ 85.7143 元'));
   stream.runtime.input('n', 6);
   assert.equal(stream.runtime.snapshot.items.at(-1).display, '100 元');
-  const compiler = new sdk.AnswerCompiler(id, sdk.chatAnswerVersion);
+  const compiler = new sdk.StreamingCompiler(id, sdk.chatVersion);
   const frame = compiler.push(compare);
   assert.equal(frame.version, 'aui/2');
-  assert.equal(new sdk.AnswerRuntime(id).receive(frame), false);
-  const live = new sdk.AnswerRuntime(id, {}, sdk.chatAnswerVersion);
+  assert.equal(new sdk.InteractiveRuntime(id).receive(frame), false);
+  const live = new sdk.InteractiveRuntime(id, {}, sdk.chatVersion);
   assert.equal(live.receive({ ...frame, version: 'aui/1' }), false);
   for (const items of [
     [],
@@ -178,20 +178,20 @@ test('comparison frames validate bounds and keep the original contract', () => {
     const invalid = { ...bars, items };
     assert.equal(live.receive({ ...frame, blocks: [bars, invalid] }), false);
     assert.equal(live.snapshot.revision, 0);
-    const bad = new sdk.AnswerCompiler(id, sdk.chatAnswerVersion);
+    const bad = new sdk.StreamingCompiler(id, sdk.chatVersion);
     assert.equal(bad.push('@ui ' + JSON.stringify(invalid) + '\n').blocks[0].type, 'notice');
   }
   const mutable = structuredClone(frame);
   assert.equal(live.receive(mutable), true);
   mutable.blocks[0].items[0].value = 0;
   assert.equal(live.snapshot.items[0].items[0].value, 20);
-  const example = sdk.createAnswerPrompt({}, sdk.chatAnswerVersion).split('示例输出\n')[1];
-  const exampleStream = sdk.createAnswerStream(id, {}, sdk.chatAnswerVersion);
+  const example = sdk.createInteractivePrompt({}, sdk.chatVersion).split('示例输出\n')[1];
+  const exampleStream = sdk.createInteractiveStream(id, {}, sdk.chatVersion);
   exampleStream.push(example);
   exampleStream.finish();
   assert.ok(exampleStream.runtime.snapshot.items.some((item) => item.type === 'bars'));
   assert.ok(!exampleStream.runtime.snapshot.items.some((item) => item.type === 'notice'));
-  assert.ok(!sdk.createAnswerPrompt().includes('bars'));
+  assert.ok(!sdk.createInteractivePrompt().includes('bars'));
   const question = { question: 'x', history: [], assistant: 'clover' };
   assert.ok(!sdk.isChatQuestion({ ...question, history: Array(5).fill({ user: 'x', assistant: 'y' }) }));
   assert.ok(
@@ -214,7 +214,7 @@ test('prepared threads deliver first content once without speculative turns', as
   assert.deepEqual(events('prepared'), [standby]);
   assert.equal(typeof standby, 'number');
   assert.equal(
-    sdk.hasAnswerContent([
+    sdk.hasUIContent([
       { type: 'text', text: ' \n' },
       { type: 'notice', reason: 'invalid' }
     ]),
@@ -228,14 +228,14 @@ test('prepared threads deliver first content once without speculative turns', as
     assert.equal(progress[0].blocks[0].text, '\n'.repeat(40) + '你');
     yield '好';
   }
-  await sdk.streamAnswer(
+  await sdk.streamFrames(
     {
       id: 'first-glyph',
       signal: new AbortController().signal,
       running: (frame) => progress.push(frame)
     },
     chunks(),
-    sdk.chatAnswerVersion
+    sdk.chatVersion
   );
 
   plan('hello', ['  ', '你', { wait: 'first' }, '好'], { holdAck: true });
@@ -254,7 +254,7 @@ test('prepared threads deliver first content once without speculative turns', as
   assert.equal(read('hello.input').input[0].text, '问候甲');
   await view(page).getByText('你', { exact: true }).waitFor();
   const firstSeenBy = await page.evaluate(() => Math.ceil(performance.now() - window.beforeSend));
-  assert.equal(await view(page).getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
   for (let i = 0; i < 500 && events('prepared').length < 2; i++) await delay(10);
   const prepared = events('prepared');
   assert.equal(prepared.length, 2);
@@ -333,7 +333,7 @@ test('Responses streams through SWP with the full grammar and no credential or s
   assert.ok(!existsSync(state('requests')));
   const browserRequests = [];
   page.on('request', (r) => {
-    if (r.url().endsWith('/__aui/answer')) browserRequests.push(r.postDataJSON());
+    if (r.url().endsWith('/__aui/interactive')) browserRequests.push(r.postDataJSON());
   });
   await watchAnswerWire(page);
   script('first', ['分摊费用。\n', slider, null, metric]);
@@ -341,7 +341,7 @@ test('Responses streams through SWP with the full grammar and no credential or s
   await until('first.paused', dir);
   const range = view(page).getByRole('slider');
   await range.press('ArrowRight');
-  assert.equal(await view(page).getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
   writeFileSync(state('first.resume'), '');
   await finished(page);
   assert.equal(await view(page).locator('output').innerText(), '150 元');
@@ -419,7 +419,7 @@ test('cold startup fails promptly and waits for explicit retry', async (t) => {
   });
   const url = await address(child);
   async function askCold(revision = '2') {
-    const result = await fetch(url + '/__aui/answer', {
+    const result = await fetch(url + '/__aui/interactive', {
       method: 'POST',
       headers: { origin: url, 'content-type': 'application/json', 'x-aui-chat': revision },
       signal: AbortSignal.timeout(15000),
@@ -471,7 +471,7 @@ test('live chat streams model choices through SWP and scopes followups', async (
   const page = await openChat(t, { width: 360 });
   const sent = [];
   page.on('request', (r) => {
-    if (r.url().endsWith('/__aui/answer')) sent.push(r.postDataJSON());
+    if (r.url().endsWith('/__aui/interactive')) sent.push(r.postDataJSON());
   });
   await button(page, '探索波形').click();
   assert.ok((await composer(page).inputValue()).includes('振幅'));
@@ -585,7 +585,7 @@ test('ChatComposer isolates live text from offline attachment demos', async (t) 
   const page = await openChat(t, { width: 390 });
   const sent = [];
   page.on('request', (request) => {
-    if (request.url().endsWith('/__aui/answer')) sent.push(request.postDataJSON());
+    if (request.url().endsWith('/__aui/interactive')) sent.push(request.postDataJSON());
   });
   const form = page.locator('[data-composer]');
   await composer(page).evaluate((field) => {
@@ -627,7 +627,7 @@ test('ChatComposer isolates live text from offline attachment demos', async (t) 
 
 test('followups retain late controls when a long answer needs an excerpt', async (t) => {
   const turns = Array.from({ length: 7 }, (_, i) => {
-    const stream = sdk.createAnswerStream('past-' + i, {}, sdk.chatAnswerVersion);
+    const stream = sdk.createInteractiveStream('past-' + i, {}, sdk.chatVersion);
     stream.push('上一轮 ' + i);
     if (i === 4) stream.runtime.interrupt('error');
     else if (i === 5) stream.runtime.interrupt();
@@ -641,7 +641,7 @@ test('followups retain late controls when a long answer needs an excerpt', async
   const page = await openChat(t);
   const sent = [];
   page.on('request', (request) => {
-    if (request.url().endsWith('/__aui/answer')) sent.push(request.postDataJSON());
+    if (request.url().endsWith('/__aui/interactive')) sent.push(request.postDataJSON());
   });
   const longText = '长'.repeat(2047) + '🐋后文\n';
   plan('long', [
@@ -678,7 +678,7 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
     params: { question: '你好', history: [], assistant: 'standard' }
   };
   const post = (value, source = origin) =>
-    fetch(origin + '/__aui/answer', {
+    fetch(origin + '/__aui/interactive', {
       method: 'POST',
       headers: { origin: source, 'content-type': 'application/json', 'x-aui-chat': '2' },
       body: JSON.stringify(value)
@@ -692,7 +692,7 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
   assert.equal((await post({ ...body, params: { ...body.params, assistant: 'toString' } })).status, 400);
   const calls = [];
   page.on('request', (r) => {
-    if (r.url().endsWith('/__aui/answer')) calls.push(r.postDataJSON());
+    if (r.url().endsWith('/__aui/interactive')) calls.push(r.postDataJSON());
   });
   plan('cancel', ['先收到的文字。\n', slider, { wait: 'end' }, '取消后的文字。']);
   await ask(page, '给我一些建议');
@@ -720,7 +720,7 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
   await finished(page, 'error');
   assert.equal(await page.locator('[data-permission]').count(), 0);
   await page.route(
-    '**/__aui/answer',
+    '**/__aui/interactive',
     (route) => route.fulfill({ contentType: 'application/x-ndjson', body: '' }),
     { times: 1 }
   );
@@ -762,7 +762,7 @@ test('new answer fragments animate without replaying controls or blocking input'
     const play = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
       const animation = play.call(this, frames, options);
-      if (this.closest('[data-aui-answer]'))
+      if (this.closest('[data-aui-interactive]'))
         window.entries.push({
           type: this.dataset.block ?? (this.matches('.curve') ? 'curve' : 'bar'),
           duration: animation.effect.getTiming().duration
@@ -849,17 +849,17 @@ const program = (source) => '@app 标记点\n' + source + '\n@end\n';
 
 test('program frames commit only on closure and never cross versions', () => {
   const id = 'composition';
-  const version = sdk.programAnswerVersion;
+  const version = sdk.programVersion;
   assert.equal(version, 'aui/3');
-  const prompt = sdk.createAnswerPrompt({}, version);
+  const prompt = sdk.createInteractivePrompt({}, version);
   assert.match(prompt, /@app /);
   assert.ok(!sdk.createChatInstructions().includes('@app '));
   assert.ok(sdk.createChatInstructions({}, version).includes('@app '));
-  assert.equal(sdk.createChatAnswerTool(() => []).spec.revision, '2');
-  assert.equal(sdk.createChatAnswerTool(() => [], undefined, version).spec.revision, '3');
+  assert.equal(sdk.createChatTool(() => []).spec.revision, '2');
+  assert.equal(sdk.createChatTool(() => [], undefined, version).spec.revision, '3');
   const raw = '开头🎯\n' + slider + program(drawing) + metric + '尾声';
   const compile = (parts, status) => {
-    const r = sdk.createAnswerStream(id, {}, version);
+    const r = sdk.createInteractiveStream(id, {}, version);
     for (const part of parts) r.push(part);
     assert.ok(r.finish(status));
     return r.runtime.snapshot;
@@ -877,10 +877,10 @@ test('program frames commit only on closure and never cross versions', () => {
   assert.deepEqual(compile([raw.replaceAll('\n', '\r\n')]).items[2], one.items[2]);
   const code = '~~~js\n' + program(drawing) + '~~~\n';
   assert.equal(compile([code]).text, code);
-  const partial = sdk.createAnswerStream(id, {}, version);
+  const partial = sdk.createInteractiveStream(id, {}, version);
   partial.push('@app 标记点\n' + drawing + '\n@en');
   assert.deepEqual(partial.runtime.snapshot.items, [{ type: 'building', label: '标记点' }]);
-  assert.equal(sdk.hasAnswerContent(partial.runtime.snapshot.items), false);
+  assert.equal(sdk.hasUIContent(partial.runtime.snapshot.items), false);
   partial.runtime.interrupt();
   assert.equal(partial.runtime.snapshot.items[0].type, 'notice');
   assert.equal(partial.push('d\n'), false);
@@ -907,17 +907,17 @@ test('program frames commit only on closure and never cross versions', () => {
   const app = one.items[2];
   const start = { type: 'building', label: app.label };
   const frame = { version, answerId: id, revision: 1, status: 'streaming', blocks: [start] };
-  for (const legacy of [sdk.answerVersion, sdk.chatAnswerVersion]) {
-    const old = new sdk.AnswerRuntime(id, {}, legacy);
+  for (const legacy of [sdk.baseVersion, sdk.chatVersion]) {
+    const old = new sdk.InteractiveRuntime(id, {}, legacy);
     assert.equal(old.receive({ ...frame, version: legacy }), false);
     assert.equal(old.receive({ ...frame, version: legacy, blocks: [app] }), false);
     assert.equal(old.receive(frame), false);
-    const literal = sdk.createAnswerStream(id, {}, legacy);
+    const literal = sdk.createInteractiveStream(id, {}, legacy);
     literal.push(program(drawing));
     literal.finish();
     assert.equal(literal.runtime.snapshot.items[0].type, 'text');
   }
-  const runtime = new sdk.AnswerRuntime(id, {}, version);
+  const runtime = new sdk.InteractiveRuntime(id, {}, version);
   for (const blocks of [
     [app],
     [start, { ...app, label: 'other' }],
@@ -939,7 +939,7 @@ test('program frames commit only on closure and never cross versions', () => {
 
 test('isolated program computations bound output and keep capabilities private', async () => {
   // Exercise the worker's isolated VM without a browser context or user data.
-  const { runProgram } = await import(pathToFileURL(resolve(cwd, 'dist/answer/program/vm.js')));
+  const { runProgram } = await import(pathToFileURL(resolve(cwd, 'dist/interactive/runtime/vm.js')));
   const run = (source, state = '{}', event = { type: 'init' }) => runProgram({ source, event, state });
   const seen = await run(
     'metric("环境",[typeof fetch,typeof document,typeof process,typeof postMessage,typeof localStorage,typeof Worker].join(","));'
@@ -969,8 +969,8 @@ test('isolated program computations bound output and keep capabilities private',
   const next = await run(model, first.state, { type: 'drag', dx: 120, dy: 40, x: 30, y: 40 });
   assert.notEqual(next.shapes[0].x, first.shapes[0].x);
   assert.equal(next.metrics[0].value, '1');
-  const sketch = sdk.createAnswerPrompt({}, sdk.programAnswerVersion).split('格式示例\n').at(-1);
-  const example = sdk.createAnswerStream('scene', {}, sdk.programAnswerVersion);
+  const sketch = sdk.createInteractivePrompt({}, sdk.programVersion).split('格式示例\n').at(-1);
+  const example = sdk.createInteractiveStream('scene', {}, sdk.programVersion);
   example.push(sketch);
   example.finish();
   assert.equal((await run(example.runtime.snapshot.items[0].source)).metrics[0].value, '270');
@@ -981,7 +981,7 @@ test('programs stream over SWP and report only visible readings on followup', as
   const sent = [],
     unexpected = [];
   page.on('request', (r) => {
-    if (r.url().endsWith('/__aui/answer')) sent.push(r.postDataJSON());
+    if (r.url().endsWith('/__aui/interactive')) sent.push(r.postDataJSON());
     if (!r.url().startsWith(origin + '/')) unexpected.push(r.url());
   });
   await watchAnswerWire(page);
@@ -1008,7 +1008,7 @@ test('programs stream over SWP and report only visible readings on followup', as
   await until('sketch.waiting-finished');
   const scene = row.locator('[data-program="ready"]');
   await scene.waitFor();
-  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await row.getAttribute('data-aui-interactive'), 'streaming');
   assert.equal(await scene.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
   const x = async (value) => scene.getByText(String(value), { exact: true }).first().waitFor();
   await x(100);
@@ -1148,7 +1148,7 @@ async function textFirstHost(t) {
   assert.equal(requests(), 0);
   const actions = [];
   page.on('request', (r) => {
-    if (r.url().endsWith('/__aui/answer')) actions.push(r.postDataJSON());
+    if (r.url().endsWith('/__aui/interactive')) actions.push(r.postDataJSON());
   });
   return {
     page,
@@ -1211,7 +1211,7 @@ test('text first overlaps explanation and full generation in one SWP action', as
     'none',
     'Streaming AUI prose must stay free of a trailing cursor'
   );
-  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await row.getAttribute('data-aui-interactive'), 'streaming');
   assert.equal(requests(), 2);
   resume('character');
   await paused(key);
@@ -1364,14 +1364,14 @@ const nextLayer = [
 
 test('scene stages are bounded append-only deltas across arbitrary splits', async () => {
   const id = 'staged';
-  const version = sdk.sceneAnswerVersion;
+  const version = sdk.sceneVersion;
   assert.equal(version, 'aui/4');
-  assert.equal(sdk.createChatAnswerTool(() => [], undefined, version).spec.revision, '4');
+  assert.equal(sdk.createChatTool(() => [], undefined, version).spec.revision, '4');
   assert.match(sdk.createChatInstructions({}, version), /@show /);
-  assert.doesNotMatch(sdk.createChatInstructions({}, sdk.programAnswerVersion), /@show /);
+  assert.doesNotMatch(sdk.createChatInstructions({}, sdk.programVersion), /@show /);
   const raw = '试一下。\n@app 蓝点\n' + firstLayer + nextLayer + '@end\n结束。';
   function compile(parts) {
-    const local = sdk.createAnswerStream(id, {}, version);
+    const local = sdk.createInteractiveStream(id, {}, version);
     for (const p of parts) local.push(p);
     assert.ok(local.finish());
     return local.runtime.snapshot;
@@ -1415,7 +1415,7 @@ test('scene stages are bounded append-only deltas across arbitrary splits', asyn
   const step = { type: 'stage', index: 1, label: '图', source: 'circle(10,10,5);\n', caption: '图形' };
   const end = { type: 'app', label: '图', source: '' };
   const frame = { version, answerId: id, revision: 1, status: 'streaming', blocks: [header] };
-  const rt = new sdk.AnswerRuntime(id, {}, version);
+  const rt = new sdk.InteractiveRuntime(id, {}, version);
   assert.ok(rt.receive(frame));
   for (const patch of [
     { index: 0 },
@@ -1456,19 +1456,19 @@ test('scene stages are bounded append-only deltas across arbitrary splits', asyn
     app,
     { type: 'text', text: '解释@app 字面量结束。' }
   ]);
-  for (const old of [sdk.answerVersion, sdk.chatAnswerVersion, sdk.programAnswerVersion]) {
-    const other = new sdk.AnswerRuntime(id, {}, old);
+  for (const old of [sdk.baseVersion, sdk.chatVersion, sdk.programVersion]) {
+    const other = new sdk.InteractiveRuntime(id, {}, old);
     assert.equal(other.receive({ ...frame, version: old, blocks: [header, step] }), false);
   }
   const frames = [];
-  const terminal = await sdk.streamAnswer(
+  const terminal = await sdk.streamFrames(
     { id, signal: new AbortController().signal, running: (f) => frames.push(f) },
     ('字。\n'.repeat(80) + '@app 图\n' + 'line(0,0,10,10);\n@show 层\n'.repeat(7) + '@end\n').split(''),
     version
   );
   assert.ok(frames.length <= 30);
   assert.equal(frames.flatMap((f) => f.blocks).filter((b) => b.type === 'stage').length, 7);
-  const replay = new sdk.AnswerRuntime(id, {}, version);
+  const replay = new sdk.InteractiveRuntime(id, {}, version);
   for (const f of [...frames, terminal]) assert.ok(replay.receive(f));
   assert.equal(replay.snapshot.items.at(-1).steps.length, 7);
 });
@@ -1498,7 +1498,7 @@ test('live scene upgrades preserve manual input, motion and the last good frame'
   const row = view(page);
   const ready = row.locator('[data-program="ready"]');
   await ready.locator('ellipse[cx="100"]').waitFor();
-  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await row.getAttribute('data-aui-interactive'), 'streaming');
   assert.equal(await ready.getAttribute('data-scene-pending'), 'true');
   await button(ready, '无效操作').click();
   await ready.getByText(/保留上一次/).waitFor();
@@ -1589,7 +1589,7 @@ test('live scene upgrades preserve manual input, motion and the last good frame'
 
   // Run the SDK's actual authoring example. A second declaration after
   // @show breaks the cumulative program even when each part works alone.
-  const prompt = sdk.createAnswerPrompt({}, sdk.sceneAnswerVersion);
+  const prompt = sdk.createInteractivePrompt({}, sdk.sceneVersion);
   const editor = prompt.match(/^@app .+\n[\s\S]*?^@end$/gm)?.find((app) => app.includes('sequence('));
   assert.ok(editor);
   const tail = editor.lastIndexOf('@show');
@@ -1645,7 +1645,7 @@ test('Luna can select a progressive scene and explain it within one SWP answer',
   const graph = row.locator('[data-program=ready]');
   const stage = graph.locator('button.stage');
   await stage.waitFor();
-  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await row.getAttribute('data-aui-interactive'), 'streaming');
   assert.equal(await graph.getAttribute('data-scene-step'), '1');
   assert.equal(actions.length, 1);
   assert.equal(requests(), 2);

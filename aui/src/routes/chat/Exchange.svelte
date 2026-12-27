@@ -24,7 +24,7 @@
   import { isPending, currentTask, replyState, type Turn } from './conversation.js';
   import { previewKind } from '#lib/internal/attachment.js';
   import FilePreview from '#lib/internal/FilePreview.svelte';
-  import AnswerView from '#lib/AnswerView.svelte';
+  import InteractiveRenderer from '#lib/interactive/renderer/InteractiveRenderer.svelte';
   import AnswerStructure from './AnswerStructure.svelte';
 
   import TaskView from './TaskView.svelte';
@@ -133,7 +133,7 @@
     {#if turn.visual}
       <!-- Mount the empty runtime while thinking so even a single-frame answer can enter. -->
       <div hidden={!output}>
-        <AnswerView
+        <InteractiveRenderer
           runtime={turn.visual}
           textOptions={{ speed: streamSpeed, effect: streamEffect, statusLabel: turn.live?.failure }}
           paused={prefs.paused}
@@ -216,7 +216,7 @@
           </button>
         {/if}
         {#if turn.live && turn.visual}<AnswerStructure
-            runtime={turn.visual}
+            source={turn.visual.state}
             receipts={turn.live.receipts}
             firstContentMs={turn.live.firstContentMs}
           />{/if}

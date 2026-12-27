@@ -1,10 +1,10 @@
 {
-  "AnswerView": {
-    "runtime": "AnswerRuntime",
+  "InteractiveRenderer": {
+    "runtime": "InteractiveRuntime",
     "paused?": "boolean",
     "textOptions?": "Omit<StreamingMessageProps, 'text' | 'status' | 'paused'>",
-    "onInput?": "(event: AnswerInput) => void",
-    "renderItem?": "Snippet<[Readonly<AnswerItem>, Snippet]>"
+    "onInput?": "(event: UIInput) => void",
+    "renderItem?": "Snippet<[Readonly<UIItem>, Snippet]>"
   },
   "ChatComposer": {
     "value?": "string",

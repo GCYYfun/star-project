@@ -11,5 +11,8 @@ export function loadExample(name: DocName) {
 
 export async function exampleCode(name: DocName) {
   const source = await sources['./examples/' + name + '.svelte']();
-  return source.replaceAll("from '#lib'", "from 'aui'").trim();
+  return source
+    .replaceAll("from '#lib'", "from 'aui'")
+    .replaceAll("from '#lib/interactive/index.js'", "from 'aui/interactive'")
+    .trim();
 }

@@ -5,7 +5,7 @@ export async function watchAnswerWire(page) {
     const send = window.fetch;
     window.fetch = async function (...args) {
       const response = await send.apply(this, args);
-      if (response.ok && response.url.endsWith('/__aui/answer'))
+      if (response.ok && response.url.endsWith('/__aui/interactive'))
         window.answerWire = response.clone().text();
       return response;
     };

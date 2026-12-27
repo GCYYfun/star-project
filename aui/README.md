@@ -32,7 +32,7 @@ pnpm add ./aui-0.0.1.tgz
 | 对话输入 | `ChatComposer`、`ThinkingLevel`、`Dictation`、`VoiceMode` |
 | 执行进度 | `AgentActivity`、`TaskPlan`、`ToolCall` |
 | 提问与确认 | `ChoiceRequest`、`PermissionRequest`、`ActionRequest` |
-| 回复内容 | `AnswerView`、`StreamingMessage`、`SourceList`、`CodeResult` |
+| 回复内容 | `InteractiveRenderer`、`StreamingMessage`、`SourceList`、`CodeResult` |
 | 个人助手 | `XingLingAvatar`、`XingLingPicker` |
 | 头像与状态 | `BotAvatar`、`ThinkingOrb`、`ThinkingOrbLabel` |
 | 语音反馈 | `VoiceBeam`、`VoiceRing`、`VoiceOrb` |
@@ -49,9 +49,9 @@ pnpm add ./aui-0.0.1.tgz
 
 真实模型模式见[接入说明](LIVE.md)。
 
-[回答 SDK 与 aui/1 至 aui/4 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
+[Interactive UI SDK 与 aui/1 至 aui/4 协议](INTERACTIVE.md) 提供 Agent 编写提示、流式编译、跨端帧、状态订阅、SWP 适配器和 Svelte 视图。无框架入口为 `aui/interactive`，渲染器从 `aui/interactive/renderer` 导入。可以在[组件文档](http://127.0.0.1:5190/docs/interactive-renderer)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
 
-执行 `pnpm --dir aui sdk:answer`，在 `aui/.svelte-kit/answer-sdk/` 获取安装包、Agent 提示、JSON Schema、示例帧和[独立使用方](examples/answer/README.md)。直接打开其中的 `answer-demo.html`，可离线逐帧接收回答、编辑声明并对照文字结果。
+执行 `pnpm --dir aui sdk:interactive`，在 `aui/.svelte-kit/interactive-sdk/` 获取安装包、Agent 提示、JSON Schema、示例帧和[独立使用方](examples/interactive/README.md)。直接打开其中的 `interactive-demo.html`，可离线逐帧接收回答、编辑声明并对照文字结果。
 
 使用 `ChatComposer` 接收输入。短暂等待用 `AgentActivity`，单项调用用 `ToolCall`，多步骤任务交给 `TaskPlan`。追问、访问授权和确认具体改动分别使用 `ChoiceRequest`、`PermissionRequest` 和 `ActionRequest`。在回答后附上引用或代码。
 

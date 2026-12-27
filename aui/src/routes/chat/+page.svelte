@@ -16,6 +16,7 @@
   import {
     streamEffects,
     streamSpeeds,
+    type ReasoningLevel,
     type XingLingTone,
     type XingLingMotif,
     type StreamEffect
@@ -109,7 +110,7 @@
   let current = $state(0);
   const chat = $derived(chats[current]);
   const last = $derived(chat.turns.at(-1));
-  const hasDraft = $derived(!!chat.draft.trim() || !!chat.attachment);
+  const hasDraft = $derived(!!chat.draft.trim() || chat.files.length > 0);
   const busy = $derived(!!last && isPending(last.answer));
   const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
   let historyPanel: HTMLDivElement;
@@ -124,7 +125,7 @@
   }
 
   async function newChat() {
-    const blank = chats.findIndex((c) => !c.turns.length && !c.draft && !c.attachment);
+    const blank = chats.findIndex((c) => !c.turns.length && !c.draft && !c.files.length);
     if (blank >= 0) chats[blank] = conversation();
     select(blank < 0 ? chats.push(conversation()) - 1 : blank);
     await tick();
@@ -169,6 +170,7 @@
   function onVoiceTurn(spoken: string) {
     const turn: Turn = {
       text: spoken,
+      files: [],
       voice: true,
       reasoning: chat.reasoning,
       answer: newAnswer(chat.id, chat.reasoning)
@@ -180,17 +182,22 @@
     return reply;
   }
 
-  function send(focus = true, delayedDelivery = false) {
-    if (busy || capture !== 'text' || !hasDraft) return;
+  function send(
+    text: string,
+    reasoning: ReasoningLevel,
+    files: readonly File[],
+    { focus = true, delayedDelivery = false } = {}
+  ) {
+    if (busy || capture !== 'text' || (!text.trim() && !files.length)) return;
     chat.turns.push({
-      text: chat.draft,
+      text,
       delayedDelivery,
-      reasoning: chat.reasoning,
-      attachment: chat.attachment,
-      answer: newAnswer(chat.id, chat.reasoning)
+      reasoning,
+      files,
+      answer: newAnswer(chat.id, reasoning)
     });
     chat.draft = '';
-    chat.attachment = undefined;
+    chat.files = [];
     respond(chat.turns[chat.turns.length - 1]);
     if (focus) composer?.focus();
   }
@@ -198,8 +205,7 @@
   function runDemo(id: SceneId, delayedDelivery = false) {
     more?.hidePopover();
     if (busy || capture !== 'text' || hasDraft) return;
-    chat.draft = scenes[id].prompt;
-    send(false, delayedDelivery);
+    send(scenes[id].prompt, chat.reasoning, [], { focus: false, delayedDelivery });
   }
 
   function stop() {
@@ -258,7 +264,7 @@
     {#each chats
       .map((c, index) => ({ c, index }))
       .reverse()
-      .filter(({ c }) => c.turns.length || c.draft.trim() || c.attachment) as { c, index }}
+      .filter(({ c }) => c.turns.length || c.draft.trim() || c.files.length) as { c, index }}
       <button type="button" onclick={() => select(index)} aria-current={current === index}>
         <MessageCircle size={16} />
         <span>{title(c)}</span>
@@ -308,7 +314,7 @@
           {tone}
           {motif}
           {onVoiceTurn}
-          bind:attachment={chat.attachment}
+          bind:files={chat.files}
           {busy}
           {submitted}
           {send}

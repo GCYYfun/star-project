@@ -185,3 +185,13 @@ tests = ["tests/web/aui.test.mjs::composer follows content and keeps effort besi
 method = "在浏览器中采样换行和附件增删时的输入原点、操作行和外框，验证中间布局、反向收回、焦点和选择区，再用减少动态偏好核对即时布局。"
 requirements = ["P-0024/R3"]
 tests = ["tests/web/aui.test.mjs::composer moves the live editor and attachment space continuously", "tests/web/aui.test.mjs::composer follows content and keeps effort beside send"]
+
+[A38]
+method = "在 Chat 用选择器、拖入和剪贴板添加多种文件，检查文字与附件、跨会话草稿、发送后顺序及预览资源释放。复验录音不滞留。"
+requirements = ["P-0025/R1", "P-0025/R3"]
+tests = ["tests/web/aui.test.mjs::chat collects picked dropped and pasted files per conversation", "tests/web/aui.test.mjs::chat preview records voice notes only on request"]
+
+[A39]
+method = "用窄屏和桌面宽度检查溢出浏览、增删中间项及最后一项的过渡。对照文档示例、分发类型与减少动态行为。"
+requirements = ["P-0025/R2", "P-0025/R3"]
+tests = ["tests/web/aui.test.mjs::composer previews move by file and stay reachable on narrow screens", "tests/web/aui.test.mjs::composer moves the live editor and attachment space continuously"]

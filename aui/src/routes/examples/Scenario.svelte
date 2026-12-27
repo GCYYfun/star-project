@@ -6,6 +6,7 @@
   import Exchange from '../chat/Exchange.svelte';
   let { scene, delayedDelivery = false }: { scene: SceneId; delayedDelivery?: boolean } = $props();
   let turn = $state<Turn>({
+    files: [],
     delayedDelivery: untrack(() => delayedDelivery),
     text: untrack(() => scenes[scene].prompt),
     reasoning: 'standard',

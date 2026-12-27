@@ -111,7 +111,7 @@ export const agentCatalog = [
     title: '对话输入',
     featured: 'ChatComposer',
     name: 'Composer',
-    hint: '输入消息、听写或开始语音对话',
+    hint: '输入消息、添加附件、听写或开始语音对话',
     kind: 'agent'
   },
   {

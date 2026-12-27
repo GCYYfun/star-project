@@ -22,7 +22,7 @@
   import { onDestroy } from 'svelte';
   import { usePreferences } from '../preferences.svelte.js';
   import { isPending, currentTask, replyState, type Turn } from './conversation.js';
-  import MediaPreview from './MediaPreview.svelte';
+  import FilePreview from '#lib/internal/FilePreview.svelte';
 
   import TaskView from './TaskView.svelte';
   import type { TaskIntent } from './meeting.js';
@@ -51,6 +51,19 @@
 
   const retry = $derived(current ? onRetry : undefined);
   const answer = $derived(turn.answer);
+
+  // A pair of file cards is as tall as one thumbnail. Only pair adjacent
+  // documents so mixed media keeps the order in which it was sent.
+  const attachments = $derived.by(() => {
+    const items: (File | File[])[] = [];
+    for (const file of turn.files) {
+      const previous = items.at(-1);
+      if (/^(image|audio)\//.test(file.type)) items.push(file);
+      else if (Array.isArray(previous) && previous.length === 1) previous.push(file);
+      else items.push([file]);
+    }
+    return items;
+  });
   const task = $derived(currentTask(answer));
   const call = $derived(answer.parts.find((p) => p.type === 'tool'));
   const tool = $derived(call?.tool);
@@ -79,7 +92,21 @@
 
 <div class="question">
   {#if turn.voice}<small>语音对话</small>{/if}
-  {#if turn.attachment}<MediaPreview blob={turn.attachment} />{/if}
+  {#if turn.files.length}
+    <div class="sent-files" role="group" aria-label="消息附件">
+      {#each attachments as item (item)}
+        {#if Array.isArray(item)}
+          <div class="documents">
+            {#each item as file (file)}
+              <FilePreview {file} />
+            {/each}
+          </div>
+        {:else}
+          <FilePreview file={item} single={turn.files.length === 1} />
+        {/if}
+      {/each}
+    </div>
+  {/if}
   {#if turn.text}<p>{turn.text}</p>{/if}
 </div>
 <div class="answer" data-answer>
@@ -207,6 +234,23 @@
     flex-direction: column;
     padding: 10px 18px;
     margin-bottom: 24px;
+  }
+  .sent-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .documents {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    flex: 1 1 212px;
+    width: 212px;
+    max-width: 100%;
+    min-width: 0;
   }
   .question small {
     color: var(--muted);

@@ -1,14 +1,18 @@
 <script lang="ts">
-  import { ChatComposer, type ReasoningLevel, type XingLingTone, type XingLingMotif } from '#lib';
+  import {
+    ChatComposer,
+    type ChatComposerProps,
+    type ReasoningLevel,
+    type XingLingTone,
+    type XingLingMotif
+  } from '#lib';
   import { tick } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
-  import Image from '@lucide/svelte/icons/image';
+  import Paperclip from '@lucide/svelte/icons/paperclip';
   import SpeechPanel from './SpeechPanel.svelte';
-  import X from '@lucide/svelte/icons/x';
   import { usePreferences } from '../preferences.svelte.js';
   import type { CaptureMode } from './conversation.js';
   import VoiceNote from './VoiceNote.svelte';
-  import MediaPreview from './MediaPreview.svelte';
 
   let {
     draft = $bindable(),
@@ -17,7 +21,7 @@
     tone,
     motif,
     onVoiceTurn,
-    attachment = $bindable(),
+    files = $bindable(),
     busy,
     submitted,
     send,
@@ -29,20 +33,17 @@
     tone: XingLingTone;
     motif: XingLingMotif;
     onVoiceTurn: (spoken: string) => string;
-    attachment?: Blob;
+    files: File[];
     busy: boolean;
     submitted?: boolean;
-    send: () => void;
+    send: ChatComposerProps['onSend'];
     stop: () => void;
   } = $props();
 
   const prefs = usePreferences();
-  const formats = ['image/png', 'image/jpeg', 'image/webp'];
 
   let stream = $state.raw<MediaStream | null>(null);
-  let error = $state('');
   let input = $state<ReturnType<typeof ChatComposer>>();
-  let upload = $state<HTMLInputElement>();
   let picker: HTMLDivElement;
 
   export async function focus() {
@@ -50,15 +51,10 @@
     input?.focus();
   }
 
-  function attach(file?: File) {
-    if (!file) return;
-    if (!formats.includes(file.type) || !file.size) {
-      error = '请选择 PNG、JPEG 或 WebP 图片';
-      return;
-    }
-    error = '';
-    attachment = file;
-    focus();
+  function saveRecording(audio: Blob) {
+    const extension = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm';
+    files = [...files, new File([audio], '语音消息.' + extension, { type: audio.type })];
+    void focus();
   }
 
   function showPicker(trigger: HTMLButtonElement) {
@@ -73,7 +69,7 @@
   {#if capture === 'note'}
     <VoiceNote
       onStream={(next) => (stream = next)}
-      onSave={(audio) => (attachment = audio)}
+      onSave={saveRecording}
       onActive={(active) => {
         if (!active) capture = 'text';
       }}
@@ -95,24 +91,6 @@
     />
   {/if}
 {/snippet}
-{#snippet preview()}
-  {#if attachment}
-    <div class={['preview', { photo: attachment.type.startsWith('image/') }]}>
-      <MediaPreview blob={attachment} small />
-      <button
-        class="icon-btn"
-        type="button"
-        aria-label="移除附件"
-        onclick={() => {
-          attachment = undefined;
-          focus();
-        }}
-      >
-        <X size={16} />
-      </button>
-    </div>
-  {/if}
-{/snippet}
 <ChatComposer
   bind:this={input}
   bind:value={draft}
@@ -121,29 +99,12 @@
   {stream}
   paused={prefs.paused}
   panel={capture !== 'text' ? panel : undefined}
-  attachment={attachment ? preview : undefined}
+  bind:files
   onAttach={showPicker}
   onDictate={() => (capture = 'dictation')}
   onVoice={() => (capture = 'voice')}
-  onSend={() => send()}
+  onSend={send}
   onStop={submitted ? undefined : stop}
->
-  {#snippet notice()}
-    {#if error}<p role="alert">
-        {error}
-        <button type="button" aria-label="关闭提示" onclick={() => (error = '')}><X size={14} /></button>
-      </p>{/if}
-  {/snippet}
-</ChatComposer>
-<input
-  type="file"
-  hidden
-  bind:this={upload}
-  accept={formats.join(',')}
-  onchange={({ currentTarget }) => {
-    attach(currentTarget.files?.[0]);
-    currentTarget.value = '';
-  }}
 />
 
 <div bind:this={picker} popover="auto" id="attachments">
@@ -151,17 +112,16 @@
     type="button"
     onclick={() => {
       picker.hidePopover();
-      upload?.click();
+      input?.chooseFiles();
     }}
   >
-    <Image size={17} />添加图片
+    <Paperclip size={17} />添加图片或文件
   </button>
   <button
     type="button"
     disabled={busy}
     onclick={() => {
       picker.hidePopover();
-      error = '';
       capture = 'note';
     }}
   >
@@ -170,40 +130,6 @@
 </div>
 
 <style>
-  .preview,
-  p,
-  [popover] button {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .preview,
-  p {
-    margin: 6px 10px;
-  }
-  .photo {
-    position: relative;
-    width: fit-content;
-    margin-block: 8px 4px;
-  }
-  .photo button {
-    position: absolute;
-    top: -7px;
-    right: -7px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--aui-ink);
-    color: Canvas;
-    border: 2px solid var(--aui-panel);
-  }
-  .photo button:hover {
-    background: var(--aui-active);
-  }
-  p {
-    font-size: 13px;
-    color: var(--muted);
-  }
   [popover] {
     position: fixed;
     inset: auto;
@@ -218,6 +144,9 @@
     box-shadow: var(--shadow);
   }
   [popover] button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     width: 100%;
     font-size: 14px;
     padding: 10px;

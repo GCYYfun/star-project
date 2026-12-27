@@ -2,12 +2,24 @@
   import { onDestroy, untrack } from 'svelte';
   import { ChatComposer, Dictation, VoiceMode, thinkingLevels, type ReasoningLevel } from '#lib';
 
-  let { paused, initial = 'empty' }: { paused?: boolean; initial?: 'empty' | 'draft' | 'sending' } =
-    $props();
+  let {
+    paused,
+    initial = 'empty'
+  }: { paused?: boolean; initial?: 'empty' | 'draft' | 'attachments' | 'sending' } = $props();
   const prompt = '明天上午有哪些空闲时段？';
   let composer = $state<ReturnType<typeof ChatComposer>>();
-  let file = $state<File>();
-  let picker: HTMLInputElement;
+  let files = $state<File[]>(
+    untrack(() =>
+      initial === 'attachments'
+        ? [
+            new File(['# 项目计划\n\n整理访谈记录，确认下一轮排期。'], '项目计划.md', {
+              type: 'text/markdown'
+            }),
+            new File(['事项,日期\n原型评审,周二\n体验测试,周四'], '排期.csv', { type: 'text/csv' })
+          ]
+        : []
+    )
+  );
   let value = $state(untrack(() => (initial === 'draft' ? prompt : '')));
   let reasoning = $state<ReasoningLevel>('standard');
   let mode = $state<'text' | 'dictation' | 'voice'>('text');
@@ -20,9 +32,9 @@
     clearTimeout(timer);
     busy = false;
   }
-  function send(text: string, level: ReasoningLevel) {
-    sent = [file?.name, text.trim()].filter(Boolean).join('\n');
-    file = undefined;
+  function send(text: string, level: ReasoningLevel, attachments: readonly File[]) {
+    sent = [...attachments.map((file) => file.name), text.trim()].filter(Boolean).join('\n');
+    files = [];
     effort = level;
     value = '';
     busy = true;
@@ -70,37 +82,11 @@
     <small>{thinkingLevels[effort]} · {busy ? '正在回复' : '已发送'}</small>
   </div>
 {/if}
-{#snippet attachment()}
-  <div class="attachment">
-    {file?.name}
-    <button
-      aria-label="移除附件"
-      type="button"
-      onclick={() => {
-        file = undefined;
-        composer?.focus();
-      }}
-    >
-      ×
-    </button>
-  </div>
-{/snippet}
-<input
-  type="file"
-  hidden
-  bind:this={picker}
-  onchange={() => {
-    file = picker.files?.[0];
-    picker.value = '';
-    composer?.focus();
-  }}
-/>
 <ChatComposer
   bind:this={composer}
   bind:value
   bind:reasoning
-  onAttach={() => picker.click()}
-  attachment={file ? attachment : undefined}
+  bind:files
   {busy}
   {paused}
   onSend={send}
@@ -111,31 +97,6 @@
 />
 
 <style>
-  .attachment {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: fit-content;
-    box-sizing: border-box;
-    max-width: calc(100% - 20px);
-    overflow-wrap: anywhere;
-    border-radius: 12px;
-    padding: 6px 8px 6px 12px;
-    background: #8882;
-    font-size: 13px;
-    margin: 6px 10px;
-  }
-  .attachment button {
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    width: 28px;
-    height: 28px;
-    background: #8882;
-    font-size: 18px;
-    color: inherit;
-    flex: none;
-  }
   .sent {
     text-align: right;
     margin-bottom: 16px;
@@ -147,6 +108,8 @@
     background: #8882;
     width: fit-content;
     max-width: 85%;
+    max-height: 8em;
+    overflow: auto;
     text-align: start;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -36,6 +36,7 @@ const controls: Controls = {
     items: [
       ['empty', '空白'],
       ['draft', '草稿'],
+      ['attachments', '多附件'],
       ['sending', '回复中']
     ]
   },

@@ -23,7 +23,7 @@ const calendar: Lookup = {
   input: '示例日历 · 周五 13:00–18:00 · 仅读取空忙时段'
 };
 function plan(turn: Turn): Lookup | undefined {
-  if (turn.attachment) return;
+  if (turn.files.length) return;
   if (/日程|日历|安排会议|空闲时间/.test(turn.text)) return calendar;
   if (/查找|查一下|检索|搜索|工具调用/.test(turn.text)) {
     const query = turn.text.trim().match(/^(?:搜索|检索|查找)组件[\s：:]+(.+)$/)?.[1];
@@ -223,7 +223,7 @@ export function createRunner(
     clear(turn);
     turn.file = undefined;
     if (
-      !turn.attachment &&
+      !turn.files.length &&
       (turn.text === scenes.review.prompt || /审阅改动|查看差异|改动预览/.test(turn.text))
     ) {
       const answer = turn.answer;
@@ -244,7 +244,7 @@ export function createRunner(
       return;
     }
     if (
-      !turn.attachment &&
+      !turn.files.length &&
       (turn.text === scenes.meeting.prompt ||
         /安排.*(会议|评审|开会)|和\s*Alex.*(约|会议|开会)|个人助理任务/i.test(turn.text))
     ) {
@@ -265,7 +265,7 @@ export function createRunner(
         render(turn);
       } else if (lookup) execute(turn, lookup);
       else if (
-        !turn.attachment &&
+        !turn.files.length &&
         (turn.text === scenes.stream.prompt || /流式(消息|回复|输出)/.test(turn.text))
       )
         stream(turn, { text: letter });

@@ -54,7 +54,7 @@ export type Turn = {
   voice?: boolean;
   text: string;
   reasoning: ReasoningLevel;
-  attachment?: Blob;
+  files: readonly File[];
   answer: AgentMessage;
   checking?: boolean;
   delayedDelivery?: boolean;
@@ -96,32 +96,44 @@ export function replyState({ answer, checking }: Turn): XingLingState {
 export type Conversation = {
   id: string;
   draft: string;
-  attachment?: Blob;
+  files: File[];
   reasoning: ReasoningLevel;
   turns: Turn[];
 };
 
 export function conversation(): Conversation {
-  return { id: 'C' + ++sequence, draft: '', reasoning: 'standard', turns: [] };
+  return { id: 'C' + ++sequence, draft: '', files: [], reasoning: 'standard', turns: [] };
 }
 
 export function title(chat: Conversation) {
   const first = chat.turns[0];
-  const text = first?.text.trim() || chat.draft.trim();
+  const text = first?.text.trim() ?? chat.draft.trim();
   if (text) return text;
-  const media = first?.attachment ?? chat.attachment;
-  if (media) return media.type.startsWith('image/') ? '图片消息' : '语音消息';
+  const files = first?.files ?? chat.files;
+  if (files.length > 1) return files[0].name + ' 等 ' + files.length + ' 个附件';
+  if (files.length) {
+    const file = files[0];
+    if (file.type.startsWith('image/')) return '图片消息';
+    if (file.type.startsWith('audio/')) return '语音消息';
+    return file.name;
+  }
   return '新对话';
 }
 
 // Examples stay in the preview page. No message or media is sent to a model.
-export function exampleReply({ text, attachment, alternate }: Turn): Reply {
-  if (attachment) {
-    return {
-      text: attachment.type.startsWith('image/')
-        ? '图片已放进对话。它只在本页显示，你可以再写一句话，说说画面里最吸引你的地方。'
-        : '语音已放进对话。点击播放就能重听，这里不会转写或上传录音。'
-    };
+export function exampleReply({ text, files, alternate }: Turn): Reply {
+  if (files.length) {
+    const images = files.filter((file) => file.type.startsWith('image/')).length;
+    const audio = files.filter((file) => file.type.startsWith('audio/')).length;
+    const other = files.length - images - audio;
+    const summary = [
+      images && images + ' 张图片',
+      audio && audio + ' 段音频',
+      other && other + ' 个文件'
+    ]
+      .filter(Boolean)
+      .join('、');
+    return { text: summary + '已加入对话。附件仅保存在当前页面，没有上传。' };
   }
   if (/图片|配图|插画|照片/.test(text)) {
     return alternate

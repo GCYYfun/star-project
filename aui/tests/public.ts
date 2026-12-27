@@ -127,9 +127,13 @@ import type { ActionState, ActionRequestProps, ChatComposerProps, TaskPlanProps 
 
 export const composer: ChatComposerProps = {
   reasoning: 'standard',
-  onSend(text, level) {
+  files: [],
+  onSend(text, level, files) {
     void text;
     void level;
+    files.map((file) => file.name);
+    // @ts-expect-error The host clears its bound draft, not the send snapshot.
+    files.pop();
   }
 };
 // @ts-expect-error A chat draft needs a host to receive send intents.

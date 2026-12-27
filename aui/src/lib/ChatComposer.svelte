@@ -9,7 +9,9 @@
     busy?: boolean;
     /** Without a stop handler the in-flight action can't be interrupted. */
     onStop?: () => void;
-    onSend: (text: string, reasoning: ReasoningLevel) => void;
+    /** Bind a list to enable local file selection, drop and paste. */
+    files?: File[];
+    onSend: (text: string, reasoning: ReasoningLevel, files: readonly File[]) => void;
     onDictate?: () => void;
     onVoice?: () => void;
     onAttach?: (trigger: HTMLButtonElement) => void;
@@ -26,6 +28,8 @@
   import { tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import Paperclip from '@lucide/svelte/icons/paperclip';
+  import FileStrip from './internal/FileStrip.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Mic from '@lucide/svelte/icons/mic';
   import Square from '@lucide/svelte/icons/square';
@@ -45,6 +49,7 @@
     onSend,
     onDictate,
     onVoice,
+    files = $bindable(),
     onAttach,
     attachment,
     panel,
@@ -53,6 +58,8 @@
   }: ChatComposerProps = $props();
 
   let input = $state<HTMLTextAreaElement>();
+  let picker = $state<HTMLInputElement>();
+  let dragging = $state(false);
   let focused = $state(false);
   let inlineWidth = $state(0);
   let draftWidth = $state(0);
@@ -60,8 +67,11 @@
   let previewHeight = $state(0);
   const frozen = $derived(stopped(paused));
   const multiline = $derived(/[\r\n]/.test(value));
+  const hasAttachments = $derived(!!files?.length || !!attachment);
+  const acceptsFiles = $derived(files !== undefined && !panel);
+  const canAttach = $derived(acceptsFiles || !!onAttach);
   const expanded = $derived(
-    !!attachment || multiline || (value.length > 0 && inlineWidth > 0 && draftWidth >= inlineWidth)
+    hasAttachments || multiline || (value.length > 0 && inlineWidth > 0 && draftWidth >= inlineWidth)
   );
 
   // Older engines need an explicit height. Recalculate on edits and host resizes.
@@ -71,14 +81,50 @@
     if (value && inlineWidth && expanded) input.style.height = input.scrollHeight + 'px';
   });
 
-  const ready = $derived(!!value.trim() || !!attachment);
+  const ready = $derived(!!value.trim() || hasAttachments);
   const waiting = $derived(busy && !onStop);
   export async function focus() {
     await tick();
     input?.focus();
   }
+  export function chooseFiles() {
+    picker?.click();
+  }
+  function append(incoming: FileList | null) {
+    if (!files || !incoming?.length) return;
+    files = [...new Set([...files, ...incoming])];
+    void focus();
+  }
+  function removeFile(file: File) {
+    files = files?.filter((current) => current !== file);
+    void focus();
+  }
+  function paste(event: ClipboardEvent) {
+    const pasted = event.clipboardData?.files;
+    if (!acceptsFiles || !pasted?.length) return;
+    event.preventDefault();
+    append(pasted);
+  }
+  function drag(event: DragEvent) {
+    const data = event.dataTransfer;
+    if (!acceptsFiles || !data?.types.includes('Files')) return;
+    event.preventDefault();
+    data.dropEffect = 'copy';
+    dragging = true;
+  }
+  function leave(event: DragEvent & { currentTarget: HTMLFormElement }) {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    dragging = false;
+  }
+  function drop(event: DragEvent) {
+    dragging = false;
+    const dropped = event.dataTransfer?.files;
+    if (!acceptsFiles || !dropped?.length) return;
+    event.preventDefault();
+    append(dropped);
+  }
   function send() {
-    if (!busy && !panel && ready) onSend(value, reasoning);
+    if (!busy && !panel && ready) onSend(value, reasoning, files?.slice() ?? []);
   }
   function keydown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -103,6 +149,11 @@
     data-composer
     data-expanded={!panel && expanded}
     data-paused={frozen}
+    onpaste={paste}
+    ondragenter={drag}
+    ondragover={drag}
+    ondragleave={leave}
+    ondrop={drop}
     onsubmit={(event) => {
       event.preventDefault();
       send();
@@ -112,26 +163,46 @@
       {#if panel}
         {@render panel()}
       {:else}
+        {#if acceptsFiles}
+          <input
+            type="file"
+            hidden
+            multiple
+            bind:this={picker}
+            onchange={({ currentTarget }) => {
+              append(currentTarget.files);
+              currentTarget.value = '';
+            }}
+          />
+          {#if dragging}
+            <div class="drop-hint" role="status">
+              <Paperclip size={18} />松开添加附件
+            </div>
+          {/if}
+        {/if}
         <!-- A submitted recording must leave the draft immediately. Its
              measured space can still collapse without a second player. -->
         <div
           class="attachments"
-          style:height={frozen ? undefined : (attachment ? previewHeight : 0) + 'px'}
+          style:height={frozen ? undefined : (hasAttachments ? previewHeight : 0) + 'px'}
         >
-          {#if attachment}
+          {#if hasAttachments}
             <div
               class="preview"
               bind:offsetHeight={previewHeight}
               in:fade={{ duration: frozen ? 0 : 240 }}
               out:fade={{ duration: frozen || busy ? 0 : 240 }}
             >
-              {@render attachment()}
+              {#if files?.length}
+                <FileStrip {files} paused={frozen} remove={removeFile} />
+              {/if}
+              {@render attachment?.()}
             </div>
           {/if}
         </div>
         {@render notice?.()}
         <div
-          class={['entry', { expanded, plain: !onAttach }]}
+          class={['entry', { expanded, plain: !canAttach }]}
           style:--text-height={textHeight + 'px'}
           style:--inline-width={inlineWidth + 'px'}
         >
@@ -139,14 +210,14 @@
           <div class="measure" aria-hidden="true" bind:clientWidth={inlineWidth}>
             <span bind:clientWidth={draftWidth}>{multiline ? '' : value}</span>
           </div>
-          {#if onAttach}
+          {#if canAttach}
             <button
               class="attach"
               type="button"
-              disabled={!!attachment}
+              disabled={!!attachment && !acceptsFiles}
               title="添加附件"
               aria-label="添加附件"
-              onclick={(event) => onAttach?.(event.currentTarget)}
+              onclick={(event) => (onAttach ? onAttach(event.currentTarget) : chooseFiles())}
             >
               <Plus size={20} />
             </button>
@@ -231,6 +302,22 @@
   }
   form:focus-within {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 42%, Canvas);
+  }
+  .drop-hint {
+    pointer-events: none;
+    position: absolute;
+    inset: 4px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--aui-panel) 92%, transparent);
+    backdrop-filter: blur(4px);
+    border-radius: 22px;
+    border: 1px dashed currentColor;
   }
   .attachments {
     display: flex;

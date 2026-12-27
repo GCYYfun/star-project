@@ -80,7 +80,10 @@
     <h2 id="activity-title">AI 交互模式</h2>
     <dl>
       <dt><a href="/agent-input">对话输入</a></dt>
-      <dd>用 ChatComposer 绑定草稿和思考程度。听写结果由用户确认后插入草稿，语音对话独立成轮。</dd>
+      <dd>
+        用 ChatComposer 绑定草稿和思考程度。绑定 files
+        后可多选、拖入或粘贴附件，由应用在发送时处理本轮文件。听写结果由用户确认后插入草稿，语音对话独立成轮。
+      </dd>
       <dt><a href="/agent-progress">执行进度</a></dt>
       <dd>
         短暂等待用 AgentActivity。只有一次调用时用 ToolCall，多个步骤则用 TaskPlan，展开后再显示分项。

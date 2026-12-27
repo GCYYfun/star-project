@@ -1137,6 +1137,143 @@ test('chat preview shows images and readable code on small screens', async (t) =
   assert.match(await picture.getAttribute('src'), /^blob:/);
 });
 
+test('chat collects picked dropped and pasted files per conversation', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const revoke = URL.revokeObjectURL;
+    window.released = [];
+    URL.revokeObjectURL = (url) => {
+      window.released.push(url);
+      revoke.call(URL, url);
+    };
+  });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const form = page.locator('[data-composer]');
+  const input = form.getByRole('textbox');
+  const names = () =>
+    form.locator('li[data-file]').evaluateAll((nodes) => nodes.map((n) => n.dataset.file));
+  await input.fill('本轮资料');
+  await button(form, '添加附件').click();
+  const choosing = page.waitForEvent('filechooser');
+  await button(page, '添加图片或文件').click();
+  const picker = await choosing;
+  assert.ok(picker.isMultiple());
+  await picker.setFiles(['gen-1.jpg', 'gen-2.jpg'].map((name) => resolve(cwd, 'static/images', name)));
+  const thumbs = form.getByRole('img', { name: '本地图片' });
+  await thumbs.last().waitFor();
+  const oldUrl = await thumbs.first().getAttribute('src');
+  await button(form, '查看图片 gen-1.jpg').click();
+  const dialog = page.getByRole('dialog', { name: 'gen-1.jpg' });
+  await dialog.locator('img').evaluate((image) => image.decode());
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+
+  const transfer = (event, files) =>
+    input.evaluate(
+      (el, { event, files }) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', '剪贴板文本');
+        for (const [name, content, type = 'text/plain'] of files)
+          data.items.add(new File([content], name, { type }));
+        const init = { bubbles: true, cancelable: true };
+        return !el.dispatchEvent(
+          event === 'paste'
+            ? new ClipboardEvent(event, { ...init, clipboardData: data })
+            : new DragEvent(event, { ...init, dataTransfer: data })
+        );
+      },
+      { event, files }
+    );
+  assert.equal(await transfer('paste', []), false);
+  assert.equal(await transfer('dragover', []), false);
+  const docs = [
+    ['memo.md', 'original'],
+    ['plan.csv', 'a,b']
+  ];
+  assert.ok(await transfer('dragover', docs));
+  const hint = form.getByText('松开添加附件');
+  await hint.waitFor();
+  await transfer('dragleave', docs);
+  await hint.waitFor({ state: 'hidden' });
+  assert.ok(await transfer('dragover', docs));
+  assert.ok(await transfer('drop', docs));
+  await hint.waitFor({ state: 'hidden' });
+  assert.ok(
+    await transfer('paste', [
+      ['memo.md', 'edited'],
+      ['todo.txt', 'call']
+    ])
+  );
+  assert.deepEqual(await names(), [
+    'gen-1.jpg',
+    'gen-2.jpg',
+    'memo.md',
+    'plan.csv',
+    'memo.md',
+    'todo.txt'
+  ]);
+  await button(form, '移除附件 3 memo.md').click();
+  const kept = ['gen-1.jpg', 'gen-2.jpg', 'plan.csv', 'memo.md', 'todo.txt'];
+  assert.deepEqual(await names(), kept);
+  assert.equal(await input.inputValue(), '本轮资料');
+  assert.ok(await input.evaluate((el) => document.activeElement === el));
+
+  await button(page, '新对话').click();
+  await button(form, '语音对话').waitFor();
+  assert.deepEqual(await names(), []);
+  await page.waitForFunction((url) => window.released.includes(url), oldUrl);
+  await button(page, '历史对话').click();
+  await button(page, '本轮资料').click();
+  assert.deepEqual(await names(), kept);
+  const draftUrl = await thumbs.first().getAttribute('src');
+  await input.fill('');
+  await button(form, '发送消息').click();
+  const sent = page.getByRole('group', { name: '消息附件' });
+  await sent.waitFor();
+  await page.waitForFunction((url) => window.released.includes(url), draftUrl);
+  assert.deepEqual(await names(), []);
+  assert.equal(await sent.getByRole('img').count(), 2);
+  assert.deepEqual(
+    await sent.locator('a').evaluateAll((nodes) => nodes.map((n) => n.download)),
+    kept.slice(2)
+  );
+  // Two consecutive documents should fit alongside the thumbnails. At phone
+  // widths the same cards wrap below the images without a sideways page scroll.
+  const layout = () =>
+    sent.evaluate((group) => {
+      const rect = (node) => node.getBoundingClientRect().toJSON();
+      const photo = rect(group.querySelector('img'));
+      const cards = Array.from(group.querySelectorAll('a'), rect);
+      return {
+        photo,
+        cards,
+        fits:
+          group.scrollWidth <= group.clientWidth && document.documentElement.scrollWidth <= innerWidth
+      };
+    });
+  const wide = await layout();
+  assert.ok(wide.fits && wide.cards[0].left >= wide.photo.right);
+  assert.equal(wide.cards[0].top, wide.photo.top);
+  assert.equal(wide.cards[1].bottom, wide.photo.bottom);
+  await page.setViewportSize({ width: 360, height: 720 });
+  const narrow = await layout();
+  assert.ok(narrow.fits && narrow.cards.every((card) => card.top >= narrow.photo.bottom));
+  const link = sent.locator('a[download="memo.md"]');
+  assert.equal(await link.evaluate(async (a) => (await fetch(a.href)).text()), 'edited');
+  await transfer('paste', [
+    ['next.md', 'new'],
+    ['capture.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', 'image/svg+xml']
+  ]);
+  await thumbs.evaluate((img) => img.decode());
+  assert.deepEqual(await names(), ['next.md', 'capture.svg']);
+  assert.equal(await sent.getByText('next.md').count(), 0);
+  assert.equal(await sent.getByRole('img').count(), 2);
+  const sentUrl = await link.getAttribute('href');
+  await button(page, '新对话').click();
+  await page.waitForFunction((url) => window.released.includes(url), sentUrl);
+});
+
 test('chat preview records voice notes only on request', async (t) => {
   const page = await visit(t);
   await monitorAudio(page);
@@ -1170,6 +1307,7 @@ test('chat preview records voice notes only on request', async (t) => {
   await page.waitForFunction(() => window.tracks[1].readyState === 'ended');
   assert.equal(await draft.count(), 0);
 
+  await page.locator('input[type=file]').setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
   await record();
   await page.getByRole('timer').filter({ hasNotText: '00:00' }).waitFor();
   await button(page, '完成录音').click();
@@ -1179,6 +1317,7 @@ test('chat preview records voice notes only on request', async (t) => {
   await button(page, '发送消息').click();
   await sent.waitFor();
   assert.equal(await draft.count(), 0);
+  await page.locator('[role=log] img[alt="本地图片"]').waitFor();
   await sent.evaluate(async (audio) => {
     audio.muted = true;
     await audio.play();
@@ -2864,7 +3003,9 @@ test('composer follows content and keeps effort beside send', async (t) => {
 test('composer moves the live editor and attachment space continuously', async (t) => {
   const page = await visit(t, { viewport: { width: 360, height: 680 }, reducedMotion: 'no-preference' });
   await page.goto('/chat');
-  await button(page, '暂停动效').waitFor();
+  // SSR draws the toolbar before the composer and portrait have mounted.
+  await page.locator('header button[aria-label="暂停动效"]:enabled').waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   const composer = page.locator('[data-composer]').first();
   const editor = composer.getByRole('textbox');
 
@@ -2963,6 +3104,88 @@ test('composer moves the live editor and attachment space continuously', async (
   assert.ok(Math.abs(reversal[1] - reversal[2]) < 1);
   assert.equal(reversal[3], reversal[0]);
   assert.equal(await editor.inputValue(), '草稿');
+});
+
+test('composer previews move by file and stay reachable on narrow screens', async (t) => {
+  const page = await visit(t, { reducedMotion: 'no-preference' });
+  await open(page, 'agent-input?component=chat-composer&preset=attachments');
+  const form = stage(page).locator('[data-composer]');
+  const picker = form.locator('input[type=file]');
+  const strip = form.getByRole('list', { name: '已添加的附件' });
+  const draft = form.getByRole('textbox');
+  // Wait for the gallery's entrance before measuring the live editor.
+  await stage(page)
+    .locator('[data-variant]')
+    .evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+  await draft.fill('保留草稿');
+  const editor = await draft.elementHandle();
+  const start = await draft.boundingBox();
+  const file = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('example') });
+  await picker.setInputFiles([file('a.md'), file('b.md')]);
+  const added = strip.locator('[data-file="a.md"]');
+  await added.waitFor();
+  await strip.evaluate(async (el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))
+  );
+  assert.deepEqual(await draft.boundingBox(), start);
+  const motion = await strip.evaluate(async (list) => {
+    const [, removed, next] = list.children;
+    const x = () => next.getBoundingClientRect().left;
+    const start = x();
+    removed.querySelector('button').click();
+    const frames = [];
+    do {
+      await new Promise(requestAnimationFrame);
+      frames.push({ x: x(), leaving: removed.isConnected && removed.inert });
+    } while (
+      (list.getAnimations({ subtree: true }).length || removed.isConnected) &&
+      frames.length < 60
+    );
+    return { start, frames, end: x(), same: list.children[1] === next };
+  });
+  assert.ok(motion.same && motion.end < motion.start);
+  assert.ok(motion.frames.some((f) => f.leaving));
+  assert.ok(motion.frames.some((f) => f.x > motion.end && f.x < motion.start));
+  assert.ok(await editor.evaluate((el) => el === document.activeElement));
+  assert.deepEqual(await draft.boundingBox(), start);
+  await button(page, '暂停动效').click();
+  await page.setViewportSize({ width: 360, height: 720 });
+  const longName = '访谈大纲和下一轮产品设计评审记录'.repeat(4) + '.md';
+  await picker.setInputFiles([file('a.md'), file(longName)]);
+  const last = strip.locator('li').last();
+  await button(form, '向前浏览附件').waitFor();
+  assert.ok(
+    await last.evaluate((el) => {
+      const box = el.firstElementChild.getBoundingClientRect();
+      const remove = el.querySelector('button').getBoundingClientRect();
+      const view = el.parentElement.parentElement.getBoundingClientRect();
+      return (
+        box.left >= view.left &&
+        remove.right <= view.right + 1 &&
+        Math.abs(remove.right - box.right) < 12
+      );
+    })
+  );
+  assert.ok(
+    await form.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth
+    )
+  );
+  await last.getByRole('button').click();
+  assert.equal(await strip.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+  await button(form, '向前浏览附件').click();
+  await button(form, '向后浏览附件').click();
+  await button(form, '移除附件 4 a.md').click();
+  assert.equal(await draft.inputValue(), '保留草稿');
+  await draft.press('Enter');
+  const status = stage(page).getByRole('status');
+  await status.waitFor();
+  assert.equal(await status.locator('p').innerText(), '项目计划.md\na.md\nb.md\n保留草稿');
+  await page.goto('/docs/chat-composer');
+  await page.getByRole('table', { name: '组件属性' }).getByText('files', { exact: true }).waitFor();
+  assert.match(await page.locator('#usage pre code').innerText(), /bind:files/);
 });
 
 test('composer swaps voice and send and supports keyboard effort selection', async (t) => {

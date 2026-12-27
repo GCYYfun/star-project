@@ -212,6 +212,6 @@ requirements = ["P-0024/R3"]
 tests = ["tests/web/aui-live.test.mjs::new answer fragments animate without replaying controls or blocking input"]
 
 [A43]
-method = "受控上游逐步放行。核对待命和每次推理的身份、顺序、输入、取消与分段耗时。浏览器验证首段与纯进度的区别，按 LIVE.md 同模型对照冷启动及待命路径。"
+method = "受控上游逐步放行。核对待命和每次推理的身份、顺序、输入、取消与分段耗时。区分本轮确认、用户消息事件和正文。确认下一次预热在本轮提交之后开始。浏览器验证首段与纯进度的区别，按 LIVE.md 同模型对照冷启动及待命路径。"
 requirements = ["P-0025/R1", "P-0025/R2"]
 tests = ["tests/web/aui-live.test.mjs::prepared threads deliver first content once without speculative turns", "tests/web/aui-live.test.mjs::cold startup fails promptly and waits for explicit retry", "tests/web/aui-live.test.mjs::live chat rejects foreign requests and isolates failed or stopped actions"]

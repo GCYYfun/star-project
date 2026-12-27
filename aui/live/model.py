@@ -119,6 +119,7 @@ class CodexText:
             },
         )
         turn_id = turn["turn"]["id"]
+        print('{"stage":"ack"}', flush=True)
         item_id = None
         while True:
             event = await self.receive()
@@ -136,7 +137,9 @@ class CodexText:
                 item = params["item"]
                 if item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer"):
                     item_id = item["id"]
-                elif item["type"] not in ("userMessage", "reasoning", "agentMessage"):
+                elif item["type"] == "userMessage":
+                    print('{"stage":"userItem"}', flush=True)
+                elif item["type"] not in ("reasoning", "agentMessage"):
                     raise ModelError("unexpected_item")
             elif method == "item/agentMessage/delta" and item_id and params["itemId"] == item_id:
                 yield params["delta"]

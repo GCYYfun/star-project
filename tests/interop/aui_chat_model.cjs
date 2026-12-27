@@ -47,6 +47,10 @@ lines.on('line', async (line) => {
     case 'turn/start': {
       event('turn');
       record('input', params);
+      if (plan.holdAck) {
+        record('waiting-ack', true);
+        while (!existsSync(file(plan.key + '.release-ack'))) await delay(15);
+      }
       ok({ turn: { id: 'test-turn' } });
       notifyItem('userMessage', 'user');
       notifyItem('agentMessage', 'preview', 'commentary');

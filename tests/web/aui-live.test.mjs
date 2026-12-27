@@ -222,22 +222,31 @@ test('prepared threads deliver first content once without speculative turns', as
     sdk.chatAnswerVersion
   );
 
-  plan('hello', ['  ', '你', { wait: 'first' }, '好']);
+  plan('hello', ['  ', '你', { wait: 'first' }, '好'], { holdAck: true });
   await page.evaluate(() => {
     window.beforeSend = performance.now();
   });
   await ask(page, '问候甲');
+  await until('hello.waiting-ack');
+  assert.deepEqual(events('prepared'), [standby]);
+  assert.equal(await view(page).locator('[data-first-content]').count(), 0);
+  release('hello', 'ack');
   await until('hello.waiting-first');
   assert.equal(read('hello.pid'), standby);
+  assert.match(read('hello.thread').developerInstructions, /@ui .*slider/);
   assert.equal(read('hello.thread').developerInstructions.includes('问候甲'), false);
   assert.equal(read('hello.input').input[0].text, '问候甲');
   await view(page).getByText('你', { exact: true }).waitFor();
   const firstSeenBy = await page.evaluate(() => Math.ceil(performance.now() - window.beforeSend));
   assert.equal(await view(page).getAttribute('data-aui-answer'), 'streaming');
+  for (let i = 0; i < 500 && events('prepared').length < 2; i++) await delay(10);
+  const prepared = events('prepared');
+  assert.equal(prepared.length, 2);
   // A second tab can finish while the first one is waiting for more tokens.
   plan('parallel', ['@ui {"type":"unknown"}\n', { wait: 'notice' }, slider]);
   await ask(other, '问候乙');
   await until('parallel.waiting-notice');
+  assert.equal(read('parallel.pid'), prepared[1]);
   assert.notEqual(read('parallel.pid'), standby);
   assert.equal(read('parallel.input').input[0].text, '问候乙');
   assert.equal(events('turn').length, 2);
@@ -257,15 +266,18 @@ test('prepared threads deliver first content once without speculative turns', as
   assert.equal(timings.length, 2);
   for (const times of timings) {
     assert.deepEqual(Object.keys(times).sort(), [
+      'ackMs',
       'agentMs',
       'contentMs',
       'deltaMs',
       'endMs',
       'readyForMs',
-      'turnMs'
+      'turnMs',
+      'userItemMs'
     ]);
     assert.ok(Object.values(times).every(Number.isSafeInteger));
-    assert.ok(times.agentMs <= times.turnMs && times.turnMs <= times.deltaMs);
+    assert.ok(times.agentMs <= times.turnMs && times.turnMs <= times.ackMs);
+    assert.ok(times.ackMs <= times.userItemMs && times.userItemMs <= times.deltaMs);
     assert.ok(times.deltaMs <= times.contentMs && times.contentMs <= times.endMs);
   }
   assert.ok(timings[1].readyForMs > 0);

@@ -105,7 +105,8 @@ function standby(host) {
   };
 }
 
-async function* modelStream(model, { question, history, instructions, signal, assistant }, timing) {
+async function* modelStream(model, request, timing, refill) {
+  const { question, history, instructions, signal, assistant } = request;
   signal.throwIfAborted();
   if (instructions !== authoring) throw new Error('Unexpected Agent instructions');
   signal.addEventListener('abort', model.stop, { once: true });
@@ -116,6 +117,12 @@ async function* modelStream(model, { question, history, instructions, signal, as
       if (typeof value === 'string') {
         if (value.trim()) timing.deltaMs ??= timing.now();
         yield value;
+      } else if (value?.stage === 'ack' && timing.ackMs === undefined) {
+        timing.ackMs = timing.now();
+        // Dispatch the current turn before spawning workers for a future one.
+        refill();
+      } else if (value?.stage === 'userItem') {
+        timing.userItemMs ??= timing.now();
       } else if (Number.isSafeInteger(value?.readyForMs) && timing.turnMs === undefined) {
         timing.turnMs = timing.now();
         timing.readyForMs = value.readyForMs;
@@ -147,8 +154,7 @@ async function exchange(host, input, signal, emit, timing) {
         throw new Error('Unexpected sender');
       const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
       timing.agentMs = timing.now();
-      host.standby.fill();
-      return modelStream(pair.model, scoped, timing);
+      return modelStream(pair.model, scoped, timing, host.standby.fill);
     }, context);
     writer = await host.Connection.connect(url, {
       identity: 'agent',

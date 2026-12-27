@@ -1274,6 +1274,213 @@ test('chat collects picked dropped and pasted files per conversation', async (t)
   await page.waitForFunction((url) => window.released.includes(url), sentUrl);
 });
 
+test('chat uploads independently and requires explicit send after retry', async (t) => {
+  const page = await visit(t, { reducedMotion: 'no-preference' });
+  await page.goto('/chat');
+  await page.locator('header button[aria-label="暂停动效"]:enabled').waitFor();
+  const form = page.locator('[data-composer]');
+  const draft = form.getByRole('textbox');
+  const send = button(form, '发送消息');
+  const progress = form.getByRole('progressbar');
+  const card = (name) => form.locator('li[data-file="' + name + '"]');
+  const log = page.getByRole('log');
+  await draft.fill('整理这些资料');
+  await button(form, '添加附件').click();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await button(page, '模拟多附件上传').click();
+  await page.clock.runFor(600);
+  const values = await progress.evaluateAll((nodes) =>
+    nodes.map((node) => Number(node.getAttribute('aria-valuenow')))
+  );
+  assert.equal(new Set(values).size, 3);
+  assert.ok(values.every((n) => n > 0 && n < 100));
+  assert.ok(
+    await form
+      .locator('circle.value')
+      .first()
+      .evaluate((node) => getComputedStyle(node).transitionDuration !== '0s')
+  );
+  assert.ok(await send.isDisabled());
+  await draft.press('Enter');
+  assert.equal(await log.count(), 0);
+  const geometry = () =>
+    form.evaluate((el) => {
+      const pos = (node) => {
+        const box = node.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height];
+      };
+      return [...el.querySelectorAll('li[data-file],textarea')].map(pos);
+    });
+  await form.evaluate(async (el) =>
+    Promise.allSettled(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect.getTiming().iterations === 1)
+        .map((a) => a.finished)
+    )
+  );
+  const before = await geometry();
+  await button(form, '取消上传 封面.svg').click();
+  await page.clock.fastForward(3000);
+  assert.equal(await card('封面.svg').getAttribute('data-upload'), 'cancelled');
+  assert.equal(await card('项目说明.md').getAttribute('data-upload'), 'complete');
+  await card('排期.csv').getByText('上传失败').waitFor();
+  assert.deepEqual(await geometry(), before);
+  await button(form, '重试上传 排期.csv').click();
+  assert.equal(await progress.count(), 1);
+  await page.clock.fastForward(2600);
+  assert.equal(await card('排期.csv').getAttribute('data-upload'), 'complete');
+  assert.ok(await send.isDisabled());
+  await button(form, '重试上传 封面.svg').click();
+  await page.clock.fastForward(2600);
+  assert.deepEqual(await geometry(), before);
+  assert.equal(await log.count(), 0);
+  assert.equal(await draft.inputValue(), '整理这些资料');
+  assert.ok(await send.isEnabled());
+  await page.clock.resume();
+  await draft.press('Enter');
+  const sent = log.getByRole('group', { name: '消息附件' });
+  await sent.getByRole('img').evaluate((img) => img.decode());
+  assert.deepEqual(await sent.locator('a').evaluateAll((nodes) => nodes.map((n) => n.download)), [
+    '项目说明.md',
+    '排期.csv'
+  ]);
+  await log.getByText('整理这些资料', { exact: true }).waitFor();
+  assert.equal(await form.locator('li[data-file]').count(), 0);
+});
+
+test('chat preserves upload attempts across drafts', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const form = page.locator('[data-composer]');
+  const draft = form.getByRole('textbox');
+  const picker = form.locator('input[type=file]');
+  const file = { name: '排期.csv', mimeType: 'text/csv', buffer: Buffer.from('x,y') };
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await draft.fill('原对话');
+  await picker.setInputFiles([file, file]);
+  await page.clock.fastForward(800);
+  const progress = form.getByRole('progressbar');
+  assert.equal(await progress.count(), 2);
+  const value = Number(await progress.last().getAttribute('aria-valuenow'));
+  await button(form, '移除附件 1 排期.csv').click();
+  assert.equal(await progress.count(), 1);
+  await button(page, '新对话').click();
+  await picker.setInputFiles(file);
+  await button(form, '取消上传 排期.csv').click();
+  await page.clock.fastForward(1300);
+  await button(page, '历史对话').click();
+  await button(page, '原对话').click();
+  assert.ok(Number(await progress.getAttribute('aria-valuenow')) > value);
+  await page.clock.fastForward(4200);
+  assert.equal(await form.locator('[data-upload=complete]').count(), 1);
+  assert.ok(await button(form, '发送消息').isEnabled());
+  await button(page, '历史对话').click();
+  await button(page, '排期.csv').click();
+  await form.getByText('已取消', { exact: true }).waitFor();
+  await button(form, '移除附件').click();
+  await button(form, '语音对话').waitFor();
+  await page.clock.resume();
+});
+
+test('upload controller ignores late progress and settlements', async (t) => {
+  const page = await visit(t);
+  await page.goto(urls.consumer);
+  await page.evaluate(() => {
+    window.transfers = [];
+    window.addEventListener('test-upload', (e) => window.transfers.push(e.detail));
+  });
+  await button(page, 'Test uploads').click();
+  const host = page.getByRole('region', { name: 'Composer host' });
+  const picker = host.locator('input[type=file]');
+  const file = { name: 'demo.txt', mimeType: 'text/plain', buffer: Buffer.from('test') };
+  await picker.setInputFiles(file);
+  const progress = host.getByRole('progressbar');
+  const send = button(host, '发送消息');
+  await page.evaluate(() => {
+    const first = window.transfers[0];
+    first.report(0.63);
+    first.report(0.21);
+    first.report(NaN);
+  });
+  assert.equal(await progress.getAttribute('aria-valuenow'), '63');
+  await button(host, '取消上传 demo.txt').click();
+  await button(host, '重试上传 demo.txt').click();
+  assert.deepEqual(
+    await page.evaluate(() => window.transfers.map((job) => [job.attempt, job.signal.aborted])),
+    [
+      [1, true],
+      [2, false]
+    ]
+  );
+  await page.evaluate(() => {
+    const [old, current] = window.transfers;
+    current.report(0.34);
+    old.report(0.94);
+    old.resolve();
+  });
+  assert.equal(await progress.getAttribute('aria-valuenow'), '34');
+  await page.evaluate(() => window.transfers[1].report(1));
+  assert.ok(await send.isDisabled());
+  await page.evaluate(() => window.transfers[1].reject(new Error('offline')));
+  await host.getByText('上传失败').waitFor();
+  await button(host, '重试上传 demo.txt').click();
+  await button(host, '移除附件').click();
+  assert.equal(await page.evaluate(() => window.transfers[2].signal.aborted), true);
+  await picker.setInputFiles(file);
+  await page.evaluate(() => window.transfers[2].reject(new Error('late error')));
+  assert.equal(await progress.getAttribute('aria-valuenow'), '0');
+  await button(page, 'Test playback').click();
+  await page.waitForFunction(() => window.transfers[3].signal.aborted);
+});
+
+test('composer documents accessible concurrent uploads and recovery', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width: 320, height: 800 } });
+  await open(page, 'agent-input?component=chat-composer&preset=upload');
+  const form = page.locator('[data-composer]').first();
+  const send = button(form, '发送消息');
+  await form.getByText('上传失败').waitFor();
+  assert.ok(await send.isDisabled());
+  const retry = button(form, '重试上传 排期.csv');
+  await button(form, '定位未完成的附件').click();
+  assert.ok(
+    await retry.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return (
+        document.activeElement === el &&
+        el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      );
+    })
+  );
+  await retry.press('Enter');
+  const meter = form.getByRole('progressbar', { name: '上传 排期.csv' });
+  await meter.waitFor();
+  assert.equal(
+    await form
+      .locator('circle.value')
+      .first()
+      .evaluate((node) => getComputedStyle(node).transitionDuration),
+    '0s'
+  );
+  await form.getByText('3/3', { exact: true }).waitFor();
+  assert.ok(await send.isEnabled());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.goto('/docs/chat-composer');
+  await button(page, '播放动效').waitFor();
+  await form.getByText('上传失败').waitFor();
+  await button(page, '重置演示').click();
+  assert.equal(await form.getByRole('progressbar').count(), 3);
+  assert.match(
+    await page.locator('#usage pre code').innerText(),
+    /createAttachmentUploads\(\(\) => files, upload\)/
+  );
+  await page.getByRole('table', { name: '组件属性' }).getByText('uploads', { exact: true }).waitFor();
+  assert.equal(await page.locator('a[href="/chat?demo=upload"]').count(), 1);
+});
+
 test('chat preview records voice notes only on request', async (t) => {
   const page = await visit(t);
   await monitorAudio(page);

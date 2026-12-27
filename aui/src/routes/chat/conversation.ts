@@ -133,7 +133,7 @@ export function exampleReply({ text, files, alternate }: Turn): Reply {
     ]
       .filter(Boolean)
       .join('、');
-    return { text: summary + '已加入对话。附件仅保存在当前页面，没有上传。' };
+    return { text: summary + '已加入对话。这里仅模拟上传，文件保留在当前页面。' };
   }
   if (/图片|配图|插画|照片/.test(text)) {
     return alternate

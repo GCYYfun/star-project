@@ -37,6 +37,7 @@ const controls: Controls = {
       ['empty', '空白'],
       ['draft', '草稿'],
       ['attachments', '多附件'],
+      ['upload', '模拟上传'],
       ['sending', '回复中']
     ]
   },

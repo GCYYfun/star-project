@@ -2,6 +2,7 @@
   import {
     TaskPlan,
     ChatComposer,
+    createAttachmentUploads,
     ActionRequest,
     ChoiceRequest,
     type ReasoningLevel,
@@ -24,6 +25,17 @@
     type: 'start',
     label: 'Plan started'
   });
+  // The browser test owns the transport and can report after abort.
+  let files = $state<File[]>();
+  const uploads = createAttachmentUploads(
+    () => files ?? [],
+    (file, context) =>
+      new Promise((resolve, reject) => {
+        window.dispatchEvent(
+          new CustomEvent('test-upload', { detail: { file, ...context, resolve, reject } })
+        );
+      })
+  );
   let value = $state('');
   let reasoning = $state<ReasoningLevel>('standard');
   let intent = $state('');
@@ -68,9 +80,12 @@
   />
   <p data-intent>{intent}</p>
 </section>
+<button onclick={() => (files = [])}>Test uploads</button>
 <section aria-label="Composer host">
   <ChatComposer
     bind:value
+    bind:files
+    uploads={files ? uploads : undefined}
     bind:reasoning
     onSend={(message, level) => {
       intent = level + '/' + message;

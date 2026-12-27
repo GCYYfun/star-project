@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { AttachmentUploads } from './attachmentUploads.svelte.js';
   import type { Snippet } from 'svelte';
   import type { ReasoningLevel } from './ThinkingLevel.svelte';
   export type ChatComposerProps = {
@@ -11,6 +12,8 @@
     onStop?: () => void;
     /** Bind a list to enable local file selection, drop and paste. */
     files?: File[];
+    /** When supplied, all retained files must finish uploading before send. */
+    uploads?: AttachmentUploads;
     onSend: (text: string, reasoning: ReasoningLevel, files: readonly File[]) => void;
     onDictate?: () => void;
     onVoice?: () => void;
@@ -27,6 +30,8 @@
   import './internal/interaction.css';
   import { tick } from 'svelte';
   import { fade } from 'svelte/transition';
+  import Check from '@lucide/svelte/icons/check';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import FileStrip from './internal/FileStrip.svelte';
@@ -50,6 +55,7 @@
     onDictate,
     onVoice,
     files = $bindable(),
+    uploads,
     onAttach,
     attachment,
     panel,
@@ -58,6 +64,7 @@
   }: ChatComposerProps = $props();
 
   let input = $state<HTMLTextAreaElement>();
+  let strip = $state<ReturnType<typeof FileStrip>>();
   let picker = $state<HTMLInputElement>();
   let dragging = $state(false);
   let focused = $state(false);
@@ -81,7 +88,35 @@
     if (value && inlineWidth && expanded) input.style.height = input.scrollHeight + 'px';
   });
 
+  const summary = $derived.by(() => {
+    if (!uploads || !files?.length) return;
+    let done = 0,
+      failed = 0,
+      cancelled = 0;
+    for (const file of files) {
+      switch (uploads.get(file)?.status) {
+        case 'complete':
+          done++;
+          break;
+        case 'failed':
+          failed++;
+          break;
+        case 'cancelled':
+          cancelled++;
+          break;
+      }
+    }
+    return { done, failed, cancelled, total: files.length };
+  });
+  const blocked = $derived(summary && summary.done < summary.total);
   const ready = $derived(!!value.trim() || hasAttachments);
+  const sendHint = $derived(
+    !blocked
+      ? '发送消息'
+      : summary?.failed || summary?.cancelled
+        ? '请重试或移除未完成的附件'
+        : '等待附件上传完成'
+  );
   const waiting = $derived(busy && !onStop);
   export async function focus() {
     await tick();
@@ -124,7 +159,7 @@
     append(dropped);
   }
   function send() {
-    if (!busy && !panel && ready) onSend(value, reasoning, files?.slice() ?? []);
+    if (!busy && !panel && ready && !blocked) onSend(value, reasoning, files?.slice() ?? []);
   }
   function keydown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -194,7 +229,7 @@
               out:fade={{ duration: frozen || busy ? 0 : 240 }}
             >
               {#if files?.length}
-                <FileStrip {files} paused={frozen} remove={removeFile} />
+                <FileStrip bind:this={strip} {uploads} {files} paused={frozen} remove={removeFile} />
               {/if}
               {@render attachment?.()}
             </div>
@@ -234,6 +269,32 @@
               onfocus={() => (focused = true)}
               onblur={() => (focused = false)}></textarea>
           </div>
+          {#if summary}
+            <div class="transfers" role="status">
+              {#if summary.failed || summary.cancelled}
+                <button
+                  type="button"
+                  title="定位未完成的附件"
+                  aria-label="定位未完成的附件"
+                  onclick={() => strip?.showIssue()}
+                >
+                  <CircleAlert size={14} />
+                  {summary.failed + summary.cancelled}
+                  <span class="cause">
+                    {summary.failed && summary.cancelled
+                      ? '个待处理'
+                      : summary.failed
+                        ? '个失败'
+                        : '个已取消'}
+                  </span>
+                </button>
+              {:else}
+                {#if !blocked}<Check size={14} color="var(--aui-success)" strokeWidth={2.3} />{/if}
+                <span class="verb">已上传</span>
+                <span>{summary.done}/{summary.total}</span>
+              {/if}
+            </div>
+          {/if}
           <div class="actions">
             <ThinkingLevel bind:value={reasoning} />
             {#if onDictate}
@@ -268,8 +329,8 @@
               <button
                 class="primary"
                 type="submit"
-                disabled={!ready}
-                title="发送消息"
+                disabled={!ready || blocked}
+                title={sendHint}
                 aria-label="发送消息"
               >
                 <ArrowUp size={22} strokeWidth={2.25} />
@@ -443,6 +504,39 @@
     grid-area: 1 / 1;
     z-index: 1;
   }
+  .transfers {
+    grid-area: 1 / 2;
+    height: var(--control-size);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, var(--aui-ink) 76%, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .transfers button {
+    color: var(--aui-danger);
+    width: auto;
+    height: 28px;
+    gap: 4px;
+    padding: 0 5px;
+    font-size: inherit;
+    border-radius: 8px;
+  }
+  .transfers button:focus-visible {
+    outline-offset: -2px;
+  }
+  [data-paused='false'] .transfers {
+    animation: show-summary 140ms 100ms both;
+  }
+  @keyframes show-summary {
+    from {
+      opacity: 0;
+    }
+  }
   .actions,
   button {
     display: flex;
@@ -528,7 +622,33 @@
       --gap: 2px;
     }
   }
+  @container (max-width: 315px) {
+    .transfers {
+      font-size: 11px;
+      gap: 2px;
+    }
+    .transfers button {
+      padding: 0 1px;
+      gap: 2px;
+    }
+  }
+  @container (max-width: 280px) {
+    .transfers .verb {
+      display: none;
+    }
+  }
+  @container (max-width: 265px) {
+    .transfers .cause {
+      display: none;
+    }
+    .transfers button {
+      min-width: 28px;
+    }
+  }
   @container (max-width: 242px) {
+    .transfers {
+      grid-row: 2;
+    }
     .entry,
     .entry.expanded {
       height: auto;

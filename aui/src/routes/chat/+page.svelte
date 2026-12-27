@@ -9,11 +9,13 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import { simulatedUploader, uploadExample } from './uploads.js';
   import { createRunner } from './runner.js';
   import { scenes, sceneIds, type SceneId } from './scenes.js';
   import Waves from '@lucide/svelte/icons/waves';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import {
+    createAttachmentUploads,
     streamEffects,
     streamSpeeds,
     type ReasoningLevel,
@@ -107,6 +109,8 @@
     more.style.visibility = '';
   }
   const chats = $state([conversation()]);
+  // Drafts keep transferring when the visible composer switches conversations.
+  const uploads = createAttachmentUploads(() => chats.flatMap((c) => c.files), simulatedUploader());
   let current = $state(0);
   const chat = $derived(chats[current]);
   const last = $derived(chat.turns.at(-1));
@@ -217,7 +221,10 @@
     streamSpeed = streamSpeeds.find((rate) => String(rate) === page.url.searchParams.get('speed')) ?? 1;
     const demo = page.url.searchParams.get('demo');
     const selected = sceneIds.find((id) => id === demo);
-    if (demo === 'voice') {
+    if (demo === 'upload') {
+      void goto('/chat', { shallow: true, replace: true, state: page.state });
+      chat.files = uploadExample();
+    } else if (demo === 'voice') {
       // Opening the panel never starts capture or the simulated conversation.
       void goto('/chat', { shallow: true, replace: true, state: page.state });
       capture = 'voice';
@@ -315,6 +322,7 @@
           {motif}
           {onVoiceTurn}
           bind:files={chat.files}
+          {uploads}
           {busy}
           {submitted}
           {send}
@@ -362,7 +370,7 @@
   </main>
 
   <footer>
-    <span>本地模拟回复，刷新即清空</span>
+    <span>{chat.files.length ? '本地模拟上传，文件不离开浏览器' : '本地模拟回复，刷新即清空'}</span>
     <label title="流式消息动效">
       <Waves size={14} aria-hidden="true" />
       {effects[streamEffect]}

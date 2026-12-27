@@ -4,13 +4,25 @@
   import FileCode from '@lucide/svelte/icons/file-code';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import FileText from '@lucide/svelte/icons/file-text';
+  import UploadControl from './UploadControl.svelte';
+  import type { AttachmentUploads } from '../attachmentUploads.svelte.js';
   import X from '@lucide/svelte/icons/x';
 
   let {
     file,
     draft = false,
-    single = false
-  }: { file: File; draft?: boolean; single?: boolean } = $props();
+    single = false,
+    uploads,
+    paused = false
+  }: {
+    file: File;
+    draft?: boolean;
+    single?: boolean;
+    uploads?: AttachmentUploads;
+    paused?: boolean;
+  } = $props();
+  const transfer = $derived(uploads?.get(file));
+  const unresolved = $derived(!!transfer && transfer.status !== 'complete');
   let url = $state('');
   let failed = $state(false);
   let open = $state(false);
@@ -98,7 +110,7 @@
     </button>
   </dialog>
 {:else if audio && !failed}
-  <div class="audio" title={file.name}>
+  <div class={['audio', { unresolved }]} title={file.name} inert={unresolved}>
     {#if url}<audio
         controls
         preload="metadata"
@@ -108,14 +120,29 @@
       ></audio>{/if}
   </div>
 {:else if draft}
-  <div class="file draft aui-interaction" title={file.name}>{@render details()}</div>
+  <div class={['file draft aui-interaction', { unresolved }]} title={file.name}>{@render details()}</div>
 {:else}
   <a class="file aui-interaction" href={url} download={file.name} title={'下载 ' + file.name}>
     {@render details()}
   </a>
 {/if}
 
+{#if transfer && uploads}
+  <UploadControl
+    {uploads}
+    {file}
+    {transfer}
+    {paused}
+    mode={failed ? 'document' : image ? 'image' : audio ? 'audio' : 'document'}
+  />
+{/if}
+
 <style>
+  .unresolved .symbol,
+  .unresolved small,
+  .unresolved audio {
+    visibility: hidden;
+  }
   .photo,
   .viewer button {
     display: grid;
@@ -198,6 +225,9 @@
     background: color-mix(in srgb, CanvasText 5%, var(--aui-panel));
     border-radius: 13px;
     line-height: 1.35;
+  }
+  .file.draft .meta {
+    min-width: min(56px, 100%);
   }
   .file.draft {
     width: auto;

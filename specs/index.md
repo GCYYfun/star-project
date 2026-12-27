@@ -80,6 +80,7 @@
 | [P-0024 输入栏布局](proposals/P-0024-aui-composer-layout.md) · accepted | [RFC-AUI-0017 内容与空间](domains/aui/rfcs/RFC-0017.md) · accepted | [ADR-AUI-0017 单行与展开](domains/aui/adrs/ADR-0017.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B14，新增 A36 |
 | [P-0024 输入栏过渡](proposals/P-0024-aui-composer-layout.md) · accepted | [RFC-AUI-0018 编辑连续性](domains/aui/rfcs/RFC-0018.md) · accepted | [ADR-AUI-0018 文字与占位](domains/aui/adrs/ADR-0018.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B14，新增 A37 |
 | [P-0025 多附件输入](proposals/P-0025-aui-attachments.md) · accepted | [RFC-AUI-0019 多附件交互](domains/aui/rfcs/RFC-0019.md) · accepted | [ADR-AUI-0019 文件列表](domains/aui/adrs/ADR-0019.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B7、B14，新增 A38–A39 |
+| [P-0026 附件上传](proposals/P-0026-aui-uploads.md) · accepted | [RFC-AUI-0020 传输边界](domains/aui/rfcs/RFC-0020.md) · accepted | [ADR-AUI-0020 逐文件上传](domains/aui/adrs/ADR-0020.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B7、B14、B15，新增 A40–A42 |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

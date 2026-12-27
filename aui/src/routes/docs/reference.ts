@@ -62,11 +62,13 @@ const notes = {
     value: '通过 bind:value 同步草稿。高度随内容和可用宽度变化，发送后由应用清空',
     reasoning: '下一轮思考程度，支持 bind:reasoning，默认 standard',
     placeholder: '空草稿提示文字',
-    paused: '暂停光带和图标动画。换行、增删附件时直接切换布局',
+    paused: '暂停光带与图标动画。布局和进度值直接更新，上传仍可继续',
     busy: '等待回复或等待操作结果时锁定发送',
     onStop: '等待中请求停止。省略后显示不可中断的等待状态',
     files:
       '用 bind:files 绑定 File[] 开启多选、拖入和粘贴。初始值为 []，按加入顺序预览，允许同名文件。宿主负责上传和清空',
+    uploads:
+      '可选的上传控制器。用 createAttachmentUploads(() => files, upload) 创建。逐项显示状态，保留的文件全部完成后才能发送。省略时可直接发送本地文件',
     onSend: '依次提供原文、思考程度和本轮文件列表快照。可单独发送附件。无内容时不可触发',
     onDictate: '显示听写图标并向应用请求开始听写',
     onVoice: '草稿为空时用语音对话代替发送',
@@ -712,6 +714,8 @@ export function relatedExamples(entry: Doc) {
       label: scene.name + (entry.series ? ' · ' + avatarSeriesLabels[entry.series] : ''),
       href: familyHref(scene, entry)
     });
+  if (entry.name === 'ChatComposer')
+    links.push({ label: '模拟上传', href: '/agent-input?component=chat-composer&preset=upload' });
   if (entry.chat)
     links.push({
       label: '在 Chat 中体验',

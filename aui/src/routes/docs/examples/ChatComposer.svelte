@@ -1,25 +1,56 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { ChatComposer, Dictation, VoiceMode, thinkingLevels, type ReasoningLevel } from '#lib';
+  import {
+    ChatComposer,
+    Dictation,
+    VoiceMode,
+    thinkingLevels,
+    createAttachmentUploads,
+    type AttachmentUploader,
+    type ReasoningLevel
+  } from '#lib';
 
   let {
     paused,
-    initial = 'empty'
-  }: { paused?: boolean; initial?: 'empty' | 'draft' | 'attachments' | 'sending' } = $props();
+    initial = 'upload'
+  }: { paused?: boolean; initial?: 'empty' | 'draft' | 'attachments' | 'upload' | 'sending' } = $props();
   const prompt = '明天上午有哪些空闲时段？';
   let composer = $state<ReturnType<typeof ChatComposer>>();
-  let files = $state<File[]>(
-    untrack(() =>
-      initial === 'attachments'
-        ? [
-            new File(['# 项目计划\n\n整理访谈记录，确认下一轮排期。'], '项目计划.md', {
-              type: 'text/markdown'
-            }),
-            new File(['事项,日期\n原型评审,周二\n体验测试,周四'], '排期.csv', { type: 'text/csv' })
-          ]
-        : []
-    )
-  );
+  const simulate = untrack(() => initial === 'upload');
+  const sample = untrack(() => initial === 'attachments' || simulate)
+    ? [
+        new File(['# 夏日特刊\n\n排版、配图和校对。'], '项目计划.md', { type: 'text/markdown' }),
+        new File(['事项,日期\n封面,周一\n校对,周五'], '排期.csv', { type: 'text/csv' })
+      ]
+    : [];
+  if (simulate) sample.push(new File(['{"width":1280}'], '封面.json', { type: 'application/json' }));
+  let files = $state<File[]>(sample);
+
+  // 替换为应用的上传请求。这里让第二份示例文件在第一次传输时失败。
+  const upload: AttachmentUploader = (file, { report, signal, attempt }) =>
+    new Promise((resolve, reject) => {
+      let step = 0;
+      const count = attempt > 1 ? 22 : 32 + Math.max(0, sample.indexOf(file)) * 14;
+      const timer = window.setInterval(() => {
+        step++;
+        if (file === sample[1] && attempt === 1 && step === 25) {
+          clearInterval(timer);
+          reject(new Error('示例连接中断'));
+        } else if (step >= count) {
+          clearInterval(timer);
+          resolve();
+        } else report(step / count);
+      }, 100);
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearInterval(timer);
+          reject(signal.reason);
+        },
+        { once: true }
+      );
+    });
+  const uploads = simulate ? createAttachmentUploads(() => files, upload) : undefined;
   let value = $state(untrack(() => (initial === 'draft' ? prompt : '')));
   let reasoning = $state<ReasoningLevel>('standard');
   let mode = $state<'text' | 'dictation' | 'voice'>('text');
@@ -87,6 +118,7 @@
   bind:value
   bind:reasoning
   bind:files
+  {uploads}
   {busy}
   {paused}
   onSend={send}

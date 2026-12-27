@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     ChatComposer,
+    type AttachmentUploads,
     type ChatComposerProps,
     type ReasoningLevel,
     type XingLingTone,
@@ -8,6 +9,8 @@
   } from '#lib';
   import { tick } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+  import { uploadExample } from './uploads.js';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import SpeechPanel from './SpeechPanel.svelte';
   import { usePreferences } from '../preferences.svelte.js';
@@ -22,6 +25,7 @@
     motif,
     onVoiceTurn,
     files = $bindable(),
+    uploads,
     busy,
     submitted,
     send,
@@ -34,6 +38,7 @@
     motif: XingLingMotif;
     onVoiceTurn: (spoken: string) => string;
     files: File[];
+    uploads: AttachmentUploads;
     busy: boolean;
     submitted?: boolean;
     send: ChatComposerProps['onSend'];
@@ -100,6 +105,7 @@
   paused={prefs.paused}
   panel={capture !== 'text' ? panel : undefined}
   bind:files
+  {uploads}
   onAttach={showPicker}
   onDictate={() => (capture = 'dictation')}
   onVoice={() => (capture = 'voice')}
@@ -126,6 +132,17 @@
     }}
   >
     <Mic size={17} />录制语音
+  </button>
+  <button
+    type="button"
+    title="同时模拟三个附件上传，其中一项首次失败"
+    onclick={() => {
+      picker.hidePopover();
+      files = [...files, ...uploadExample()];
+      void focus();
+    }}
+  >
+    <CloudUpload size={17} />模拟多附件上传
   </button>
 </div>
 

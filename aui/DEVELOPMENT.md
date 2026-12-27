@@ -76,6 +76,7 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 - 输入栏默认只有一行。文字放不下、按 Shift+Enter 或添加附件后，编辑区移到操作行上方。长文在框内滚动，删减内容或移除附件后自动收回。可以在展开过程中直接删回上一行，光标会跟随草稿移动。暂停动效后立即完成布局切换。
 - 点击右下角的档位名称切换思考程度。麦克风用于听写，确认后把文字插入草稿。空输入时点声波图标进入语音对话。输入文字或添加附件后，同一位置换成发送箭头。语音对话独立成轮，可以打断。开始识别需要浏览器支持本机中文识别，朗读只使用本机中文语音。两种入口都能选择不使用设备的示例。录音入口在加号菜单里。
 - 在加号菜单点「添加图片或文件」可一次多选，也可将文件拖入输入栏或粘贴剪贴板中的图片和文件。点击缩略图查看大图，按 Escape 关闭。附件过多时用滚动或两侧箭头浏览。切换对话会保留各自的草稿，发送后可以在消息中查看图片、播放音频或下载文件。Chat 只在本页保留这些文件，刷新后清空。
+- 在加号菜单点「模拟多附件上传」，或直接打开[上传示例](http://127.0.0.1:5190/chat?demo=upload)。三个附件会同时开始，排期.csv 首次失败。点进度环取消单项，点回转箭头重试，点右上角的 × 移除。点加号旁的异常数量可定位到未完成项。上传期间可继续编辑或切换会话，所有保留项完成后仍需主动发送。用户选入的文件只在本页模拟进度。
 - 在 Chat 底部切换文字动效与速度，回复途中可调到 0.5× 至 2×。[慢速淡入示例](http://127.0.0.1:5190/chat?demo=stream&effect=fade&speed=0.75)使用 0.75×。打开[流式消息](http://127.0.0.1:5190/docs/streaming-message)可对比同一句话的五种效果。偏好减少动态时可用右上角的播放按钮开启预览。
 
 回复来自本地示例。图片和录音不会上传。消息和草稿只保留在当前页面，离开或刷新后清空。
@@ -157,7 +158,7 @@ pnpm add aui@file:../../../aui
 
 | 导出 | 常用输入和操作 |
 | --- | --- |
-| [ChatComposer](src/lib/ChatComposer.svelte) | 绑定 `value` 与 `reasoning`，按需用 `bind:files` 绑定初始为 `[]` 的 `File[]`。`onSend(text, reasoning, files)` 提供本轮快照，由应用处理传输和清空。自定义加号菜单可调用实例的 `chooseFiles()`。自定义预览仍用 `attachment`，移除后传 `undefined`。 |
+| [ChatComposer](src/lib/ChatComposer.svelte) | 绑定 `value` 与 `reasoning`，按需用 `bind:files` 绑定初始为 `[]` 的 `File[]`。`onSend(text, reasoning, files)` 提供本轮快照，由应用处理传输和清空。传入可选的 `uploads` 即启用逐项进度和发送前检查。自定义加号菜单可调用实例的 `chooseFiles()`。自定义预览仍用 `attachment`，移除后传 `undefined`。 |
 | [ThinkingLevel](src/lib/ThinkingLevel.svelte) | 用 `bind:value` 选择下一轮的思考程度。 |
 | [Dictation](src/lib/Dictation.svelte) | 宿主提供识别结果，经确认后用 `onConfirm` 将文本交给草稿。 |
 | [VoiceMode](src/lib/VoiceMode.svelte) | 宿主控制聆听、思考、回复、中断和结束。 |
@@ -193,6 +194,15 @@ pnpm add aui@file:../../../aui
 | [MagneticUI](src/lib/MagneticUI.svelte) | `x`、`y` 为 0 到 1，另可传磁极、角度与强度。 |
 | [VoicePosition](src/lib/VoicePosition.svelte) | `angle` 为角度，`distance` 的单位为米，`level` 为音量。 |
 | [MoodRecognition](src/lib/MoodRecognition.svelte) | 传入 `mood`、`score` 和归一化坐标 `x`、`y`。 |
+
+## 上传接入
+
+[可运行用法](src/routes/docs/examples/ChatComposer.svelte)与[组件预设](http://127.0.0.1:5190/agent-input?component=chat-composer&preset=upload)演示了上传与失败恢复。省略 `uploads` 时沿用仅绑定文件的行为。
+
+1. 在 Svelte 组件初始化时调用 `createAttachmentUploads(() => files, upload)`，将结果传给 `ChatComposer`。文件按对象身份区分。Chat 在页面级读取所有会话的草稿文件，不包含历史消息。
+2. 实现 `AttachmentUploader`。每次尝试接收文件和 `{ signal, report, attempt }`。将取消信号接入实际请求，按已传字节占比调用 `report`。服务端确认后完成 Promise，失败时拒绝。上传凭据、返回的文件标识和服务器清理由业务应用管理。
+3. 用 `uploads.get(file)` 读取 `uploading`、`complete`、`failed` 或 `cancelled`，控制器尚未登记时返回 `undefined`。用 `cancel(file)` 中断当前尝试，`retry(file)` 只重新发起失败或已取消项。移除与销毁会中止活动请求，旧尝试的进度与结果将被忽略。
+4. `onSend` 仍接收原文、思考程度和文件快照。宿主决定提交时机并清空草稿。示例仅在浏览器里计时，不会向网络传输文件。
 
 ## 模拟演示
 

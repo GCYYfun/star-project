@@ -31,7 +31,7 @@ type Reference = {
   description: string;
   demo: FamilySlug;
   series?: 'xingling';
-  chat?: import('../chat/scenes.js').SceneId | 'home';
+  chat?: import('../chat/scenes.js').SceneId | 'home' | 'upload';
   controlFor?: DocName;
   assets?: boolean;
   dark?: boolean;
@@ -48,8 +48,8 @@ const entries = {
     ...role('input'),
     label: '消息输入框',
     description:
-      '短消息与操作共用一行，换行或添加附件时平滑展开。点加号多选图片和文件，也可拖入或粘贴到输入框。左右浏览附件，点击图片放大，逐项移除。示例仅在本页预览。',
-    chat: 'home'
+      '输入栏随文字和附件展开。可多选、拖入或粘贴文件。示例并行模拟上传，排期.csv 首次会失败。点进度环取消，点回转箭头重试，或移除该项。所有保留附件就绪后即可发送。',
+    chat: 'upload'
   },
   ThinkingLevel: {
     ...role('input'),

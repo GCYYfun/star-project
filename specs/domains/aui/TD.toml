@@ -195,3 +195,18 @@ tests = ["tests/web/aui.test.mjs::chat collects picked dropped and pasted files 
 method = "用窄屏和桌面宽度检查溢出浏览、增删中间项及最后一项的过渡。对照文档示例、分发类型与减少动态行为。"
 requirements = ["P-0025/R2", "P-0025/R3"]
 tests = ["tests/web/aui.test.mjs::composer previews move by file and stay reachable on narrow screens", "tests/web/aui.test.mjs::composer moves the live editor and attachment space continuously"]
+
+[A40]
+method = "在 Chat 加入并发上传示例，观察数值、布局、取消和首轮失败，核对回车、重试和发送快照。"
+requirements = ["P-0026/R1", "P-0026/R2", "P-0026/R3"]
+tests = ["tests/web/aui.test.mjs::chat uploads independently and requires explicit send after retry"]
+
+[A41]
+method = "切换会话再回到草稿，移除上传项。在独立使用方延迟进度与回执并核对取消和销毁。"
+requirements = ["P-0026/R1", "P-0026/R2"]
+tests = ["tests/web/aui.test.mjs::chat preserves upload attempts across drafts", "tests/web/aui.test.mjs::upload controller ignores late progress and settlements"]
+
+[A42]
+method = "在窄屏预设和文档预览检查失败定位、重试、减少动态、重置与接入代码。"
+requirements = ["P-0026/R2", "P-0026/R3"]
+tests = ["tests/web/aui.test.mjs::composer documents accessible concurrent uploads and recovery"]

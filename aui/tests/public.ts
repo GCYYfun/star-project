@@ -123,8 +123,24 @@ export const code: CodeResultProps = { code: '<button>Submit</button>', wrap: tr
 // @ts-expect-error Results require both a user-visible label and a link.
 export const badResult: SourceListProps = { items: [{ href: '/docs' }] };
 
-import type { ActionState, ActionRequestProps, ChatComposerProps, TaskPlanProps } from 'aui';
+import type {
+  AttachmentUploader,
+  AttachmentUploads,
+  ActionState,
+  ActionRequestProps,
+  ChatComposerProps,
+  TaskPlanProps
+} from 'aui';
 
+export const transport: AttachmentUploader = async (file, { signal, attempt, report }) => {
+  if (signal.aborted || attempt < 1) return;
+  report(file.size ? 0.5 : 1);
+  // @ts-expect-error Progress is a fraction, not a formatted label.
+  report('50%');
+};
+export function bindUploads(uploads: AttachmentUploads): ChatComposerProps['uploads'] {
+  return uploads;
+}
 export const composer: ChatComposerProps = {
   reasoning: 'standard',
   files: [],

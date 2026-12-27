@@ -35,6 +35,20 @@
   {#if entry.name === 'XingLingAvatar'}<XingLingDesign />{/if}
   <section id="usage">
     <h2>用法</h2>
+    {#if entry.name === 'ChatComposer'}
+      <p class="note">
+        用 <code>bind:files</code> 保存草稿附件。可选的 <code>createAttachmentUploads</code> 接收文件列表的读取函数和上传函数。多会话应用可在页面级传入所有草稿文件，切换预览时会继续上传。
+      </p>
+      <p class="note">
+        上传函数接收 <code>file</code> 和 <code>{'{ signal, report, attempt }'}</code>。用
+        <code>report</code>
+        上报 0 到 1 的进度，将 <code>signal</code> 交给实际请求。服务端确认后兑现
+        Promise，失败时拒绝。重试会获得新的信号，<code>attempt</code> 从 1 递增。
+      </p>
+      <p class="note">
+        取消会保留文件，移除会清理该项。全部就绪后需主动发送。示例仅在本页模拟，点重置可重放。
+      </p>
+    {/if}
     {#if entry.assets}<p class="note">
         请将 <code>/images/</code> 下的示例路径替换为应用自己的图片地址。
       </p>{/if}

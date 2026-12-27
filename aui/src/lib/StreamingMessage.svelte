@@ -10,6 +10,7 @@
   export type StreamingMessageProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
     /** The entire received prefix, including newlines. Rendered literally. */
     text: string;
+    effect?: 'typewriter' | 'fade';
     status?: StreamStatus;
     statusLabel?: string;
     paused?: boolean;
@@ -18,8 +19,10 @@
 
 <script lang="ts">
   import { stopped } from './internal/motion.svelte.js';
+  import StreamFade from './internal/StreamFade.svelte';
   let {
     text,
+    effect = 'typewriter',
     status = 'streaming',
     statusLabel,
     paused,
@@ -31,7 +34,10 @@
 
 <div {...attrs} class={['stream', className]} data-stream={status}>
   <div class="text" aria-busy={writing} aria-live="off">
-    {text}{#if writing}<i aria-hidden="true" class={{ still: stopped(paused) }}></i>{/if}
+    {#if effect === 'fade'}<StreamFade
+        {text}
+        still={stopped(paused) || status === 'stopped' || status === 'error'}
+      />{:else}{text}{/if}{#if writing}<i aria-hidden="true" class={{ still: stopped(paused) }}></i>{/if}
   </div>
   <span role="status" class={{ hidden: writing || status === 'complete' }}>
     {statusLabel ?? states[status]}

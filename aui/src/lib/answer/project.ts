@@ -1,4 +1,6 @@
 import {
+  chatAnswerVersion,
+  type AnswerVersion,
   freeze,
   limits,
   validKey,
@@ -63,6 +65,19 @@ export function formatValue(value: number, unit?: string) {
   return String(Number(value.toPrecision(15))) + (unit ? ' ' + unit : '');
 }
 
+function metric(value: number, unit: string | undefined, version: AnswerVersion) {
+  // Don't hide an exact slider reading. Long computed fractions get a short,
+  // explicitly approximate value in both the chart and its text projection.
+  if (version === chatAnswerVersion && Number.isFinite(value)) {
+    const n = Number(value.toPrecision(15));
+    if (n !== Number(n.toFixed(6))) {
+      const short = Number(Math.abs(n) < 1 ? n.toPrecision(4) : n.toFixed(4));
+      if (short !== n) return '≈ ' + formatValue(short, unit);
+    }
+  }
+  return formatValue(value, unit);
+}
+
 function time(minutes: number) {
   return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 }
@@ -76,9 +91,11 @@ const notices = {
 export function project(
   block: AnswerBlock,
   resources: ReturnType<typeof bindResources>,
-  values: Values
+  values: Values,
+  version: AnswerVersion
 ): AnswerItem {
   switch (block.type) {
+    case 'bars':
     case 'text':
       return block;
     case 'notice':
@@ -91,7 +108,7 @@ export function project(
       return {
         type: 'metric',
         label: block.label,
-        display: formatValue(evaluate(block.value, values), block.unit)
+        display: metric(evaluate(block.value, values), block.unit, version)
       };
     case 'plot': {
       const { label, domain, range, value } = block;
@@ -132,6 +149,11 @@ export function project(
 
 export function describe(item: AnswerItem): string {
   switch (item.type) {
+    case 'bars':
+      return [
+        item.label,
+        ...item.items.map((row) => row.label + '  ' + formatValue(row.value, item.unit))
+      ].join('\n');
     case 'text':
       return item.text;
     case 'notice':

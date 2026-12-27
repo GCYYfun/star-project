@@ -2,7 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build } from 'vite';
-import { answerFrameSchema, createAnswerPrompt, streamAnswer } from 'aui/answer';
+import {
+  answerFrameSchema,
+  chatAnswerVersion,
+  chatAnswerFrameSchema,
+  createAnswerPrompt,
+  streamAnswer
+} from 'aui/answer';
 
 // Build against the public package exports. No preview app or live model is required.
 const destination = resolve('.svelte-kit/answer-sdk');
@@ -54,7 +60,9 @@ write(
 write('ANSWER.md', read('ANSWER.md'));
 write('AnswerLab.svelte', read('examples/answer/AnswerLab.svelte'));
 write('agent-instructions.txt', prompt + '\n');
+write('agent-instructions-v2.txt', createAnswerPrompt({}, chatAnswerVersion) + '\n');
 write('aui-1.schema.json', JSON.stringify(answerFrameSchema, null, 2) + '\n');
+write('aui-2.schema.json', JSON.stringify(chatAnswerFrameSchema, null, 2) + '\n');
 write('example.ndjson', frames.map((frame) => JSON.stringify(frame)).join('\n') + '\n');
 write(
   'answer-demo.html',

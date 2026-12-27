@@ -85,3 +85,23 @@ tests = ["tests/web/aui-answer.test.mjs::packaged renderer hydrates and rejects 
 method = "在窄屏和减少动态时用键盘改选示例时段，核对简答、比较、预览邀请和多图复制，不产生外部操作。"
 requirements = ["P-0021/R2", "P-0021/R3"]
 tests = ["tests/web/aui-answer.test.mjs::chat composes pictures and host supplied choices in reading order"]
+
+[A39]
+method = "单独启动回环宿主。用可审计的模型流贯穿真实 SWP 提供方和调用方，观察指令、问题、来源、历史、增量和页面操作。按 LIVE.md 独立抽验真实推理。"
+requirements = ["P-0024/R1", "P-0024/R2"]
+tests = ["tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups"]
+
+[A40]
+method = "拒绝异源和非文本，强制模型中断并停止、重试，核对进程关闭、动作编号、状态与历史。"
+requirements = ["P-0024/R1", "P-0024/R2"]
+tests = ["tests/web/aui-live.test.mjs::live chat rejects foreign requests and isolates failed or stopped actions"]
+
+[A41]
+method = "独立 SDK 编译分片，核对版本隔离、无效条目和上限。再核对页面零基线与投影。"
+requirements = ["P-0024/R2"]
+tests = ["tests/web/aui-live.test.mjs::comparison frames validate bounds and keep the original contract", "tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups"]
+
+[A42]
+method = "抓取文字与面板的实际动画，核对输入焦点、停止、暂停、历史重挂及减少动态时的动画与页面文本。"
+requirements = ["P-0024/R3"]
+tests = ["tests/web/aui-live.test.mjs::new answer fragments animate without replaying controls or blocking input"]

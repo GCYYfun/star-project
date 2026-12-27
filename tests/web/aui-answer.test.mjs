@@ -446,7 +446,9 @@ test('offline SDK example replays frames and preserves input without a server', 
   const file = (name) => resolve(cwd, '.svelte-kit/answer-sdk', name);
   const contents = (name) => readFileSync(file(name), 'utf8').trimEnd();
   assert.equal(contents('agent-instructions.txt'), sdk.createAnswerPrompt());
+  assert.equal(contents('agent-instructions-v2.txt'), sdk.createAnswerPrompt({}, sdk.chatAnswerVersion));
   assert.deepEqual(JSON.parse(contents('aui-1.schema.json')), sdk.answerFrameSchema);
+  assert.deepEqual(JSON.parse(contents('aui-2.schema.json')), sdk.chatAnswerFrameSchema);
   const reader = new sdk.AnswerRuntime('external-reader');
   let changed;
   for (const line of contents('example.ndjson').split('\n')) {

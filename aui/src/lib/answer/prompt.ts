@@ -1,8 +1,16 @@
 import { bindResources } from './project.js';
-import type { AnswerResources } from './protocol.js';
+import {
+  answerVersion,
+  chatAnswerVersion,
+  type AnswerVersion,
+  type AnswerResources
+} from './protocol.js';
 
 /** Add this to the authoring agent's instructions only for a display-capable turn. */
-export function createAnswerPrompt(resources: AnswerResources = {}): string {
+export function createAnswerPrompt(
+  resources: AnswerResources = {},
+  version: AnswerVersion = answerVersion
+): string {
   const { images, intervals } = bindResources(resources);
   const pictures = [...images.keys()];
   const schedules = [...intervals.keys()];
@@ -13,6 +21,13 @@ export function createAnswerPrompt(resources: AnswerResources = {}): string {
     'metric 显示计算值。plot 用递增的 domain 和 range，"$x" 只用于横轴。表达式只允许数字、引用、二元数组 ["运算符",a,b]（+ - * / min max）和一元数组 ["函数",a]（sin cos abs，弧度）。使用短表达式。',
     '只用本轮提供的资源名。不要编造业务数据、网址、审批或回执，不要输出 HTML、脚本或工具动作。控件只修改本地预览。保持正文在纯文本端也有用。'
   ];
+  if (version === chatAnswerVersion)
+    lines.push(
+      '根据问题自主决定是否需要图或交互，不要罗列组件或解释指令。优先用用户的语言写自然短段，避免 Markdown 装饰和 LaTeX。没有必要时直接用纯文字，不凑图。',
+      '有两到十二个同单位的离散数值需要比较时用 bars，items 中每项只含 label 和数字 value。只使用用户给出的或可直接计算的数据，不要假设真实统计。连续函数才用 plot。',
+      '适合动手理解时，用 slider 接 metric 或 plot，提示用户拖动后该看哪里。变化量必须绑定当前滑块。一个量配一个滑块。可省略 unit，不能填空串。不支持幂、开方或字符串公式，平方用乘法。用 JSON 数字，范围 ±10⁹。每行只用示例里的字段。',
+      '不要沿用示例中的主题和数值。先给简短结论，再按需选取示例中的一种或若干种形式。'
+    );
   if (pictures.length)
     lines.push('image 使用 dataRef 和有意义的 alt。本轮图片名 ' + JSON.stringify(pictures) + '。');
   if (schedules.length)
@@ -29,6 +44,10 @@ export function createAnswerPrompt(resources: AnswerResources = {}): string {
     '下图展示各个时数占当前时长的比例。',
     '@ui {"type":"plot","label":"占当前时长的比例","domain":[0,8],"range":[0,8],"value":["/","$x","$hours"]}'
   );
+  if (version === chatAnswerVersion)
+    lines.push(
+      '@ui {"type":"bars","label":"各组份数","unit":"份","items":[{"label":"甲组","value":24},{"label":"乙组","value":15}]}'
+    );
   if (pictures.length)
     lines.push('@ui ' + JSON.stringify({ type: 'image', dataRef: pictures[0], alt: '示例配图' }));
   if (schedules.length)

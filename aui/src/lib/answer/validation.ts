@@ -4,6 +4,8 @@ import {
   validKey,
   validText,
   limits,
+  chatAnswerVersion,
+  type AnswerVersion,
   type AnswerDeclaration,
   type AnswerSlider
 } from './protocol.js';
@@ -69,12 +71,23 @@ function label(v: unknown, length = 120) {
 }
 
 /** Only commit an id to the caller's (possibly tentative) registry after the entire declaration passes. */
-export function declare(v: unknown, controls: Controls): v is AnswerDeclaration {
+export function declare(v: unknown, controls: Controls, version: AnswerVersion): v is AnswerDeclaration {
   if (!record(v)) return false;
   if (v.type === 'image') return keys(v, 'type dataRef alt') && validKey(v.dataRef) && label(v.alt, 300);
   if (!label(v.label) || ('unit' in v && !label(v.unit, 24))) return false;
   if ('id' in v && (!validKey(v.id) || v.id === 'x' || controls.has(v.id))) return false;
   switch (v.type) {
+    case 'bars':
+      return (
+        version === chatAnswerVersion &&
+        keys(v, 'type label unit items') &&
+        Array.isArray(v.items) &&
+        v.items.length >= 2 &&
+        v.items.length <= limits.bars &&
+        Array.from(v.items).every(
+          (row) => record(row) && keys(row, 'label value') && label(row.label, 48) && scalar(row.value)
+        )
+      );
     case 'slider': {
       if (
         !keys(v, 'type id label min max step initial unit') ||

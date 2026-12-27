@@ -1,4 +1,11 @@
-import { answerVersion, freeze, limits, type AnswerStatus } from './protocol.js';
+import {
+  answerVersion,
+  chatAnswerVersion,
+  freeze,
+  limits,
+  type AnswerVersion,
+  type AnswerStatus
+} from './protocol.js';
 
 type Schema = Record<string, unknown>;
 const string = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
@@ -59,15 +66,37 @@ const definitions = {
   }
 };
 
-function schema(status?: AnswerStatus): Schema {
+const bars = block(
+  'bars',
+  {
+    label,
+    items: {
+      type: 'array',
+      minItems: 2,
+      maxItems: limits.bars,
+      items: {
+        type: 'object',
+        required: ['label', 'value'],
+        properties: { label: string(48), value: scalar },
+        additionalProperties: false
+      }
+    }
+  },
+  { unit }
+);
+
+function schema(status?: AnswerStatus, version: AnswerVersion = answerVersion): Schema {
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $defs: definitions,
+    $defs:
+      version === answerVersion
+        ? definitions
+        : { ...definitions, block: { oneOf: [...definitions.block.oneOf, bars] } },
     type: 'object',
     additionalProperties: false,
     required: ['version', 'answerId', 'revision', 'status', 'blocks'],
     properties: {
-      version: { const: answerVersion },
+      version: { const: version },
       answerId: { ...string(128), pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$' },
       revision: { type: 'integer', minimum: 1 },
       status: status ? { const: status } : { enum: ['streaming', 'complete', 'stopped', 'error'] },
@@ -81,14 +110,23 @@ function schema(status?: AnswerStatus): Schema {
   };
 }
 
-export const answerFrameSchema: Schema = freeze({
-  ...schema(),
-  if: { properties: { status: { const: 'streaming' } } },
-  then: { properties: { blocks: { type: 'array', minItems: 1 } } }
-});
+function frameSchema(version: AnswerVersion): Schema {
+  return freeze({
+    ...schema(undefined, version),
+    if: { properties: { status: { const: 'streaming' } } },
+    then: { properties: { blocks: { type: 'array', minItems: 1 } } }
+  });
+}
+export const answerFrameSchema = frameSchema(answerVersion);
+export const chatAnswerFrameSchema = frameSchema(chatAnswerVersion);
 
 /** Use only on a new SWP capability or revision. Each outcome carries a delta. */
 export const answerContract = freeze({
   update: { mode: 'delta' as const, schema: schema('streaming') },
   output_schema: schema('complete')
+});
+
+export const chatAnswerContract = freeze({
+  update: { mode: 'delta' as const, schema: schema('streaming', chatAnswerVersion) },
+  output_schema: schema('complete', chatAnswerVersion)
 });

@@ -1,5 +1,7 @@
 import {
   answerVersion,
+  checkVersion,
+  type AnswerVersion,
   freeze,
   limits,
   validAnswerId,
@@ -14,6 +16,7 @@ const marker = '@ui ';
 /** Append-only compiler for a single answer. Prose can stream even before its first newline. */
 export class AnswerCompiler {
   readonly #id: string;
+  readonly #version: AnswerVersion;
   readonly #controls: Controls = new Map();
   #revision = 0;
   #done = false;
@@ -26,9 +29,10 @@ export class AnswerCompiler {
   #fence = '';
   #blocks: AnswerBlock[] = [];
 
-  constructor(answerId: string) {
+  constructor(answerId: string, version: AnswerVersion = answerVersion) {
     if (!validAnswerId(answerId)) throw new TypeError('Invalid answer id');
     this.#id = answerId;
+    this.#version = checkVersion(version);
   }
 
   push(delta: string): AnswerFrame | null {
@@ -69,7 +73,7 @@ export class AnswerCompiler {
     const blocks = this.#blocks;
     this.#blocks = [];
     return freeze({
-      version: answerVersion,
+      version: this.#version,
       answerId: this.#id,
       revision: ++this.#revision,
       status,
@@ -100,7 +104,10 @@ export class AnswerCompiler {
           // Recover at the next line. Do not echo untrusted declarations into the UI.
         }
       }
-      if (declare(block, this.#controls) && (block.type !== 'plot' || ++this.#plots <= limits.plots)) {
+      if (
+        declare(block, this.#controls, this.#version) &&
+        ((block.type !== 'plot' && block.type !== 'bars') || ++this.#plots <= limits.plots)
+      ) {
         this.#blocks.push(block);
       } else {
         this.#blocks.push({ type: 'notice', reason: 'invalid' });

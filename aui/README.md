@@ -21,6 +21,8 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 ### [AUI Chat](http://127.0.0.1:5190/chat)
 
+体验真实问答请看[真实模型与 SWP 接入](LIVE.md)。在完整工作区运行 `pnpm --dir aui chat:live`，打开 [127.0.0.1:5198/chat](http://127.0.0.1:5198/chat)。自由提问时，模型选择文字、配图、条形图、函数曲线或可操作的控件。下面的普通预览继续使用本地示例。
+
 [回答 SDK 与 aui/1 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
 
 执行 `pnpm --dir aui sdk:answer`，在 `aui/.svelte-kit/answer-sdk/` 获取安装包、Agent 提示、JSON Schema、示例帧和[独立使用方](examples/answer/README.md)。直接打开其中的 `answer-demo.html`，可离线逐帧接收回答、编辑声明并对照文字结果。

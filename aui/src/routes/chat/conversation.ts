@@ -27,6 +27,7 @@ export type Call = {
 
 export type Answer = Reply & {
   phase: AgentPhase;
+  live?: { receipts: number; failure?: string };
   call?: Call;
 };
 
@@ -63,7 +64,7 @@ export function title(chat: Conversation) {
   return '新对话';
 }
 
-// Examples stay in the preview page. No message or media is sent to a model.
+// The offline runner is separate from live.ts. No examples or media go to the model.
 export function exampleReply({ text, assistant, attachment, alternate }: Turn): Reply {
   if (attachment) {
     return {

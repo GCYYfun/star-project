@@ -69,6 +69,7 @@
 | [P-0012 AUI 聊天页](proposals/P-0012-aui-chat.md) · accepted | [RFC-AUI-0004 组件与风格复用](domains/aui/rfcs/RFC-0004.md) · accepted | [ADR-AUI-0004 本地聊天预览](domains/aui/adrs/ADR-0004.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、A8 |
 | [P-0013 AUI 交互与文档](proposals/P-0013-aui-interactions.md) · accepted | [RFC-AUI-0006 对话与文档](domains/aui/rfcs/RFC-0006.md) · accepted | [ADR-AUI-0006 任务与组件索引](domains/aui/adrs/ADR-0006.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B9–B10、A10–A12 |
 | [P-0021 图文和交互回答](proposals/P-0021-aui-generative-ui.md) · accepted | [RFC-AUI-0014 生成与渲染](domains/aui/rfcs/RFC-0014.md) · accepted | [ADR-AUI-0014 回答 SDK](domains/aui/adrs/ADR-0014.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B18–B20、A34–A38 · [回答协议](../aui/ANSWER.md) |
+| [P-0024 真实 Chat](proposals/P-0024-aui-live-chat.md) · accepted | [RFC-AUI-0017 模型与动效](domains/aui/rfcs/RFC-0017.md) · accepted | [ADR-AUI-0017 增量与模型连接](domains/aui/adrs/ADR-0017.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、B21–B23、A39–A42 · [运行说明](../aui/LIVE.md) |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

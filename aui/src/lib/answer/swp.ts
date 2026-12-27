@@ -1,5 +1,13 @@
 import { AnswerCompiler } from './compiler.js';
-import { limits, record, type AnswerFrame, type AnswerResources } from './protocol.js';
+import {
+  limits,
+  record,
+  answerVersion,
+  chatAnswerVersion,
+  type AnswerVersion,
+  type AnswerFrame,
+  type AnswerResources
+} from './protocol.js';
 import type { AnswerRuntime } from './runtime.js';
 import { answerContract } from './schema.js';
 import { createAnswerPrompt } from './prompt.js';
@@ -15,12 +23,14 @@ const initialBatches = [0, 8, 16, 32, 64, 128];
 /** Use with one SWP action, reserving an optional accepted outcome and the terminal outcome. */
 export async function streamAnswer(
   action: Action,
-  source: AsyncIterable<string> | Iterable<string>
+  source: AsyncIterable<string> | Iterable<string>,
+  version: AnswerVersion = answerVersion
 ): Promise<AnswerFrame> {
-  const compiler = new AnswerCompiler(action.id);
+  const compiler = new AnswerCompiler(action.id, version);
   let buffer = '';
   let received = 0;
   let sent = 0;
+  let flushed = performance.now();
   action.signal.throwIfAborted();
   for await (const part of source) {
     action.signal.throwIfAborted();
@@ -30,14 +40,17 @@ export async function streamAnswer(
     if (received > limits.source) break;
     // Show short prose progressively too. Grow the batches so token-sized chunks don't
     // exhaust SWP's progress budget before later controls arrive.
-    const batch = initialBatches[sent] ?? 256;
-    const sentence = sent < initialBatches.length && /[。！？!?]|\.(?:\s|$)/.test(next);
-    if (sent < 30 && (buffer.length >= batch || sentence || next.includes('\n'))) {
+    const live = version === chatAnswerVersion;
+    const batch = live ? (sent < 12 ? 32 : sent < 22 ? 96 : 256) : (initialBatches[sent] ?? 256);
+    const sentence = sent < (live ? 16 : initialBatches.length) && /[。！？!?]|\.(?:\s|$)/.test(next);
+    const elapsed = live && sent < 18 && performance.now() - flushed > 140;
+    if (sent < 30 && (!sent || buffer.length >= batch || elapsed || sentence || next.includes('\n'))) {
       const frame = compiler.push(buffer);
       buffer = '';
       if (frame) {
         action.running(frame);
         sent++;
+        flushed = performance.now();
       }
     }
   }

@@ -16,6 +16,7 @@
   import { usePreferences } from '../preferences.svelte.js';
   import { assistants, isPending, type Answer, type Turn } from './conversation.js';
   import MediaPreview from './MediaPreview.svelte';
+  import AnswerStructure from './AnswerStructure.svelte';
 
   let {
     turn,
@@ -69,9 +70,12 @@
     <strong>{bot.name}</strong>
     {#if answer.phase === 'thinking'}
       <div role="status">
-        <ThinkingOrb size={20} paused={prefs.paused} aria-hidden="true" />正在思考…
+        <ThinkingOrb size={20} paused={prefs.paused} aria-hidden="true" />{answer.live?.receipts === 0
+          ? '正在连接…'
+          : '正在思考…'}
       </div>
-    {:else}
+    {/if}
+    {#if answer.phase !== 'thinking' || turn.visual}
       {#if answer.phase === 'waiting' && call}
         {#key answer}
           <PermissionRequest
@@ -104,7 +108,13 @@
       {#if call?.status === 'denied'}
         <p role="status">{answer.text}</p>
       {:else if turn.visual}
-        <AnswerView runtime={turn.visual} paused={prefs.paused} />
+        <div hidden={answer.phase === 'thinking'}>
+          <AnswerView
+            runtime={turn.visual}
+            paused={prefs.paused}
+            textOptions={answer.live?.failure ? { statusLabel: answer.live.failure } : undefined}
+          />
+        </div>
       {:else if answer.phase === 'streaming' || answer.phase === 'completed' || answer.phase === 'cancelled'}
         <StreamingMessage
           text={answer.text}
@@ -131,7 +141,7 @@
           </ImageGeneration>
         {/if}
       {/if}
-      {#if !busy && answer.phase !== 'failed'}
+      {#if !busy && (answer.phase !== 'failed' || answer.live)}
         <div class="tools">
           {#if answer.text && call?.status !== 'denied'}
             <button
@@ -156,6 +166,9 @@
             </button>
           {/if}
           {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
+          {#if answer.live && turn.visual}
+            <AnswerStructure runtime={turn.visual} receipts={answer.live.receipts} />
+          {/if}
         </div>
       {/if}
     {/if}
@@ -217,6 +230,7 @@
   .tools {
     margin: 8px 0 0 -6px;
     gap: 2px;
+    align-items: flex-start;
   }
   .icon-btn {
     width: 30px;

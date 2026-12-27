@@ -1,4 +1,4 @@
-# AUI 回答 SDK · aui/1
+# AUI 回答 SDK · aui/1 与 aui/2
 
 一轮回答可以先显示结论，再给读者一个滑块，接着画出由这个滑块控制的曲线。读者在曲线到达前改了数值，曲线第一次出现就采用新值。只读端可以直接展示同一轮的文字投影。
 
@@ -141,6 +141,42 @@ export async function ask(reader: Connection, runtime: AnswerRuntime, question: 
 调用方在发起动作前创建 runtime 并挂载视图，让进度到达时就能交互。`answerFrameSchema` 是可序列化的 JSON Schema Draft 2020-12。自定义工具可直接使用 `answerContract` 的 delta 模式和分状态 Schema。接收端复制并保留校验后的值，允许宿主把 Svelte 响应式状态中保存的帧直接传给 `receive`。
 
 `streamAnswer` 使用本次 action ID，优先发首段、开头的短句及已完成的行。随后逐渐加大每批正文的长度，为可选的 accepted 留一个位置，最多发 30 条 running，余量合入 completed。SWP 的 sequence 与回答修订分别核对。使用适配器的工具不要自行追加其他 running。取消和执行失败沿用 SWP 的非成功结果，客户端分别冻结为 stopped 和 error，业务原因由宿主保留。断线也可能意味着结果未知。
+
+## 可选的 Chat 修订 2
+
+既有入口默认保持第一版。支持新修订的双方显式选择 `chatAnswerVersion`（`aui/2`）。在同一动作内协商一次，混合版本按无效帧处理。两版共用正文、图片、时段、受限计算和交互语义。第二版增加离散数值比较和上下文参数。
+
+```ts
+import { AnswerRuntime, chatAnswerVersion, createChatAnswerTool, receiveAnswer } from 'aui/answer';
+
+const tool = createChatAnswerTool(
+  ({ instructions, history, question, signal }) =>
+    model.stream({ system: instructions, history, question, signal }),
+  () => ({ resources, instructions: '按需使用已提供的图片与示例时段。' })
+);
+// 提供方注册 tool。调用方为每次请求创建一个独立 runtime。
+const runtime = new AnswerRuntime(actionId, resources, chatAnswerVersion);
+const params = { question, assistant: 'clover', history: [] };
+const result = await reader.call('agent', 'assistant.answer', '2', 'display', params, {
+  actionId,
+  onUpdate(update) {
+    if (!receiveAnswer(runtime, update)) runtime.interrupt('error');
+  }
+});
+if (!receiveAnswer(runtime, result)) runtime.interrupt('error');
+```
+
+`createAnswerPrompt(resources, chatAnswerVersion)` 生成编写规范。宿主说明资源语义，用户文字和历史不能充当宿主指令。`assistant` 为宿主认可的短标识，`question` 最长 8192。可带最近 0–4 对 `{user, assistant}` 文字，每段最长 2048。以上长度按 UTF-16 计。宿主应根据用户可见范围生成快照，禁止把历史当作授权。自定义 SWP 工具可复用 `chatAnswerContract`。
+
+```text
+@ui {"type":"bars","label":"库存变化","unit":"箱","items":[{"label":"入库","value":20},{"label":"出库","value":-10}]}
+```
+
+条形图用 2–12 个同单位的数，数值范围 ±10⁹。每项仅有 `label`（最长 48）和 `value`（有限数）。条形图和函数图合计最多 8 个。各值以同一零线为基准。无网络的直接消费可使用 `createAnswerStream(id, resources, chatAnswerVersion)`。有动画的界面在收帧之前挂载 `AnswerView`，历史挂载不重播。暂停不改变数据接收。
+
+第二版的计算值遇到较长的小数会用 `≈` 标注近似值。界面和复制文字一致，实际计算和滑块步长保持原精度。
+
+实际 Chat 宿主在回环地址运行。考虑推理时间可能超过 TypeScript 调用端的固定等待时间，它用 Python 接收回执，再转给浏览器。生产调用方还需要处理异常、未知结果和中断。具体运行方法见工作区的 `aui/LIVE.md`。
 
 ### 复验
 

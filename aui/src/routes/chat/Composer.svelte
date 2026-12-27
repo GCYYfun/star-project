@@ -17,6 +17,7 @@
     draft = $bindable(),
     assistant = $bindable(),
     attachment = $bindable(),
+    live = false,
     busy,
     send,
     stop
@@ -24,6 +25,7 @@
     draft: string;
     assistant: Assistant;
     attachment?: Blob;
+    live?: boolean;
     busy: boolean;
     send: () => void;
     stop: () => void;
@@ -115,31 +117,34 @@
         bind:value={draft}
         rows={2}
         aria-label="消息"
-        placeholder="输入消息，和我聊聊…"
+        placeholder={live ? '自由提问，试试让模型解释一个现象…' : '输入消息，和我聊聊…'}
+        maxlength={live ? 8192 : undefined}
         onkeydown={keydown}
         onfocus={() => (focused = true)}
         onblur={() => (focused = false)}></textarea>
       <div class="tools">
-        <input
-          type="file"
-          hidden
-          bind:this={upload}
-          accept={formats.join(',')}
-          onchange={({ currentTarget }) => {
-            attach(currentTarget.files?.[0]);
-            currentTarget.value = '';
-          }}
-        />
-        <button
-          class="round"
-          type="button"
-          disabled={!!attachment}
-          title="添加图片"
-          aria-label="添加图片"
-          onclick={() => upload?.click()}
-        >
-          <Plus size={20} />
-        </button>
+        {#if !live}
+          <input
+            type="file"
+            hidden
+            bind:this={upload}
+            accept={formats.join(',')}
+            onchange={({ currentTarget }) => {
+              attach(currentTarget.files?.[0]);
+              currentTarget.value = '';
+            }}
+          />
+          <button
+            class="round"
+            type="button"
+            disabled={!!attachment}
+            title="添加图片"
+            aria-label="添加图片"
+            onclick={() => upload?.click()}
+          >
+            <Plus size={20} />
+          </button>
+        {/if}
         <button
           class="select"
           type="button"
@@ -159,19 +164,21 @@
           {assistants[assistant].name}
           <ChevronDown size={14} />
         </button>
-        <button
-          class="round mic"
-          type="button"
-          disabled={!!attachment}
-          title="录制语音"
-          aria-label="录制语音"
-          onclick={() => {
-            error = '';
-            recording = true;
-          }}
-        >
-          <Mic size={19} />
-        </button>
+        {#if !live}
+          <button
+            class="round mic"
+            type="button"
+            disabled={!!attachment}
+            title="录制语音"
+            aria-label="录制语音"
+            onclick={() => {
+              error = '';
+              recording = true;
+            }}
+          >
+            <Mic size={19} />
+          </button>
+        {/if}
         {#if busy}
           <button class="round send" type="button" title="停止回复" aria-label="停止回复" onclick={stop}>
             <Square size={14} fill="currentColor" />
@@ -292,6 +299,9 @@
     color: var(--muted);
   }
   .tools .mic {
+    margin-left: auto;
+  }
+  .select + .send {
     margin-left: auto;
   }
   .tools button:disabled {

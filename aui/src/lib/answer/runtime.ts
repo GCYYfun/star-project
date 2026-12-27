@@ -1,6 +1,8 @@
 import { AnswerCompiler } from './compiler.js';
 import {
   answerVersion,
+  checkVersion,
+  type AnswerVersion,
   freeze,
   keys,
   limits,
@@ -34,6 +36,7 @@ function copyExpression(expr: AnswerExpression): AnswerExpression {
 }
 
 function detach(block: AnswerDeclaration): AnswerDeclaration {
+  if (block.type === 'bars') return { ...block, items: block.items.map((row) => ({ ...row })) };
   if (block.type === 'metric') return { ...block, value: copyExpression(block.value) };
   if (block.type === 'plot')
     return {
@@ -46,7 +49,12 @@ function detach(block: AnswerDeclaration): AnswerDeclaration {
 }
 
 /** A wire peer can bypass the compiler. Check the entire delta before modifying any live state. */
-function checked(blocks: unknown[], controls: Controls, budget: Budget): AnswerBlock[] | null {
+function checked(
+  blocks: unknown[],
+  controls: Controls,
+  budget: Budget,
+  version: AnswerVersion
+): AnswerBlock[] | null {
   const result: AnswerBlock[] = [];
   for (const b of blocks) {
     if (budget.limited || !record(b)) return null;
@@ -68,7 +76,11 @@ function checked(blocks: unknown[], controls: Controls, budget: Budget): AnswerB
         continue;
       }
     } else {
-      if (!declare(b, controls) || (b.type === 'plot' && ++budget.plots > limits.plots)) return null;
+      if (
+        !declare(b, controls, version) ||
+        ((b.type === 'plot' || b.type === 'bars') && ++budget.plots > limits.plots)
+      )
+        return null;
       result.push(freeze(detach(b)));
     }
     if (++budget.declarations > limits.declarations) return null;
@@ -79,6 +91,7 @@ function checked(blocks: unknown[], controls: Controls, budget: Budget): AnswerB
 type Subscriber = (snapshot: AnswerSnapshot) => void;
 
 export class AnswerRuntime {
+  readonly #version: AnswerVersion;
   readonly #resources: ReturnType<typeof bindResources>;
   readonly #values: Values = new Map();
   readonly #subscribers = new Set<Subscriber>();
@@ -87,9 +100,14 @@ export class AnswerRuntime {
   #budget: Budget = { characters: 0, declarations: 0, plots: 0, limited: false };
   #snapshot: AnswerSnapshot;
 
-  constructor(answerId: string, resources: AnswerResources = {}) {
+  constructor(
+    answerId: string,
+    resources: AnswerResources = {},
+    version: AnswerVersion = answerVersion
+  ) {
     if (!validAnswerId(answerId)) throw new TypeError('Invalid answer id');
     this.#resources = bindResources(resources);
+    this.#version = checkVersion(version);
     this.#snapshot = freeze({ answerId, revision: 0, status: 'streaming', items: [], text: '' });
   }
 
@@ -112,7 +130,7 @@ export class AnswerRuntime {
       prev.status !== 'streaming' ||
       !record(frame) ||
       !keys(frame, 'version answerId revision status blocks') ||
-      frame.version !== answerVersion ||
+      frame.version !== this.#version ||
       frame.answerId !== prev.answerId ||
       frame.revision !== prev.revision + 1 ||
       !status(frame.status) ||
@@ -123,7 +141,7 @@ export class AnswerRuntime {
       return false;
     const controls = new Map(this.#controls);
     const budget = { ...this.#budget };
-    const delta = checked(frame.blocks, controls, budget);
+    const delta = checked(frame.blocks, controls, budget, this.#version);
     if (!delta) return false;
 
     this.#controls = controls;
@@ -142,7 +160,7 @@ export class AnswerRuntime {
         block.text = last.text + block.text;
       }
       this.#blocks.push(block);
-      items.push(project(block, this.#resources, this.#values));
+      items.push(project(block, this.#resources, this.#values, this.#version));
     }
     this.#publish(items, frame.status, prev.revision + 1);
     return true;
@@ -165,7 +183,7 @@ export class AnswerRuntime {
       this.#values.set(id, slot);
     } else return null;
     this.#publish(
-      this.#blocks.map((b) => project(b, this.#resources, this.#values)),
+      this.#blocks.map((b) => project(b, this.#resources, this.#values, this.#version)),
       status,
       revision
     );
@@ -191,9 +209,13 @@ export class AnswerRuntime {
 }
 
 /** Local path for callers that don't need to transport frames. */
-export function createAnswerStream(answerId: string, resources?: AnswerResources) {
-  const compiler = new AnswerCompiler(answerId);
-  const runtime = new AnswerRuntime(answerId, resources);
+export function createAnswerStream(
+  answerId: string,
+  resources?: AnswerResources,
+  version: AnswerVersion = answerVersion
+) {
+  const compiler = new AnswerCompiler(answerId, version);
+  const runtime = new AnswerRuntime(answerId, resources, version);
   const apply = (frame: ReturnType<AnswerCompiler['push']>) => frame !== null && runtime.receive(frame);
   return {
     runtime,

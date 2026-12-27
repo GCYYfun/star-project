@@ -10,6 +10,9 @@
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import { createRunner, prompts } from './runner.js';
+  import { createLiveRunner } from './live.js';
+  import type { PageProps } from './$types';
+  import ChartBar from '@lucide/svelte/icons/chart-bar';
   import History from '@lucide/svelte/icons/history';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -29,6 +32,46 @@
   import Composer from './Composer.svelte';
   import Assistants from './Assistants.svelte';
   import Exchange from './Exchange.svelte';
+
+  let { data }: PageProps = $props();
+  const model = $derived(data.liveModel);
+  const liveSuggestions = [
+    {
+      label: '为什么会有晚霞？',
+      icon: Lightbulb,
+      color: 'light-dark(#986007, #f0c476)',
+      bot: 'clover',
+      text: '用一句话告诉我，为什么傍晚的云会变红？'
+    },
+    {
+      label: '比较三天的客流',
+      icon: ChartBar,
+      color: 'light-dark(#2866bd, #8bbcff)',
+      bot: 'clover',
+      text: '一家小店周五、周六、周日分别来了 36、92、68 位客人。哪天最忙？三天差多少？'
+    },
+    {
+      label: '探索波形',
+      icon: ChartSpline,
+      color: 'light-dark(#7643bc, #bb9aff)',
+      bot: 'clover',
+      text: '频率和振幅分别怎么影响正弦波？我想自己试几组数。'
+    },
+    {
+      label: '挑一张配图',
+      icon: Image,
+      color: 'light-dark(#15734b, #75d6a7)',
+      bot: 'star',
+      text: '我在写一篇夜行手记，比较一下现有的两张风景插画，哪张更适合当封面？'
+    },
+    {
+      label: '选评审时间',
+      icon: CalendarClock,
+      color: 'light-dark(#9f503f, #f2a795)',
+      bot: 'clover',
+      text: '想在下周和 Alex 评审设计稿，用示例空档让我先选个时间，看看对应的邀请草稿。'
+    }
+  ] as const;
 
   const suggestions = [
     {
@@ -106,18 +149,22 @@
     else log.scrollTop = log.scrollHeight;
   }
 
-  const runner = createRunner((turn, final) => {
+  function render(turn: Turn, final?: boolean) {
     // Do not drag a reader back to the bottom of an older turn.
     if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
     void scrollToLatest(final);
-  });
+  }
+  const runner = createRunner(render);
+  const live = createLiveRunner(render);
 
   function respond(turn: Turn) {
-    runner.respond(turn);
+    if (model) void live.respond(turn, chat.turns);
+    else runner.respond(turn);
     void scrollToLatest();
   }
 
   function send() {
+    if (model && (chat.attachment || chat.draft.length > 8192)) return;
     if (busy || (!chat.draft.trim() && !chat.attachment)) return;
     chat.turns.push({
       text: chat.draft,
@@ -132,13 +179,13 @@
   }
 
   function runDemo(id: keyof typeof prompts) {
-    if (busy || chat.draft.trim() || chat.attachment) return;
+    if (model || busy || chat.draft.trim() || chat.attachment) return;
     chat.draft = prompts[id];
     send();
   }
 
   function stop() {
-    if (last && busy) runner.stop(last);
+    if (last && busy) (last.answer.live ? live : runner).stop(last);
   }
 
   onMount(() => {
@@ -149,11 +196,12 @@
     }
   });
   onDestroy(runner.destroy);
+  onDestroy(live.destroy);
 </script>
 
 <svelte:head><title>AUI Chat</title></svelte:head>
 
-<div class="chat-page">
+<div class="chat-page" data-live={model || undefined}>
   <SiteHeader>
     <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
       <BookOpen size={18} />
@@ -213,6 +261,7 @@
           bind:draft={chat.draft}
           bind:assistant={chat.assistant}
           bind:attachment={chat.attachment}
+          live={!!model}
           {busy}
           {send}
           {stop}
@@ -222,14 +271,14 @@
     {#if !last}
       <div class="shortcuts">
         <div class="examples" role="group" aria-label="快捷提问">
-          {#each suggestions as { label, icon: Icon, text, bot, color }}
+          {#each model ? liveSuggestions : suggestions as { label, icon: Icon, text, bot, color }}
             <button type="button" title={text} onclick={() => prompt(text, bot)}>
               <Icon size={17} {color} strokeWidth={1.9} />
               {label}
             </button>
           {/each}
         </div>
-        {#if !chat.draft.trim() && !chat.attachment}
+        {#if !model && !chat.draft.trim() && !chat.attachment}
           <div class="demo-links" role="group" aria-label="交互演示">
             {#each demos as { id, label, icon: Icon }}
               <button type="button" onclick={() => runDemo(id)} title={prompts[id]}>
@@ -242,7 +291,12 @@
     {/if}
   </main>
 
-  <footer>本地模拟回复，刷新后对话将清空</footer>
+  <footer>
+    {#if model}
+      <span class="provider">{model} · SWP</span>
+      <span>向模型发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
+    {:else}本地模拟回复，刷新后对话将清空{/if}
+  </footer>
 </div>
 
 <style>
@@ -290,6 +344,30 @@
     margin: 24px auto auto;
     display: grid;
     gap: 18px;
+  }
+  [data-live] .shortcuts {
+    max-width: 780px;
+  }
+  [data-live] footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px 14px;
+    line-height: 1.6;
+  }
+  .provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--label);
+  }
+  .provider::before {
+    content: '';
+    inline-size: 6px;
+    block-size: 6px;
+    background: light-dark(#16826b, #72cfb7);
+    border-radius: 50%;
   }
   .demo-links,
   .demo-links button {

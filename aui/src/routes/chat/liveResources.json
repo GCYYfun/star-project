@@ -1,0 +1,31 @@
+{
+  "images": {
+    "dunes": "/dunes.svg",
+    "peaks": "/mountains.svg"
+  },
+  "intervals": {
+    "available": [
+      {
+        "id": "tue",
+        "label": "周二",
+        "start": 840,
+        "end": 900,
+        "detail": "Alex，你好！想约你在下周二 14:00–15:00（北京时间）一起评审设计稿。这个时间方便吗？"
+      },
+      {
+        "id": "wed",
+        "label": "周三",
+        "start": 600,
+        "end": 660,
+        "detail": "Alex，你好！想约你在下周三 10:00–11:00（北京时间）一起评审设计稿。这个时间方便吗？"
+      },
+      {
+        "id": "thu",
+        "label": "周四",
+        "start": 960,
+        "end": 1020,
+        "detail": "Alex，你好！想约你在下周四 16:00–17:00（北京时间）一起评审设计稿。这个时间方便吗？"
+      }
+    ]
+  }
+}

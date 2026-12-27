@@ -1,5 +1,12 @@
 /** The wire vocabulary is independent of Svelte and the host task model. */
 export const answerVersion = 'aui/1' as const;
+export const chatAnswerVersion = 'aui/2' as const;
+export type AnswerVersion = typeof answerVersion | typeof chatAnswerVersion;
+export function checkVersion(version: AnswerVersion): AnswerVersion {
+  if (version !== answerVersion && version !== chatAnswerVersion)
+    throw new TypeError('Unsupported answer version');
+  return version;
+}
 export type AnswerStatus = 'streaming' | 'complete' | 'stopped' | 'error';
 export type AnswerExpression =
   | number
@@ -24,9 +31,16 @@ export type AnswerPlot = {
   range: readonly [number, number];
   value: AnswerExpression;
 };
+export type AnswerBars = {
+  type: 'bars';
+  label: string;
+  unit?: string;
+  items: readonly { label: string; value: number }[];
+};
 export type AnswerDeclaration =
   | AnswerSlider
   | AnswerPlot
+  | AnswerBars
   | { type: 'metric'; label: string; value: AnswerExpression; unit?: string }
   | { type: 'image'; dataRef: string; alt: string }
   | { type: 'intervals'; dataRef: string; label: string; id?: string }
@@ -38,7 +52,7 @@ export type AnswerBlock =
   | AnswerDeclaration;
 
 export type AnswerFrame = {
-  version: typeof answerVersion;
+  version: AnswerVersion;
   answerId: string;
   revision: number;
   status: AnswerStatus;
@@ -67,6 +81,7 @@ export type AnswerInput = {
 
 export type AnswerItem =
   | { type: 'text'; text: string }
+  | AnswerBars
   | { type: 'notice'; text: string }
   | (AnswerSlider & { current: number })
   | { type: 'metric'; label: string; display: string }
@@ -89,7 +104,14 @@ export type AnswerSnapshot = {
   readonly text: string;
 };
 
-export const limits = { source: 32768, declaration: 2048, declarations: 64, plots: 8, slots: 12 };
+export const limits = {
+  source: 32768,
+  declaration: 2048,
+  declarations: 64,
+  plots: 8,
+  slots: 12,
+  bars: 12
+};
 
 export function validAnswerId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-zA-Z0-9][\w.:-]{0,127}$/.test(id);

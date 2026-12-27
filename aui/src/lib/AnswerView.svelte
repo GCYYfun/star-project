@@ -15,14 +15,63 @@
 
 <script lang="ts">
   import StreamingMessage from './StreamingMessage.svelte';
+  import { untrack } from 'svelte';
   import AnswerImage from './answer/AnswerImage.svelte';
   import AnswerPlot from './answer/AnswerPlot.svelte';
+  import AnswerBars from './answer/AnswerBars.svelte';
+  import { stopped } from './internal/motion.svelte.js';
   import AnswerIntervals from './answer/AnswerIntervals.svelte';
   import { formatValue } from './answer/project.js';
 
   let { runtime, paused, onInput, renderItem, textOptions }: AnswerViewProps = $props();
   const disabled = $derived($runtime.status === 'stopped' || $runtime.status === 'error');
   const last = $derived($runtime.items.length - 1);
+  // The instance changes on replacement only. Hydration and returning to a
+  // conversation start at the current snapshot, with no replay.
+  const instance = $derived({ runtime, existing: runtime.snapshot.items.length });
+  const still = $derived(stopped(paused) || disabled);
+  const animations = new Set<Animation>();
+  $effect(() => {
+    if (still) for (const animation of animations) animation.cancel();
+  });
+  function enter(node: HTMLDivElement, index: number) {
+    if (still || index < instance.existing || !node.animate) return;
+    const active: Animation[] = [];
+    function play(element: Element, frames: Keyframe[], duration: number, delay = 0) {
+      const animation = element.animate(frames, {
+        duration,
+        delay,
+        fill: 'backwards',
+        easing: 'cubic-bezier(.2,.76,.25,1)'
+      });
+      animations.add(animation);
+      active.push(animation);
+      animation.onfinish = animation.oncancel = () => animations.delete(animation);
+    }
+    const prose = node.dataset.block === 'text';
+    play(
+      node,
+      [
+        { opacity: 0.2, transform: 'translateY(' + (prose ? 3 : 8) + 'px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ],
+      prose ? 180 : 330
+    );
+    if (!renderItem)
+      node.querySelectorAll('[data-answer-bar]').forEach((bar, i) => {
+        play(bar, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 410, Math.min(i * 26, 180));
+      });
+    const curve = !renderItem && node.querySelector('path.curve');
+    if (curve)
+      play(
+        curve,
+        [{ clipPath: 'inset(-10% 100% -10% -10%)' }, { clipPath: 'inset(-10% -10% -10% -10%)' }],
+        480
+      );
+    return () => {
+      for (const animation of active) animation.cancel();
+    };
+  }
   function change(id: string, value: string | number) {
     const event = runtime.input(id, value);
     if (event) onInput?.(event);
@@ -30,14 +79,15 @@
 </script>
 
 <div class="answer-view" data-aui-answer={$runtime.status}>
-  {#key runtime}
+  {#key instance}
     {#each $runtime.items as item, i (i)}
       {#snippet content()}
         {#if item.type === 'text'}
           <StreamingMessage
+            effect="fade"
             {...textOptions}
             text={item.text}
-            {paused}
+            paused={still}
             status={last === i ? $runtime.status : 'complete'}
           />
         {:else if item.type === 'slider'}
@@ -61,6 +111,8 @@
           <div class="pair result">{item.label}<output>{item.display}</output></div>
         {:else if item.type === 'plot'}
           <AnswerPlot plot={item} />
+        {:else if item.type === 'bars'}
+          <AnswerBars chart={item} />
         {:else if item.type === 'image'}
           <AnswerImage src={item.src} alt={item.alt} />
         {:else if item.type === 'intervals'}
@@ -75,6 +127,7 @@
         {/if}
       {/snippet}
       <div
+        {@attach (node) => untrack(() => enter(node, i))}
         data-block={item.type}
         class={{ panel: item.type !== 'text' && item.type !== 'image' && item.type !== 'notice' }}
       >

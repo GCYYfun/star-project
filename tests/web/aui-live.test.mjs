@@ -98,6 +98,9 @@ async function openChat(t, { motion = false, width = 940, url } = {}) {
   page.setDefaultTimeout(25000);
   await page.goto('/chat');
   await button(page, motion ? '暂停动效' : '播放动效').waitFor();
+  // The toolbar is server-rendered. Wait for the live input's own mount
+  // before typing, including in browsers that can locate an inert textarea.
+  await page.locator('[data-composer] textarea:not([inert] *)').waitFor();
   assert.equal(await page.locator('[data-live]').getAttribute('data-live'), 'aui-offline-test');
   return page;
 }
@@ -115,6 +118,7 @@ async function until(name, dir = bin) {
 }
 async function ask(page, text) {
   await composer(page).fill(text);
+  assert.ok(await button(page, '发送消息').isEnabled(), 'The draft must be ready before Enter');
   await composer(page).press('Enter');
 }
 const finished = async (page, status = 'complete') =>
@@ -1582,6 +1586,31 @@ test('live scene upgrades preserve manual input, motion and the last good frame'
   await button(ready, '添加 减三').click();
   await button(ready, '添加 翻倍').click();
   await outcome(4);
+
+  // Run the SDK's actual authoring example. A second declaration after
+  // @show breaks the cumulative program even when each part works alone.
+  const prompt = sdk.createAnswerPrompt({}, sdk.sceneAnswerVersion);
+  const editor = prompt.match(/^@app .+\n[\s\S]*?^@end$/gm)?.find((app) => app.includes('sequence('));
+  assert.ok(editor);
+  const tail = editor.lastIndexOf('@show');
+  const cut = editor.indexOf('\n', tail) + 1;
+  assert.ok(tail > editor.indexOf('@show') && cut > tail);
+  plan('allocation', [editor.slice(0, cut), { wait: 'edit' }, editor.slice(cut) + '\n']);
+  await ask(page, '试试分配和交换的顺序。');
+  await until('allocation.waiting-edit');
+  await button(ready, '添加 甲减半').click();
+  await outcome('30.0%');
+  await outcome('70.0%');
+  release('allocation', 'edit');
+  await finished(page);
+  await ready.locator('ellipse[cx="160"]').waitFor();
+  assert.equal(await ready.getAttribute('data-scene-fault'), null);
+  await button(ready, '添加 交换').click();
+  await ready.locator('ellipse[cx="320"]').waitFor();
+  await button(ready, '删除末项').click();
+  await ready.locator('ellipse[cx="160"]').waitFor();
+  await button(ready, '清空').click();
+  await ready.locator('ellipse[cx="280"]').waitFor();
 });
 
 test('Luna can select a progressive scene and explain it within one SWP answer', async (t) => {

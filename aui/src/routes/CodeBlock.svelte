@@ -61,7 +61,7 @@
 <style>
   .code-panel {
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: var(--panel-radius);
     overflow: hidden;
     background: var(--well);
   }
@@ -74,6 +74,7 @@
     color: var(--muted);
   }
   .head {
+    overflow-wrap: anywhere;
     padding: 8px 12px 8px 20px;
     background: var(--card);
     border-bottom: 1px solid var(--stroke);
@@ -82,6 +83,7 @@
   }
   button {
     margin-left: auto;
+    flex: none;
     line-height: 20px;
     gap: 6px;
     padding: 7px 9px;
@@ -95,11 +97,12 @@
     padding: 21px 22px 23px;
     max-width: 100%;
     overflow: auto;
+    max-height: min(32rem, 65svh);
+    tab-size: 2;
     white-space: pre;
     font-size: 13px;
     line-height: 1.8;
     color: var(--label);
-    tab-size: 2;
   }
   .tag {
     color: light-dark(#194c8f, #9abdf3);

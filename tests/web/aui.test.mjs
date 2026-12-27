@@ -62,6 +62,22 @@ const open = async (page, slug) => {
   await page.evaluate(() => document.fonts.ready.then(() => true));
 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+async function chooseAppearance(scope, group, label) {
+  const field = scope.getByRole('group', { name: group, exact: true });
+  const option = button(field, label);
+  await option.click();
+  assert.equal(await option.getAttribute('aria-pressed'), 'true');
+  assert.equal(await field.locator('button[aria-pressed=true]').count(), 1);
+}
+async function shortcut(page, name) {
+  const trigger = button(page, '更多提问');
+  await trigger.click();
+  const option = button(page, name);
+  const title = await option.getAttribute('title');
+  await option.click();
+  return title;
+}
+
 async function frame(locator) {
   return locator.screenshot({ caret: 'hide' });
 }
@@ -706,10 +722,21 @@ test('image reveals handle errors and stale loads', async (t) => {
     [0, 128, 0, 255]
   );
   assert.equal(await page.getByRole('alert').count(), 0);
-  // A new controlled reveal before the hide completes must win.
-  await button(page, 'Toggle target').click();
-  await page.locator('[data-phase="hide"]').waitFor({ state: 'attached' });
-  await button(page, 'Toggle target').click();
+  // Replay inside the 300 ms fade, even if the driver is busy for a frame.
+  // Arm on the target itself so a different instance cannot satisfy this test.
+  const toggle = button(page, 'Toggle target');
+  await toggle.evaluate((trigger) => {
+    const host = document.querySelector('img[alt="Target"]').closest('[data-phase]');
+    const observer = new MutationObserver(() => {
+      if (host.dataset.phase !== 'hide') return;
+      observer.disconnect();
+      trigger.click();
+      window.restartedDuringHide = true;
+    });
+    observer.observe(host, { attributeFilter: ['data-phase'] });
+  });
+  await toggle.click();
+  await page.waitForFunction(() => window.restartedDuringHide === true);
   await page.locator('[aria-busy="false"] img[alt="Target"]').waitFor();
   assert.match(await page.getByAltText('Target').getAttribute('src'), /new.svg/);
   await open(page, 'image-generation');
@@ -726,7 +753,10 @@ test('image reveals handle errors and stale loads', async (t) => {
   await stage(page).locator('[aria-busy="true"]').waitFor();
   await stage(page).locator('[aria-busy="false"] img').waitFor();
   await button(page, '手动控制').click();
-  await button(page, '显示图片').click();
+  // A click retry on the disabled toggle can scroll the image out of view,
+  // which intentionally suspends the renderer. Wait for the hide to complete.
+  const reveal = page.getByRole('button', { name: '显示图片', exact: true, disabled: false });
+  await reveal.click();
   await stage(page).locator('[aria-busy="false"] img').waitFor();
   await button(page, '隐藏图片').click();
   await stage(page).locator('[aria-busy="true"]').waitFor();
@@ -735,7 +765,7 @@ test('image reveals handle errors and stale loads', async (t) => {
     true,
     'regeneration requires an active image'
   );
-  await button(page, '显示图片').click();
+  await reveal.click();
   await stage(page).locator('[aria-busy="false"] img').waitFor();
   assert.equal(await button(page, '重新生成').isEnabled(), true);
   const activeImage = stage(page).locator('[aria-busy="false"] img');
@@ -926,18 +956,26 @@ test('catalog and examples stay usable on narrow screens', async (t) => {
     permissions: ['clipboard-read', 'clipboard-write']
   });
   await page.goto('/');
+  await page.getByRole('heading', { level: 1, name: '组件库' }).waitFor();
   const cards = page.locator('a[data-card]');
-  assert.equal(await cards.count(), 12);
+  assert.equal(await cards.count(), 16);
   await button(page, '播放动效').waitFor();
-  await button(page, '模型界面').click();
+  await button(page, 'Agent 交互').click();
+  assert.equal(await cards.count(), 4);
+  await button(page, '输入可视化').click();
   assert.equal(await cards.count(), 3);
-  await button(page, '动效组件').click();
+  await button(page, '视觉动效').click();
   assert.equal(await cards.count(), 9);
   await button(page, '全部').click();
   await button(page, '切换到浅色').click();
   await button(page, '切换到深色').waitFor();
   await page.getByRole('searchbox').fill('voice');
-  assert.equal(await cards.count(), 3);
+  assert.deepEqual(await cards.evaluateAll((nodes) => nodes.map((a) => a.dataset.card)), [
+    'voice',
+    'voice-ring',
+    'agent-input',
+    'voice-position'
+  ]);
   await page.getByRole('searchbox').clear();
   for (const [slug, component] of Object.entries(catalog)) {
     await page.locator('a[data-card="' + slug + '"]').click();
@@ -961,6 +999,11 @@ test('catalog and examples stay usable on narrow screens', async (t) => {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), changed);
     await button(page, '重置参数').click();
     assert.equal(await code.innerText(), initial);
+    if (slug === 'bot-avatars') {
+      await page.waitForURL('**/bot-avatars');
+      assert.equal(await button(page, '经典').getAttribute('aria-pressed'), 'true');
+      assert.equal(await stage(page).locator('[data-motif]').count(), 0);
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), slug);
     await page.getByRole('link', { name: '返回组件库' }).click();
     await cards.first().waitFor();
@@ -987,7 +1030,8 @@ test('chat preview keeps local conversations independent', async (t) => {
   const log = page.getByRole('log');
   const send = button(page, '发送消息');
   await input.fill('   ');
-  assert.ok(await send.isDisabled());
+  assert.equal(await send.count(), 0);
+  await button(page, '语音对话').waitFor();
   await input.press('Enter');
   await input.fill('  你好');
   await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
@@ -1001,7 +1045,7 @@ test('chat preview keeps local conversations independent', async (t) => {
   await page.clock.pauseAt(new Date(Date.now() + 5000));
   await input.press('Enter');
   assert.equal(await log.getByText('你好 AUI').textContent(), '  你好\nAUI');
-  await log.locator('[data-orb="working"]').waitFor();
+  await log.locator('[data-phase=thinking] [data-orb="solving"]').waitFor();
   assert.equal(await input.inputValue(), '');
   await button(page, '新对话').click();
   assert.equal(await log.count(), 0);
@@ -1009,10 +1053,12 @@ test('chat preview keeps local conversations independent', async (t) => {
   assert.equal(await log.count(), 0);
 
   await page.setViewportSize({ width: 320, height: 650 });
-  await button(page, '头脑风暴').click();
-  await button(page, '选择助手，当前为创意助手').waitFor();
+  await shortcut(page, '头脑风暴');
+  assert.equal(await page.locator('[data-thinking]').getAttribute('data-thinking'), 'standard');
+  assert.equal(await page.getByRole('button', { name: /选择助手/ }).count(), 0);
   const prompt = await input.inputValue();
   assert.ok(prompt.includes('播客'));
+  await page.getByRole('combobox', { name: '文字速度' }).selectOption('2');
   await send.click();
   await page.clock.runFor(1600);
   await log.getByText(/星期八电台/).waitFor();
@@ -1022,7 +1068,7 @@ test('chat preview keeps local conversations independent', async (t) => {
   await button(page, '你好 AUI').click();
   assert.equal(await input.inputValue(), '');
   await log
-    .getByText(/BotAvatar/)
+    .getByText(/XingLingAvatar/)
     .first()
     .waitFor();
   assert.equal(await log.getByText(prompt).count(), 0);
@@ -1057,24 +1103,23 @@ test('chat preview shows images and readable code on small screens', async (t) =
   });
   await page.goto('/chat');
   await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
-  await button(page, '编程助手').click();
-  await page.getByRole('heading', { name: /代码/ }).waitFor();
-  await button(page, '编写代码').click();
+  await page.getByRole('img', { name: '个人助手' }).waitFor();
+  await shortcut(page, '编写代码');
   await button(page, '发送消息').click();
   const log = page.getByRole('log');
   const code = log.locator('pre');
   await code.waitFor();
   assert.ok(await code.evaluate((el) => el.scrollWidth <= el.clientWidth));
-  const start = await log.getByText('编程助手', { exact: true }).boundingBox();
+  const start = await log.getByText('AUI', { exact: true }).boundingBox();
   assert.ok(start.y >= (await log.boundingBox()).y, 'the answer starts in view');
-  await button(page, '复制回复').click();
+  await button(page, '复制代码片段').click();
   await button(page, '已复制').waitFor();
   const snippet = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(snippet, await code.textContent());
   compile(snippet, { filename: 'Example.svelte' });
 
   await button(page, '新对话').click();
-  await button(page, '图片灵感').click();
+  await shortcut(page, '图片灵感');
   await button(page, '发送消息').click();
   await log.locator('[aria-busy="false"] img[alt="夕阳下的沙丘"]').waitFor();
   await button(page, '重新回复').click();
@@ -1083,7 +1128,8 @@ test('chat preview shows images and readable code on small screens', async (t) =
   await file.setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
   await page.locator('form img[alt="本地图片"]').waitFor();
   await button(page, '移除附件').click();
-  assert.ok(await button(page, '发送消息').isDisabled());
+  assert.equal(await button(page, '发送消息').count(), 0);
+  await button(page, '语音对话').waitFor();
   await file.setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
   await button(page, '发送消息').click();
   const picture = log.locator('img[alt="本地图片"]');
@@ -1096,32 +1142,35 @@ test('chat preview records voice notes only on request', async (t) => {
   await monitorAudio(page);
   await page.goto('/chat');
   await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
-  const record = button(page, '录制语音');
+  const record = async () => {
+    await button(page, '添加附件').click();
+    await button(page, '录制语音').click();
+  };
   const cancel = button(page, '取消录音');
   const draft = page.locator('form audio[controls]');
   const sent = page.locator('[role=log] audio[controls]');
   const trackStates = () => page.evaluate(() => window.tracks.map((track) => track.readyState));
   assert.equal(await page.evaluate(() => window.requests), 0);
 
-  await record.click();
+  await record();
   await page.getByText(/无法使用麦克风/).waitFor();
   await button(page, '重试录音').click();
   await page.getByText('本地录音中').waitFor();
   assert.deepEqual(await trackStates(), ['live']);
   await cancel.click();
-  await record.waitFor();
+  await button(page, '添加附件').waitFor();
   assert.deepEqual(await trackStates(), ['ended']);
   assert.equal(await draft.count(), 0);
 
   // The third request resolves after cancellation and must never start a recording.
-  await record.click();
+  await record();
   await page.waitForFunction(() => !!window.grant);
   await cancel.click();
   await page.evaluate(() => window.grant());
   await page.waitForFunction(() => window.tracks[1].readyState === 'ended');
   assert.equal(await draft.count(), 0);
 
-  await record.click();
+  await record();
   await page.getByRole('timer').filter({ hasNotText: '00:00' }).waitFor();
   await button(page, '完成录音').click();
   await draft.waitFor();
@@ -1136,18 +1185,18 @@ test('chat preview records voice notes only on request', async (t) => {
   });
   await page.waitForFunction(() => document.querySelector('[role=log] audio').currentTime > 0);
 
-  await record.click();
+  await record();
   await page.getByText('本地录音中').waitFor();
   assert.equal((await trackStates()).at(-1), 'live');
   await button(page, '新对话').click();
-  await record.waitFor();
+  await button(page, '添加附件').waitFor();
   assert.deepEqual(await trackStates(), ['ended', 'ended', 'ended', 'ended']);
   assert.equal(await draft.count(), 0);
   // Starting afresh must release the microphone even in a still-empty conversation.
-  await record.click();
+  await record();
   await page.getByText('本地录音中').waitFor();
   await button(page, '新对话').click();
-  await record.waitFor();
+  await button(page, '添加附件').waitFor();
   assert.equal((await trackStates()).at(-1), 'ended');
 });
 
@@ -1208,7 +1257,8 @@ test('interaction patterns keep decisions usable with reduced motion', async (t)
     permissions: ['clipboard-write', 'clipboard-read']
   });
   await page.goto('/');
-  await page.getByRole('link', { name: 'AI 交互模式' }).click();
+  await page.getByRole('link', { name: '使用指南' }).click();
+  await page.getByRole('combobox', { name: '指南目录' }).selectOption('/guide#patterns');
   await page.waitForURL('**/guide#patterns');
   await button(page, '播放动效').waitFor();
   const example = page.getByRole('region', { name: '任务状态示例' });
@@ -1339,8 +1389,7 @@ test('chat isolates calls, decisions and partial messages', async (t) => {
     await press('重新回复');
     await advance(500);
   };
-  const question = await button(page, '权限确认').getAttribute('title');
-  await press('权限确认');
+  const question = await shortcut(page, '查看日历');
   await advance(5200);
   await pending.waitFor();
   assert.equal(await tool.count(), 0);
@@ -1360,8 +1409,8 @@ test('chat isolates calls, decisions and partial messages', async (t) => {
   await retry();
   await pending.waitFor();
   await press('新对话');
-  const search = await button(page, '工具调用').getAttribute('title');
-  await press('工具调用');
+  const search = await button(page, '查找组件').getAttribute('title');
+  await press('查找组件');
   await advance(600);
   await tool.locator('summary').click();
   assert.equal(await tool.getAttribute('data-tool'), 'running');
@@ -1380,12 +1429,16 @@ test('chat isolates calls, decisions and partial messages', async (t) => {
   await press('停止回复');
   await goBack(search);
   assert.equal(await tool.getAttribute('data-tool'), 'success');
+  assert.equal(await tool.evaluate((el) => el.open), false);
+  await log.locator('[data-sources] a[href="/docs/voice-beam"]').waitFor();
   await tool.locator('summary').click();
-  await tool.locator('a[href="/docs/voice-beam"]').waitFor();
+  assert.match(await tool.innerText(), /输入\s+voice\s+结果\s+匹配到 \d+ 个组件/);
+  assert.equal(await log.locator('[data-sources] a[href="/docs/voice-beam"]').innerText(), 'VoiceBeam');
+  assert.equal(await tool.getByRole('link').count(), 0);
   assert.match(await text.textContent(), /VoiceBeam/);
   assert.doesNotMatch(await log.innerText(), /日历/);
   await press('新对话');
-  await press('流式消息');
+  await shortcut(page, '写封短笺');
   await advance(820);
   const first = await text.textContent();
   assert.match(first, /清晨/);
@@ -1411,15 +1464,20 @@ test('developer docs cover every public component and runnable example', async (
     permissions: ['clipboard-write', 'clipboard-read']
   });
   await page.goto('/');
-  await page.getByRole('link', { name: '开发文档' }).click();
+  await page.getByRole('link', { name: '使用文档' }).click();
   const cards = page.locator('a[data-component]');
   await cards.first().waitFor();
   const names = await cards.evaluateAll((nodes) => nodes.map((a) => a.dataset.component));
   // Liquid and LiquidItem are imported separately to expose Liquid.Item as an alias.
   const barrel = readFileSync(resolve(cwd, 'src/lib/index.ts'), 'utf8');
+  const api = JSON.parse(readFileSync(resolve(cwd, 'src/routes/docs/api.generated.json'), 'utf8'));
   const publicNames = [...barrel.matchAll(/default as (\w+)/g)].map((m) => m[1]);
   publicNames.push('Liquid', 'LiquidItem');
   assert.deepEqual([...names].sort(), publicNames.sort());
+  assert.deepEqual(Object.keys(api).sort(), publicNames);
+  assert.ok(api.XingLingAvatar && api.XingLingPicker);
+  assert.doesNotMatch(barrel + JSON.stringify(api), /\b[Mm]int[A-Z]/);
+  assert.doesNotMatch(readFileSync(resolve(cwd, 'dist/index.d.ts'), 'utf8'), /\b[Mm]int[A-Z]/);
   const search = page.getByRole('searchbox', { name: '搜索组件' });
   await page.keyboard.press('/');
   assert.ok(await search.evaluate((el) => document.activeElement === el));
@@ -1432,8 +1490,8 @@ test('developer docs cover every public component and runnable example', async (
   assert.equal(await cards.getAttribute('data-component'), 'ToolCall');
   await search.press('Escape');
   const nav = page.getByRole('navigation', { name: '文档分类' });
-  await nav.getByRole('link', { name: /AI 交互/ }).click();
-  await page.waitForURL('**/docs?group=agent');
+  await nav.getByRole('link', { name: /对话输入/ }).click();
+  await page.waitForURL('**/docs?group=input');
   assert.equal(await cards.count(), 4);
   await cards.first().click();
 
@@ -1441,13 +1499,35 @@ test('developer docs cover every public component and runnable example', async (
     await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
     const preview = page.locator('[data-preview="' + name + '"]');
     await preview.locator('.frame > *').first().waitFor({ state: 'attached' });
-    assert.ok((await page.locator('tbody tr').count()) > 0, name);
-    const snippet = await page.locator('pre code').innerText();
+    const rows = await page
+      .getByRole('table', { name: '组件属性' })
+      .locator('tbody tr')
+      .evaluateAll((nodes) =>
+        nodes.map((tr) => {
+          const [field, type, note] = tr.cells;
+          return [
+            field.querySelector('code').textContent + (field.textContent.includes('必填') ? '' : '?'),
+            type.textContent,
+            note.textContent.trim()
+          ];
+        })
+      );
+    assert.ok(rows.length > 0 && rows.every(([, type, note]) => type && note), name);
+    assert.equal(new Set(rows.map(([field]) => field)).size, rows.length, name);
+    assert.deepEqual(Object.fromEntries(rows), api[name], name);
+    if (name === 'VoiceBeam') {
+      const filter = page.getByRole('searchbox', { name: '筛选属性' });
+      await filter.fill('onDeactivate');
+      assert.equal(await page.locator('tbody tr').count(), 1);
+      await filter.press('Escape');
+      assert.equal(await page.locator('tbody tr').count(), rows.length);
+    }
+    const snippet = await page.locator('#usage pre code').innerText();
     const source = readFileSync(resolve(cwd, 'src/routes/docs/examples', name + '.svelte'), 'utf8');
     assert.equal(snippet, source.replace("from '#lib'", "from 'aui'").trim(), name);
     compile(snippet, { filename: name + '.svelte' });
     if (name === 'ToolCall') {
-      await button(preview, '模拟失败').click();
+      assert.equal(await button(preview, '模拟失败').count(), 0);
       await preview.locator('[data-tool=error]').waitFor();
       await button(preview, '重试').click();
       await preview.locator('[data-tool=running]').waitFor();
@@ -1472,7 +1552,7 @@ test('developer docs cover every public component and runnable example', async (
     if (index < names.length - 1) await page.locator('a[rel=next]').click();
   }
   await page.setViewportSize({ width: 320, height: 710 });
-  await page.getByRole('combobox', { name: '组件分类' }).selectOption('/docs?group=agent');
+  await page.getByRole('combobox', { name: '组件分类' }).selectOption('/docs?group=requests');
   await search.fill('权限');
   assert.equal(await cards.count(), 1);
   await page.locator('[data-component=PermissionRequest]').click();
@@ -1497,4 +1577,1656 @@ test('developer docs cover every public component and runnable example', async (
   await page.locator('[data-tool] summary').click();
   await page.locator('a[href="/docs/voice-ring"]').waitFor();
   assert.equal((await page.request.get('/docs/no-such-component')).status(), 404);
+});
+
+test('task events preserve approval identity and reconcile receipts', async () => {
+  const { createTask, applyTaskEvent } = await import(resolve(cwd, 'dist/task.js'));
+  const spec = {
+    id: 'one',
+    conversationId: 'chat',
+    agentId: 'assistant',
+    title: 'Review',
+    steps: [{ id: 'review', title: 'Prepare' }],
+    createdAt: 10
+  };
+  assert.throws(() => createTask({ ...spec, steps: [...spec.steps, ...spec.steps] }), TypeError);
+  let task = createTask(spec);
+  function step(change, state) {
+    const before = task;
+    const event = {
+      taskId: task.id,
+      revision: task.revision + 1,
+      at: task.updatedAt + 1,
+      label: change.type,
+      ...change
+    };
+    task = applyTaskEvent(task, event);
+    if (!state) {
+      assert.equal(task, before, 'ignored ' + change.type);
+      return;
+    }
+    assert.equal(task.status, state);
+    assert.equal(task.revision, before.revision + 1);
+    assert.equal(task.events.length, task.revision);
+    assert.equal(before.events.length, before.revision);
+    assert.equal(applyTaskEvent(task, event), task);
+  }
+  step({ type: 'start', taskId: 'other' });
+  step({ type: 'start', revision: 2 });
+  step({ type: 'start', at: 0 });
+  step({ type: 'start' }, 'running');
+  step({ type: 'tool_start', tool: { id: 'calendar', name: 'Check' } }, 'running');
+  step({ type: 'tool_start', tool: { id: 'calendar', name: 'Duplicate' } });
+  step({ type: 'complete' });
+  step({ type: 'pause' }, 'paused');
+  step({ type: 'tool_result', toolId: 'calendar', output: 'too late' });
+  step({ type: 'resume' }, 'running');
+  const busy = task;
+  step({ type: 'fail', reason: 'Service unavailable' }, 'failed');
+  assert.equal(task.tools[0].status, 'cancelled');
+  step({ type: 'resume' });
+  task = busy;
+  step({ type: 'tool_error', toolId: 'calendar', error: 'No connection' }, 'running');
+  assert.equal(task.tools[0].error, 'No connection');
+  const choice = {
+    id: 'time',
+    title: 'When?',
+    options: [
+      { id: 'm', label: 'Mon', disabled: true },
+      { id: 't', label: 'Tue' }
+    ]
+  };
+  step({ type: 'ask', choice }, 'waiting_input');
+  choice.options[0].disabled = false;
+  step({ type: 'choose', requestId: 'time', optionId: 'm' });
+  step({ type: 'choose', requestId: 'old', optionId: 't' });
+  step({ type: 'choose', requestId: 'time', optionId: 't' }, 'running');
+  assert.equal('choice' in task, false);
+  const action = { id: 'v1', title: 'Invite', fields: [{ label: 'Day', value: 'Tue' }] };
+  step({ type: 'review', action }, 'waiting_approval');
+  action.fields[0].value = 'Mon';
+  assert.equal(task.action.fields[0].value, 'Tue');
+  assert.throws(() => {
+    task.action.fields[0].value = 'Thu';
+  }, TypeError);
+  step({ type: 'ask', choice });
+  step({ type: 'ask', choice: { ...choice, id: 'revised' } }, 'waiting_input');
+  step({ type: 'submit', actionId: 'v1' });
+  step({ type: 'choose', requestId: 'revised', optionId: 'm' }, 'running');
+  step({ type: 'review', action });
+  step({ type: 'review', action: { ...action, id: 'v2' } }, 'waiting_approval');
+  step({ type: 'submit', actionId: 'v1' });
+  step({ type: 'receipt', receipt: { actionId: 'v2', status: 'success', detail: 'premature' } });
+  step({ type: 'submit', actionId: 'v2' }, 'submitted');
+  step({ type: 'cancel' });
+  step({ type: 'submit', actionId: 'v2' });
+  step({ type: 'receipt', receipt: { actionId: 'v2', status: 'unknown', detail: 'lost' } }, 'unknown');
+  step({ type: 'submit', actionId: 'v2' });
+  step({ type: 'receipt', receipt: { actionId: 'v1', status: 'success', detail: 'stale' } });
+  const unknown = task;
+  for (const status of ['rejected', 'expired', 'failed', 'success']) {
+    task = unknown;
+    const receipt = { actionId: 'v2', status, detail: status };
+    step({ type: 'receipt', receipt }, status === 'success' ? 'completed' : 'failed');
+    assert.deepEqual(task.receipt, receipt);
+    step({ type: 'receipt', receipt: { ...receipt, status: 'unknown' } });
+    step({ type: 'cancel' });
+  }
+  task = createTask({ ...spec, steps: [...spec.steps, { id: 'summarize', title: 'Summarize' }] });
+  step({ type: 'start' }, 'running');
+  step({ type: 'complete' });
+  step({ type: 'review', action }, 'waiting_approval');
+  step({ type: 'submit', actionId: action.id }, 'submitted');
+  step(
+    { type: 'receipt', receipt: { actionId: action.id, status: 'success', detail: 'Sent' } },
+    'running'
+  );
+  assert.equal(task.stepIndex, 1);
+  assert.equal('action' in task, false);
+  step({ type: 'advance' });
+  step({ type: 'complete' }, 'completed');
+});
+
+test('task components report choices without owning execution', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width: 360, height: 750 } });
+  const html = await (await page.request.get(urls.consumer)).text();
+  assert.match(html, /Meeting plan/);
+  assert.match(html, /Awaiting receipt/);
+  await page.goto(urls.consumer);
+  const host = page.getByRole('region', { name: 'Task host' });
+  const intent = () => host.locator('[data-intent]').textContent();
+  await button(host, '暂停任务').press('Enter');
+  assert.equal(await intent(), 'pause');
+  assert.ok(await host.locator('[data-plan=running]').isVisible());
+  await host.locator('[data-host-events] > summary').press('Space');
+  assert.ok(await host.getByText('Plan started', { exact: false }).isVisible());
+  await host.locator('[data-plan] button[aria-expanded]').press('Enter');
+  assert.ok(await host.locator('[data-tool=success]').isVisible());
+  assert.ok(await button(host, 'Busy').isDisabled());
+  await button(host, 'Free').press('Enter');
+  assert.equal(await intent(), 'day/b');
+  assert.ok(await button(host, 'Free').isEnabled());
+  await button(host, 'Revise').press('Space');
+  assert.equal(await intent(), 'edit/invite');
+  await button(host, '确认').press('Enter');
+  assert.equal(await intent(), 'allow/invite');
+  assert.ok(await host.locator('[data-permission=pending]').isVisible());
+  await button(host, '拒绝').press('Space');
+  assert.equal(await intent(), 'deny/invite');
+  await button(host, '核对结果').press('Enter');
+  assert.equal(await intent(), 'check/previous');
+  assert.ok(await host.locator('[data-receipt=unknown]').isVisible());
+  await page.goto('/docs?group=tasks');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  assert.equal(await page.locator('a[data-component]').count(), 3);
+  await page.getByRole('link', { name: '任务生命周期', exact: true }).last().click();
+  const expected = [
+    'queued',
+    'running',
+    'waiting_input',
+    'running',
+    'waiting_approval',
+    'submitted',
+    'unknown',
+    'completed'
+  ];
+  for (const [index, status] of expected.entries()) {
+    if (index) await button(page, '下一事件').click();
+    assert.equal(await page.locator('output').innerText(), 'v' + index + ' · ' + status);
+    assert.equal(await page.locator('[data-timeline] [data-event]').count(), index);
+  }
+  await button(page, '上一步').click();
+  assert.ok(await page.locator('[data-plan=unknown]').isVisible());
+  await button(page, '下一事件').click();
+  await button(page, '重新播放').click();
+  assert.ok(await page.locator('[data-plan=queued]').isVisible());
+  const snippet = await page.locator('pre code').innerText();
+  assert.match(snippet, /from 'aui'/);
+  compile(snippet, { filename: 'LifecycleExample.svelte' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole('link', { name: '体验安排会议' }).click();
+  await page.locator('[data-task]').waitFor();
+});
+
+async function meetingPage(t, width, delayed = false) {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width, height: 730 } });
+  await page.goto('/chat');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  const press = (name) => button(page, name).click();
+  const prompt = await button(page, '安排会议').getAttribute('title');
+  if (delayed) {
+    await page.goto('/chat?demo=meeting&delivery=delayed');
+    await page.waitForURL('**/chat');
+  }
+  const task = page.getByRole('log').locator('[data-task]');
+  return {
+    page,
+    task,
+    prompt,
+    press,
+    advance: (ms) => page.clock.runFor(ms),
+    choose: (day) => task.getByRole('button', { name: day }).click()
+  };
+}
+
+test('personal agent runs a meeting from plan to receipt', async (t) => {
+  const { page, task, press, advance, choose } = await meetingPage(t, 320);
+  await press('安排会议');
+  assert.equal(await task.getAttribute('data-status'), 'queued');
+  await advance(620);
+  const toggle = task.locator('[data-plan] button[aria-expanded]');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await task.locator('[data-tool]:visible').count(), 0);
+  assert.match(await toggle.innerText(), /查询联系人/);
+  await toggle.press('Space');
+  assert.equal(await task.locator('[data-tool=running]:visible').count(), 2);
+  await task.locator('[data-tool=running] summary').first().press('Enter');
+  assert.match(await task.locator('[data-tool]').first().innerText(), /Alex/);
+  await press('暂停任务');
+  await advance(4200);
+  assert.equal(await task.getAttribute('data-status'), 'paused');
+  assert.equal(await task.locator('[data-tool=running]').count(), 2);
+  assert.match(await task.locator('[data-tool-group]').innerText(), /已暂停/);
+  await press('继续任务');
+  await advance(780);
+  assert.equal(await task.locator('[data-tool=success]').count(), 1);
+  assert.equal(await task.locator('[data-tool=running]').count(), 1);
+  await advance(2350);
+  assert.equal(await task.locator('[data-tool=success]').count(), 3);
+  assert.equal(await task.getAttribute('data-status'), 'waiting_input');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.doesNotMatch(await task.innerText(), /执行记录|比对双方日历/);
+  const request = task.locator('[data-choice-request]');
+  const first = await request.getAttribute('data-choice-request');
+  await choose(/下周二/);
+  const preview = task.locator('[data-action]');
+  assert.equal(await task.locator('[data-permission=pending][data-action]').count(), 1);
+  assert.equal(await task.getByRole('checkbox').count(), 0);
+  const old = await preview.getAttribute('data-action');
+  assert.match(await preview.innerText(), /下周二 14:00/);
+  assert.match(await preview.innerText(), /alex@example.com/);
+  assert.equal(await task.locator('[data-receipt], [data-phase=executing]').count(), 0);
+  await advance(100);
+  assert.ok(
+    await button(task, '修改时间').evaluate(
+      (el) => el.getBoundingClientRect().top >= el.closest('[role=log]').getBoundingClientRect().top
+    )
+  );
+  await press('修改时间');
+  assert.notEqual(await request.getAttribute('data-choice-request'), first);
+  await choose(/下周三/);
+  assert.match(await preview.innerText(), /下周三 10:00/);
+  const selected = await preview.getAttribute('data-action');
+  assert.notEqual(selected, old);
+  await press('确认发送');
+  assert.equal(await task.getAttribute('data-status'), 'submitted');
+  assert.ok(await button(page, '正在等待回执').isDisabled());
+  assert.equal(await task.locator('[data-receipt]').count(), 0);
+  await advance(1300);
+  assert.equal(await task.locator('[data-receipt=success]').getAttribute('data-action-id'), selected);
+  const stream = page.locator('[data-stream] [aria-live=off]');
+  const partial = await stream.innerText();
+  assert.ok(partial.length);
+  await advance(4100);
+  const text = await stream.innerText();
+  assert.ok(text.startsWith(partial) && text.length > partial.length);
+  assert.match(text, /下周三 10:00/);
+  assert.doesNotMatch(text, /下周二/);
+  assert.equal(await task.getAttribute('data-status'), 'completed');
+  assert.equal(await button(page, '重新回复').count(), 0);
+  assert.equal(await task.locator('[data-timeline]').count(), 0);
+  assert.doesNotMatch(await task.innerText(), /ACK-|执行记录|模拟回执/);
+  assert.equal(await task.locator('[data-receipt]').count(), 1);
+  await toggle.click();
+  assert.equal(await task.locator('[data-tool=success]:visible').count(), 3);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('personal tasks isolate cancellation, stale approvals and uncertain delivery', async (t) => {
+  const { page, task, press, advance, choose, prompt } = await meetingPage(t, 1050, true);
+  await advance(600);
+  const stopped = await task.getAttribute('data-task');
+  await press('停止回复');
+  await advance(4000);
+  assert.equal(await task.locator('[data-tool=cancelled]').count(), 2);
+  assert.equal(await task.locator('[data-choice-request]').count(), 0);
+  await press('重新回复');
+  assert.notEqual(await task.getAttribute('data-task'), stopped);
+  await advance(3600);
+  await choose(/下周二/);
+  await press('拒绝');
+  assert.match(await task.innerText(), /没有发送邀请/);
+  assert.equal(await task.locator('[data-receipt], [data-phase=executing]').count(), 0);
+  await press('重新回复');
+  await advance(3600);
+  await choose(/下周四/);
+  const selected = await task.locator('[data-action]').getAttribute('data-action');
+  assert.equal(await task.getByRole('checkbox').count(), 0);
+  await press('确认发送');
+  await press('新对话');
+  const other = await button(page, '查找组件').getAttribute('title');
+  await press('查找组件');
+  await advance(1800);
+  assert.equal(await task.count(), 0);
+  assert.equal(await page.locator('[data-tool=success]').count(), 1);
+  await press('历史对话');
+  await press(prompt);
+  const receipt = task.locator('[data-receipt=unknown]');
+  assert.equal(await receipt.getAttribute('data-action-id'), selected);
+  assert.equal(await page.locator('[data-stream]').count(), 0);
+  for (const name of ['停止回复', '重新回复', '确认发送'])
+    assert.equal(await button(page, name).count(), 0);
+  await press('核对结果');
+  assert.ok(await button(task, '核对中…').isDisabled());
+  await advance(4200);
+  assert.equal(await task.locator('[data-receipt=success]').getAttribute('data-action-id'), selected);
+  assert.match(await task.innerText(), /未重复提交/);
+  assert.equal(await task.locator('[data-receipt]').count(), 1);
+  assert.doesNotMatch(await task.innerText(), /ACK-|执行记录/);
+  await press('历史对话');
+  await press(other);
+  assert.equal(await task.count(), 0);
+  assert.doesNotMatch(await page.getByRole('log').innerText(), /Alex|下周四/);
+});
+
+test('XingLingAvatar stays live across Chat and its public example', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const glassAvatar = 'canvas[data-shading=glass]';
+  const team = page.locator('.portrait');
+  const bot = team.locator(glassAvatar);
+  await page.waitForFunction((selector) => {
+    const c = document.querySelector(selector);
+    return c?.width && c.getContext('2d').getImageData(c.width / 2, c.height * 0.56, 1, 1).data[3] > 240;
+  }, '.portrait ' + glassAvatar);
+  // Sample positions in the same 100-unit space as the public path.
+  const pixels = await bot.evaluate((canvas) => {
+    const ctx = canvas.getContext('2d');
+    const sample = (x, y) => [
+      ...ctx.getImageData(
+        Math.round((canvas.width * (75 + x)) / 150),
+        Math.round((canvas.height * (85 + y)) / 150),
+        1,
+        1
+      ).data
+    ];
+    return {
+      center: sample(0, 0),
+      eyes: [sample(-11, -2), sample(11, -2)],
+      tips: [
+        [0, -39],
+        [39, 0],
+        [0, 39],
+        [-39, 0]
+      ].map(([x, y]) => sample(x, y)[3]),
+      corners: [
+        [-34, -34],
+        [-34, 34],
+        [34, -34],
+        [34, 34]
+      ].map(([x, y]) => sample(x, y)[3])
+    };
+  });
+  assert.ok(pixels.center[1] > pixels.center[0] + 65 && pixels.center[2] > pixels.center[0] + 45);
+  assert.ok(pixels.eyes.flat().every((value) => value > 240));
+  assert.ok(pixels.tips.every((alpha) => alpha > 240) && pixels.corners.every((alpha) => alpha === 0));
+  const frozen = await bot.evaluate((el) => el.toDataURL());
+  await bot.click();
+  await wait(200);
+  assert.equal(await bot.evaluate((el) => el.toDataURL()), frozen);
+  assert.equal(await team.locator('canvas').count(), 1);
+  await button(team, '自定义形象').click();
+  await chooseAppearance(team, '配饰', '光环');
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await team.getByRole('img', { name: '个人助手', exact: true }).getAttribute('data-motif'),
+    'halo'
+  );
+  assert.equal(await page.locator('form [data-motif]').count(), 0);
+  await shortcut(page, '写封短笺');
+  await page
+    .getByRole('log')
+    .locator(glassAvatar + '[data-state=working]')
+    .waitFor();
+  await button(page, '停止回复').click();
+  await page
+    .getByRole('log')
+    .locator(glassAvatar + '[data-state=default]')
+    .waitFor();
+  await page.goto('/docs/bot-avatar');
+  const example = page.locator('[data-preview=BotAvatar] ' + glassAvatar);
+  await button(page, '播放动效').waitFor();
+  assert.match(await page.locator('pre code').innerText(), /xingLingBot/);
+  await button(page, '休息').click();
+  assert.equal(await example.getAttribute('data-state'), 'sleeping');
+  await button(page, '唤醒').click();
+  await button(page, '播放动效').click();
+  const before = await example.evaluate((c) => c.toDataURL());
+  await example.click();
+  await page.waitForFunction(
+    (previous) => document.querySelector('[data-preview=BotAvatar] canvas').toDataURL() !== previous,
+    before
+  );
+});
+
+test('stream effects animate only unseen graphemes and settle on interruption', async (t) => {
+  const page = await visit(t, { reducedMotion: 'no-preference' });
+  await page.goto(urls.consumer);
+  const host = page.getByRole('region', { name: 'Arrivals' });
+  const input = host.getByLabel('Text prefix');
+  const text = host.locator('[aria-live=off]');
+  const units = text.locator('.unit');
+  const press = (name) => button(host, name).click();
+  const update = async (value) => {
+    await input.fill(value);
+    assert.equal(await text.textContent(), value);
+  };
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  assert.equal(await units.count(), 0);
+  let value = 'abc';
+  for (const [mode, name] of Object.entries({
+    typewriter: null,
+    fade: 'dissolve',
+    scale: 'grow',
+    rise: 'rise',
+    wave: 'wave'
+  })) {
+    await host.getByLabel('Effect').selectOption(mode);
+    assert.equal(await units.count(), 0);
+    value += '天👩🏽‍💻空';
+    await update(value);
+    if (!name) {
+      assert.equal(await units.count(), 0);
+      continue;
+    }
+    assert.deepEqual(await units.allTextContents(), ['天', '👩🏽‍💻', '空']);
+    const style = await units.evaluateAll((els) =>
+      els.map((el) => [
+        getComputedStyle(el).animationName,
+        parseFloat(getComputedStyle(el).animationDelay)
+      ])
+    );
+    assert.ok(
+      style.every(([animation]) => animation.endsWith(name)),
+      mode
+    );
+    assert.ok(style[2][1] > style[1][1] && style[1][1] > style[0][1]);
+    const first = await units.first().elementHandle();
+    value += '。';
+    await update(value);
+    assert.ok(await first.evaluate((el) => el.isConnected), 'old glyphs remain mounted');
+  }
+  await update('new');
+  assert.equal(await units.count(), 0);
+  await update('new👩');
+  await update('new👩🏽‍💻');
+  assert.deepEqual(await units.allTextContents(), ['👩🏽‍💻']);
+  await update('new👩🏽‍💻\n <b>  plain </b>');
+  assert.equal(await text.locator('b').count(), 0);
+  await press('Freeze text motion');
+  assert.equal(await units.count(), 0);
+  await update('new👩🏽‍💻\n <b>  plain </b>z');
+  await press('Freeze text motion');
+  assert.equal(await units.count(), 0);
+  await update('new👩🏽‍💻\n <b>  plain </b>z\u0301');
+  assert.equal(await units.count(), 0, 'a combining mark stays with a settled glyph');
+  await update('x');
+  const long = 'x' + '山'.repeat(200);
+  await update(long);
+  assert.ok((await units.count()) <= 64);
+  await press('Finish text');
+  await page.clock.runFor(1250);
+  assert.equal(await units.count(), 0);
+  assert.equal(await text.textContent(), long);
+  let prefix = long;
+  for (const label of ['Stop text', 'Fail text']) {
+    await press('Write text');
+    prefix += 'end';
+    await update(prefix);
+    assert.ok(await units.count());
+    await press(label);
+    assert.equal(await units.count(), 0);
+    assert.equal(await text.textContent(), prefix);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await press('Write text');
+  await update(prefix + '!');
+  assert.equal(await units.count(), 0);
+});
+
+test('stream choices play in chat and documentation without replaying actions', async (t) => {
+  const page = await visit(t, { viewport: { width: 320, height: 740 }, reducedMotion: 'reduce' });
+  const ready = () => page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  await page.goto('/docs/streaming-message');
+  await ready();
+  const stream = page.locator('[data-stream]');
+  const text = stream.locator('[aria-live=off]');
+  const modes = { typewriter: '打字机', fade: '淡入', scale: '缩放', rise: '上浮', wave: '波浪' };
+  for (const [mode, label] of Object.entries(modes)) {
+    await button(page, label).click();
+    assert.equal(await stream.getAttribute('data-effect'), mode);
+    await text.filter({ hasText: '清晨' }).waitFor();
+    assert.equal(await text.locator('.unit').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await button(page, '同屏对比').click();
+  await text.last().filter({ hasText: '清晨' }).waitFor();
+  assert.deepEqual(
+    await stream.evaluateAll((els) => els.map((el) => el.dataset.effect)),
+    Object.keys(modes)
+  );
+  await button(page, '停止').click();
+  assert.equal(new Set(await text.allTextContents()).size, 1);
+  await button(page, '单项预览').click();
+  assert.equal(await stream.count(), 1);
+  await page.goto('/chat?demo=stream&effect=wave');
+  await ready();
+  await stream.waitFor();
+  const select = page.getByRole('combobox', { name: '文字动效' });
+  assert.equal(await select.inputValue(), 'wave');
+  assert.equal(await stream.getAttribute('data-effect'), 'wave');
+  const first = await text.innerText();
+  await select.selectOption('scale');
+  assert.equal(await stream.getAttribute('data-effect'), 'scale');
+  assert.ok((await text.innerText()).startsWith(first));
+  await button(page, '停止回复').click();
+  const partial = await text.innerText();
+  await select.selectOption('rise');
+  assert.equal(await text.innerText(), partial);
+  assert.equal(await stream.getAttribute('data-stream'), 'stopped');
+  assert.equal(await page.locator('[data-answer]').count(), 1);
+  await button(page, '新对话').click();
+  await button(page, '安排会议').click();
+  const task = page.locator('[data-task]');
+  await task.locator('[data-choice-request]').waitFor();
+  await task.getByRole('button', { name: /下周二/ }).click();
+  const draft = await task.locator('[data-action]').getAttribute('data-action');
+  await select.selectOption('fade');
+  assert.equal(await task.locator('[data-action]').getAttribute('data-action'), draft);
+  assert.equal(await task.locator('[data-receipt], [data-phase=executing]').count(), 0);
+  await button(page, '确认发送').click();
+  await stream.waitFor();
+  await select.selectOption('typewriter');
+  assert.equal(await stream.getAttribute('data-effect'), 'typewriter');
+  assert.equal(await task.locator('[data-receipt]').count(), 1);
+  assert.equal(await task.locator('[data-receipt=success]').getAttribute('data-action-id'), draft);
+});
+
+test('paced stream uses elapsed frames, supports live speed and never adds a cursor', async (t) => {
+  const page = await visit(t, { reducedMotion: 'no-preference' });
+  await page.goto('/chat');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  const speed = page.getByRole('combobox', { name: '文字速度' });
+  assert.deepEqual(await speed.locator('option').allTextContents(), [
+    '0.5×',
+    '0.75×',
+    '1×',
+    '1.25×',
+    '1.5×',
+    '2×'
+  ]);
+  await speed.selectOption('0.5');
+  await shortcut(page, '写封短笺');
+  await page.clock.runFor(490);
+  const line = page.locator('[data-stream] [aria-live=off]');
+  const lengths = [];
+  for (let n = 0; n < 12; n++) {
+    await page.clock.runFor(40);
+    lengths.push((await line.textContent()).length);
+  }
+  assert.ok(lengths.at(-1) >= 7 && lengths.at(-1) <= 9, lengths.join(','));
+  assert.ok(
+    lengths.every((k, i) => !i || k - lengths[i - 1] <= 1),
+    'no chunk-sized jumps at half speed'
+  );
+  const prefix = await line.textContent();
+  const first = await line.locator('.unit').first().elementHandle();
+  const duration = (el) => getComputedStyle(el).animationDuration;
+  assert.equal(await first.evaluate(duration), '0.88s');
+  await speed.selectOption('2');
+  await page.clock.runFor(470);
+  const fast = await line.textContent();
+  assert.ok(
+    fast.startsWith(prefix) && fast.length - prefix.length >= 28 && fast.length - prefix.length <= 32,
+    fast
+  );
+  assert.ok(await first.evaluate((el) => el.isConnected));
+  assert.equal(await first.evaluate(duration), '0.88s');
+  assert.equal(await line.locator('.unit').last().evaluate(duration), '0.22s');
+  assert.equal(await line.locator('i, [data-cursor], .cursor').count(), 0);
+  await button(page, '停止回复').click();
+  await page.clock.runFor(1100);
+  assert.equal(await line.textContent(), fast);
+  assert.equal(await line.locator('.unit').count(), 0);
+});
+
+test('personal series shares a single identity and preserves thinking per turn', async (t) => {
+  const page = await visit(t, { viewport: { width: 320, height: 680 }, reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const press = (name) => button(page, name).click();
+  const input = page.getByLabel('消息', { exact: true });
+  const level = page.locator('[data-thinking]');
+  const chooseLevel = async (name) => {
+    await level.click();
+    await page.getByRole('menuitemradio', { name, exact: true }).click();
+  };
+  const portrait = page.getByRole('img', { name: '个人助手', exact: true });
+  assert.equal(await portrait.count(), 1);
+  assert.doesNotMatch(await page.locator('form').innerText(), /助手/);
+  await input.fill('保留这一份内容');
+  await press('自定义形象');
+  await chooseAppearance(page, '配色', '鸢尾');
+  const panel = page.locator('#appearance-picker');
+  assert.equal(await panel.locator('select').count(), 0);
+  assert.equal(
+    await panel.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }),
+    true
+  );
+  await chooseAppearance(page, '配饰', '纠缠');
+  await page.keyboard.press('Escape');
+  assert.equal(await portrait.getAttribute('data-tone'), 'iris');
+  assert.equal(await portrait.getAttribute('data-motif'), 'entangled');
+  assert.equal(await input.inputValue(), '保留这一份内容');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await chooseLevel('快速');
+  await press('发送消息');
+  await chooseLevel('深入');
+  await page.clock.runFor(200);
+  await page.locator('[data-effort=quick]').waitFor();
+  await page.locator('[data-stream=streaming]').waitFor();
+  await page.clock.runFor(1600);
+  await input.fill('你好');
+  await press('发送消息');
+  await page.clock.runFor(800);
+  assert.equal(await page.locator('[data-stream]').count(), 1);
+  await page.getByText('正在深入思考…').waitFor();
+  await page.clock.runFor(2000);
+  assert.deepEqual(await page.locator('[data-effort]').allTextContents(), ['快速思考', '深入思考']);
+  assert.equal(await page.locator('[data-answer] [data-motif=entangled][data-tone=iris]').count(), 2);
+  await press('新对话');
+  assert.equal(await level.getAttribute('data-thinking'), 'standard');
+  assert.equal(await portrait.getAttribute('data-motif'), 'entangled');
+  assert.ok(await page.locator('form').evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await press('历史对话');
+  await press('保留这一份内容');
+  assert.equal(await level.getAttribute('data-thinking'), 'deep');
+});
+
+test('dictation edits drafts while voice sessions exchange separate turns', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.sessions = [];
+    window.utterances = [];
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [
+          { lang: 'zh-CN', localService: false },
+          { lang: 'zh-CN', localService: true }
+        ],
+        speak: (utterance) => window.utterances.push(utterance),
+        cancel: () => (window.utterances.at(-1).cancelled = true)
+      }
+    });
+    window.SpeechRecognition = class Local {
+      processLocally = false;
+      start() {
+        window.sessions.push(this);
+      }
+      stop() {
+        this.onend();
+      }
+      abort() {
+        this.closed = true;
+      }
+    };
+  });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const press = (name) => button(page, name).click();
+  const draft = page.getByRole('textbox', { name: '消息' });
+  const sessions = () => page.evaluate(() => window.sessions.length);
+  const emit = (text, finish = true) =>
+    page.evaluate(
+      ([text, finish]) => {
+        const rec = window.sessions.at(-1);
+        rec.onresult({ results: [[{ transcript: text }]] });
+        if (finish) rec.onend();
+      },
+      [text, finish]
+    );
+  await draft.fill('原始草稿');
+  await press('听写');
+  assert.equal(await sessions(), 0);
+  await press('开始听写');
+  assert.deepEqual(await page.evaluate(() => window.sessions.map((s) => [s.lang, s.processLocally])), [
+    ['zh-CN', true]
+  ]);
+  await emit('迟到', false);
+  await press('取消听写');
+  assert.ok(await page.evaluate(() => window.sessions[0].closed));
+  await emit('不应写入');
+  assert.equal(await draft.inputValue(), '原始草稿');
+  await press('听写');
+  await press('开始听写');
+  await emit('听写片段', false);
+  await press('完成听写');
+  await press('插入草稿');
+  assert.equal(await draft.inputValue(), '原始草稿听写片段');
+  assert.equal(await page.getByRole('log').count(), 0);
+  assert.equal(await button(page, '语音对话').count(), 0);
+  await press('新对话');
+  await draft.fill('   ');
+  await press('语音对话');
+  assert.equal(await sessions(), 2);
+  await press('开始说话');
+  await emit('不要回复');
+  await press('打断');
+  await press('语音示例');
+  await page.locator('[data-voice-mode=speaking]').waitFor();
+  await press('打断');
+  assert.equal(await sessions(), 3);
+  assert.equal(await page.locator('[data-answer]').count(), 1);
+  await page
+    .getByRole('log')
+    .getByText(/星期八电台/)
+    .waitFor();
+  assert.equal(await page.evaluate(() => window.utterances.length), 0);
+  await press('开始说话');
+  await emit('你好');
+  await page.locator('[data-voice-mode=speaking]').waitFor();
+  assert.ok(await page.evaluate(() => window.utterances[0].voice.localService));
+  assert.equal(await page.locator('[data-answer]').count(), 2);
+  await press('结束对话');
+  assert.ok(await page.evaluate(() => window.utterances[0].cancelled));
+  assert.equal(await draft.inputValue(), '   ');
+  await press('历史对话');
+  await press('原始草稿听写片段');
+  assert.equal(await draft.inputValue(), '原始草稿听写片段');
+  await press('新对话');
+  await press('语音对话');
+  await press('开始说话');
+  await press('新对话');
+  assert.ok(await page.evaluate(() => window.sessions.at(-1).closed));
+  await emit('迟到的语音回复');
+  await page.evaluate(() => {
+    window.SpeechRecognition = class {
+      start() {
+        throw new Error('must not call');
+      }
+    };
+  });
+  await press('听写');
+  await press('开始听写');
+  await page.getByText(/本机语音识别不可用/).waitFor();
+  await press('听写示例');
+  await press('插入草稿');
+  assert.equal(await sessions(), 5);
+  assert.equal(await draft.inputValue(), '帮我安排下周的设计评审。');
+  assert.equal(await page.getByRole('log').count(), 0);
+});
+
+test('personal controls are reusable in the docs without microphone access', async (t) => {
+  const page = await visit(t, { viewport: { width: 320, height: 740 }, reducedMotion: 'reduce' });
+  await monitorAudio(page);
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      constructor() {
+        window.requests++;
+      }
+    };
+  });
+  const openDoc = async (slug) => {
+    await page.goto('/docs/' + slug);
+    await button(page, '播放动效').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), slug);
+    assert.equal(await page.evaluate(() => window.requests), 0);
+  };
+  const preview = page.locator('[data-preview]');
+  const press = (name) => button(preview, name).click();
+  await openDoc('xing-ling-avatar');
+  const design = page.locator('#design');
+  assert.match(await design.innerText(), /轮廓/);
+  assert.match(await design.innerText(), /双眼/);
+  assert.equal(await preview.locator('select').count(), 0);
+  assert.equal(await preview.getByRole('img').count(), 1);
+  await chooseAppearance(preview, '配色', '鸢尾');
+  await chooseAppearance(preview, '配饰', '纠缠');
+  const avatar = preview.getByRole('img').first();
+  assert.equal(await avatar.getAttribute('data-tone'), 'iris');
+  assert.equal(await avatar.getAttribute('data-motif'), 'entangled');
+  assert.equal(await avatar.getAttribute('aria-label'), '星灵 · 鸢尾 · 纠缠');
+  for (const [tone, label] of Object.entries({
+    mint: '薄荷',
+    sky: '晴空',
+    iris: '鸢尾',
+    rose: '蔷薇',
+    apricot: '杏橙'
+  })) {
+    await chooseAppearance(preview, '配色', label);
+    assert.equal(await avatar.getAttribute('data-tone'), tone);
+  }
+  for (const [motif, label] of Object.entries({
+    plain: '原形',
+    halo: '光环',
+    quantum: '量子',
+    entangled: '纠缠',
+    superposition: '叠加'
+  })) {
+    await chooseAppearance(preview, '配饰', label);
+    assert.equal(await avatar.getAttribute('data-motif'), motif);
+    assert.equal(
+      await avatar.locator('svg').count(),
+      motif === 'plain' ? 0 : motif === 'entangled' ? 2 : 1
+    );
+  }
+  await openDoc('xing-ling-picker');
+  await chooseAppearance(preview, '配色', '晴空');
+  await chooseAppearance(preview, '配饰', '光环');
+  await preview.getByText('晴空 · 光环').waitFor();
+  await openDoc('mint-avatar');
+  assert.equal(new URL(page.url()).pathname, '/docs/xing-ling-avatar');
+  await openDoc('mint-picker');
+  assert.equal(new URL(page.url()).pathname, '/docs/xing-ling-picker');
+  await openDoc('thinking-level');
+  await preview.locator('[data-thinking]').click();
+  await preview.getByRole('menuitemradio', { name: '深入' }).click();
+  await preview.getByText('下一轮将使用深入思考').waitFor();
+  await openDoc('dictation');
+  await press('听写示例');
+  await press('完成听写');
+  await press('插入草稿');
+  assert.match(await preview.getByLabel('消息', { exact: true }).inputValue(), /评审/);
+  assert.equal(await page.evaluate(() => window.requests), 0);
+  await openDoc('voice-mode');
+  await press('语音示例');
+  await press('打断');
+  await press('结束对话');
+  await press('重新进入语音对话');
+  assert.equal(await page.evaluate(() => window.requests), 0);
+  await openDoc('streaming-message');
+  await preview.getByRole('combobox', { name: '文字速度' }).selectOption('0.75');
+  await press('同屏对比');
+  assert.equal(await preview.locator('[data-stream]').count(), 5);
+});
+
+test('personal preview composes parameters in one avatar and resets', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.goto('/docs?group=personal');
+  await button(page, '播放动效').waitFor();
+  const preview = page.locator('[data-preview]');
+  const pick = page.getByLabel('演示组件', { exact: true });
+  assert.equal(await pick.locator('option:checked').innerText(), '星灵系列 · XingLingAvatar');
+  await preview.locator('[data-motif]').waitFor();
+  assert.equal(await preview.count(), 1);
+  await chooseAppearance(preview, '配色', '晴空');
+  await chooseAppearance(preview, '配饰', '量子');
+  await chooseAppearance(preview, '状态', '睡眠');
+  const avatar = preview.locator('[data-motif=quantum][data-tone=sky]');
+  await avatar.locator('canvas[data-state=sleeping]').waitFor();
+  assert.equal(await preview.locator('canvas').count(), 1);
+  await button(page, '重置演示').click();
+  await preview.locator('[data-motif=plain][data-tone=mint]').waitFor();
+  assert.equal(await pick.locator('option').count(), 2);
+  for (const name of ['xing-ling-picker', 'xing-ling-avatar']) {
+    await pick.selectOption(name);
+    await page
+      .locator('a[href="/docs/' + name + '"]')
+      .filter({ hasText: '组件用法' })
+      .waitFor();
+    await preview.locator('.frame > *').first().waitFor({ state: 'attached' });
+    assert.equal(await preview.count(), 1);
+  }
+  await page.getByRole('link', { name: '组件用法' }).click();
+  await page.getByRole('link', { name: /Bot avatars · 星灵系列/ }).click();
+  await stage(page).locator('[data-motif=plain]').waitFor();
+  const controls = page.locator('[data-controls]');
+  const code = page.locator('pre code').first();
+  const first = await code.innerText();
+  await chooseAppearance(controls, '配色', '蔷薇');
+  await chooseAppearance(controls, '配饰', '叠加');
+  await chooseAppearance(controls, '状态', '工作');
+  const size = button(controls, '96 px');
+  await size.focus();
+  await size.press('Space');
+  assert.equal(await size.getAttribute('aria-pressed'), 'true');
+  assert.match(await page.locator('#design').innerText(), /叠加.*半透明/);
+  assert.equal(await controls.locator('select').count(), 0);
+  await controls.getByRole('slider', { name: '速度' }).press('End');
+  const combined = stage(page).locator('[data-motif=superposition][data-tone=rose]');
+  await combined.locator('canvas[data-state=working]').waitFor();
+  assert.equal(await combined.evaluate((e) => e.style.width), '96px');
+  assert.equal(await combined.evaluate((e) => e.style.getPropertyValue('--pace')), '2.5');
+  assert.match(
+    await code.innerText(),
+    /tone="rose" motif="superposition"\s+size=\{96\} state="working" speed=\{2.5\}/
+  );
+  assert.match(await code.innerText(), /import \{ XingLingAvatar \} from 'aui'/);
+  compile(await code.innerText(), { filename: 'XingLingCombination.svelte' });
+  async function parameterNames() {
+    const range = controls.getByRole('slider', { name: '速度' });
+    const group = (name) => controls.getByRole('group', { name, exact: true }).locator('button');
+    return {
+      sizes: (await group('头像尺寸').allTextContents()).map((value) => value.trim()),
+      poses: (await group('状态').allTextContents()).map((value) => value.trim()),
+      range: await range.evaluate((input) => [input.min, input.max, input.step])
+    };
+  }
+  const parameters = await parameterNames();
+  assert.deepEqual(parameters.sizes, ['32 px', '64 px', '96 px', '144 px']);
+  assert.deepEqual(parameters.poses, ['待机', '工作', '睡眠']);
+  await button(page, '经典').click();
+  assert.deepEqual(await parameterNames(), parameters);
+  await button(page, '组合').click();
+  assert.equal(await stage(page).locator('canvas').count(), 4);
+  await button(page, '星灵系列').click();
+  await page.waitForURL('**/bot-avatars?series=xingling');
+  assert.equal(await combined.count(), 1);
+  await button(page, '重置参数').click();
+  assert.equal(await code.innerText(), first);
+  await button(page, '经典').click();
+  await page.waitForURL('**/bot-avatars');
+  await button(page, '重置参数').click();
+  await page.waitForURL('**/bot-avatars?series=xingling');
+  await stage(page).locator('[data-motif=plain][data-tone=mint]').waitFor();
+  assert.equal(await code.innerText(), first);
+  await page.goto('/bot-avatars?series=mint');
+  await page.waitForURL('**/bot-avatars?series=xingling');
+  await stage(page).locator('[data-motif=plain]').waitFor();
+});
+
+test('chat sky follows the avatar and pauses outside the welcome state', async (t) => {
+  const page = await visit(t, { viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  const sky = page.locator('[data-sky]');
+  await button(page, '播放动效').waitFor();
+  const animations = () =>
+    sky.evaluate((e) => e.getAnimations({ subtree: true }).map((a) => a.playState));
+  const paused = await animations();
+  assert.ok(paused.length > 1 && paused.every((x) => x === 'paused'));
+  assert.equal(await sky.evaluate((e) => getComputedStyle(e).pointerEvents), 'none');
+  await button(page, '播放动效').click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[data-sky]')
+      .getAnimations({ subtree: true })
+      .every((a) => a.playState === 'running' && a.currentTime > 0)
+  );
+  const color = () => sky.evaluate((e) => getComputedStyle(e).color);
+  const mint = await color();
+  await button(page, '自定义形象').click();
+  await chooseAppearance(page, '配色', '蔷薇');
+  await page.keyboard.press('Escape');
+  const rose = await color();
+  assert.notEqual(mint, rose);
+  assert.equal(await sky.getAttribute('data-sky'), 'rose');
+  await button(page, '切换到浅色').click();
+  assert.notEqual(await color(), rose);
+  await button(page, '暂停动效').click();
+  assert.ok((await animations()).every((x) => x === 'paused'));
+  await button(page, '语音对话').click();
+  await page.locator('[data-voice-mode]').waitFor();
+  assert.equal(await sky.count(), 0);
+  await button(page, '结束对话').click();
+  await sky.waitFor();
+  await shortcut(page, '写封短笺');
+  assert.equal(await sky.count(), 0);
+  await button(page, '新对话').click();
+  await sky.waitFor();
+  assert.equal(await sky.getAttribute('data-sky'), 'rose');
+});
+
+test('composer swaps voice and send and supports keyboard effort selection', async (t) => {
+  const page = await visit(t, { viewport: { width: 320, height: 680 }, reducedMotion: 'reduce' });
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  const input = page.getByLabel('消息', { exact: true });
+  const mic = button(page, '听写');
+  const voice = button(page, '语音对话');
+  const send = button(page, '发送消息');
+  const level = page.locator('[data-thinking]');
+  const controls = async (spoken) => {
+    const current = spoken ? voice : send;
+    assert.equal(await (spoken ? send : voice).count(), 0);
+    await current.waitFor();
+    for (const control of [current, mic]) {
+      assert.equal(await control.innerText(), '');
+      assert.equal(await control.locator('svg').count(), 1);
+    }
+    return current.boundingBox();
+  };
+  const initial = await controls(true);
+  // Native toggle is queued. Check the synchronous first layout, then the final
+  // visible popover, so a one-frame jump to the viewport origin is observable.
+  for (const trigger of [button(page, '更多提问'), level]) {
+    const positioned = await trigger.evaluate((el) => {
+      const popup = el.popoverTargetElement;
+      el.click();
+      const rect = popup.getBoundingClientRect();
+      return (
+        popup.matches(':popover-open') &&
+        (getComputedStyle(popup).visibility === 'hidden' || (rect.left >= 7 && rect.top >= 7))
+      );
+    });
+    assert.ok(positioned);
+    const visible = page.locator('[popover]:popover-open');
+    await visible.waitFor();
+    assert.ok(
+      await visible.evaluate((menu) => {
+        const box = menu.getBoundingClientRect();
+        return (
+          box.left >= 7 && box.top >= 7 && box.right <= innerWidth - 7 && box.bottom <= innerHeight - 7
+        );
+      })
+    );
+    await page.keyboard.press('Escape');
+    await visible.waitFor({ state: 'hidden' });
+  }
+  await level.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.getByRole('menuitemradio', { name: '标准', checked: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-checked') === 'true');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  assert.equal(await level.getAttribute('data-thinking'), 'quick');
+  assert.ok(await level.evaluate((e) => document.activeElement === e));
+  await level.click();
+  await page.getByRole('menu', { name: '思考程度' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await level.getAttribute('data-thinking'), 'quick');
+  await input.fill('第一句话');
+  assert.deepEqual(await controls(false), initial);
+  await input.fill('  ');
+  await controls(true);
+  await page.locator('input[type=file]').setInputFiles(resolve(cwd, 'static/images/gen-1.jpg'));
+  await controls(false);
+  await button(page, '移除附件').click();
+  await controls(true);
+  await mic.click();
+  await button(page, '听写示例').click();
+  await button(page, '完成听写').click();
+  await button(page, '插入草稿').click();
+  await controls(false);
+  assert.equal(await page.getByRole('log').count(), 0);
+  await input.fill('测试回复');
+  await send.click();
+  await button(page, '停止回复').waitFor();
+  assert.equal(await voice.count(), 0);
+  assert.equal(await send.count(), 0);
+  await input.fill('下一条');
+  await button(page, '停止回复').click();
+  await controls(false);
+  await input.clear();
+  await controls(true);
+});
+
+test('library index and examples share one navigable catalog', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  const cards = page.locator('a[data-component]');
+  const index = () =>
+    cards.evaluateAll((nodes) => nodes.map((a) => [a.dataset.component, a.getAttribute('href')]));
+  const menu = () => nav.locator('a').evaluateAll((nodes) => nodes.map((a) => a.getAttribute('href')));
+  const ready = () => page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  await page.goto('/');
+  await ready();
+  const pages = ['/', '/docs', '/guide', '/examples', '/chat'];
+  assert.deepEqual(await menu(), pages);
+  const { families } = await import(resolve(cwd, 'src/routes/catalog.ts'));
+  const { components, relatedComponents } = await import(resolve(cwd, 'src/routes/docs/registry.ts'));
+  const gallery = await page
+    .locator('a[data-card]')
+    .evaluateAll((nodes) => nodes.map((a) => a.dataset.card));
+  assert.deepEqual(
+    gallery,
+    families.map((f) => f.slug)
+  );
+  assert.equal(new Set(gallery).size, gallery.length);
+  assert.equal(await cards.count(), 0);
+  const covered = gallery.flatMap((slug) => relatedComponents(slug).map((c) => c.name));
+  assert.deepEqual(covered.sort(), components.map((c) => c.name).sort());
+  const names = components.map((c) => [c.name, '/docs/' + c.slug]);
+  await nav.getByRole('link', { name: '使用文档' }).click();
+  await page.waitForURL('**/docs');
+  assert.deepEqual(await index(), names);
+  assert.equal(new Set(names.map(([, url]) => url)).size, names.length);
+  assert.ok(names.some(([name]) => name === 'XingLingAvatar'));
+  const groups = page.locator('main section h2 a[href*="group="]');
+  const categories = await groups.evaluateAll((nodes) => nodes.map((a) => a.getAttribute('href')));
+  assert.equal(new Set(categories).size, categories.length);
+  assert.deepEqual(categories, [...new Set(components.map((c) => '/docs?group=' + c.group))]);
+  await page.locator('section h2 a[href="/docs?group=showcase"]').click();
+  await page.getByRole('heading', { level: 1, name: '示例组件' }).waitFor();
+  assert.deepEqual(
+    await index(),
+    names.filter(([name]) => name.endsWith('Demo'))
+  );
+  await nav.getByRole('link', { name: '交互示例' }).click();
+  await page.getByRole('heading', { name: '交互示例', level: 1 }).waitFor();
+  assert.deepEqual(await menu(), pages);
+  await page.locator('[data-scene=meeting]').waitFor();
+  await nav.getByRole('link', { name: '组件库', exact: true }).click();
+  await page.getByRole('searchbox').fill('SourceList');
+  assert.equal(
+    await page.locator('a[data-card]').getAttribute('href'),
+    '/agent-messages?component=source-list'
+  );
+  for (const query of ['XingLingAvatar', '星灵系列']) {
+    await page.getByRole('searchbox').fill(query);
+    assert.equal(
+      await page.locator('a[data-card]').getAttribute('href'),
+      '/bot-avatars?series=xingling'
+    );
+  }
+  await page.locator('a[data-card=bot-avatars]').click();
+  const related = page.getByRole('navigation', { name: '使用文档' });
+  await related.getByRole('link', { name: 'XingLingAvatar', exact: true }).click();
+  await page.getByRole('heading', { name: 'XingLingAvatar', level: 1 }).waitFor();
+  assert.deepEqual(await menu(), pages);
+  const examples = page.getByRole('navigation', { name: '相关示例' });
+  await examples.getByRole('link', { name: /星灵系列/ }).click();
+  await stage(page).locator('[data-motif]').waitFor();
+  await page.setViewportSize({ width: 320, height: 724 });
+  await nav.getByRole('link', { name: '使用指南' }).click();
+  const pkg = JSON.parse(readFileSync(resolve(cwd, 'package.json'), 'utf8'));
+  await page.getByRole('heading', { name: '快速开始', level: 1 }).waitFor();
+  assert.deepEqual(await menu(), pages);
+  assert.equal(
+    await page.locator('pre code').first().innerText(),
+    'pnpm add ./' + pkg.name + '-' + pkg.version + '.tgz'
+  );
+  assert.ok((await page.locator('main').innerText()).includes(pkg.peerDependencies.svelte));
+  compile(await page.locator('pre code').nth(2).innerText(), { filename: 'App.svelte' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('agent families configure live components and matching examples', async (t) => {
+  const page = await visit(t, {
+    viewport: { width: 375, height: 810 },
+    reducedMotion: 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write']
+  });
+  const { agentCatalog } = await import(resolve(cwd, 'src/routes/catalog.ts'));
+  const { agentVariants } = await import(resolve(cwd, 'src/routes/docs/registry.ts'));
+  const code = page.locator('.code-panel pre code');
+  const controls = page.locator('[data-controls]');
+  let sharedStream;
+  const fit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await page.addInitScript(() => {
+    window.requests = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.requests++;
+      throw new Error('Unexpected device access');
+    };
+  });
+  await page.goto('/');
+  await button(page, '播放动效').waitFor();
+  await button(page, 'Agent 交互').click();
+  for (const family of agentCatalog) {
+    await page.locator('a[data-card="' + family.slug + '"]').click();
+    const docs = agentVariants(family.slug);
+    const choices = controls.locator('[data-key=component] button');
+    await choices.first().waitFor();
+    await stage(page)
+      .locator('[data-variant="' + family.featured + '"]')
+      .waitFor();
+    assert.deepEqual(
+      (await choices.allTextContents()).map((label) => label.trim()),
+      docs.map((c) => c.label)
+    );
+    for (const doc of docs) {
+      await button(controls, doc.label).click();
+      const live = stage(page).locator('[data-variant="' + doc.name + '"]');
+      await live.waitFor();
+      const initial = await code.innerText();
+      assert.ok(initial.includes(doc.name), doc.name);
+      assert.match(initial, /\$props\(\)/);
+      assert.match(initial, /initial\s*=\s*'\w+'/);
+      compile(initial, { filename: doc.name + '.svelte' });
+      const other = controls.locator('[data-key=initial] button[aria-pressed=false]').first();
+      const contentBefore = await live.innerHTML();
+      await other.click();
+      const changed = await code.innerText();
+      assert.notEqual(changed, initial, doc.name);
+      assert.notEqual(await live.innerHTML(), contentBefore, doc.name);
+      compile(changed, { filename: doc.name + '.svelte' });
+      assert.ok(await fit(), doc.name);
+      assert.equal(await live.evaluate((el) => getComputedStyle(el).animationName), 'none');
+      const presets = controls.locator('[data-key=initial] button');
+      const seenPresets = new Set([initial, changed]);
+      for (const preset of (await presets.all()).slice(2)) {
+        await preset.click();
+        assert.equal(await preset.getAttribute('aria-pressed'), 'true');
+        const configured = await code.innerText();
+        compile(configured, { filename: doc.name + '.svelte' });
+        seenPresets.add(configured);
+        const state = new URL(page.url()).searchParams.get('preset');
+        assert.ok(state && configured.includes("initial = '" + state + "'"), doc.name);
+        assert.ok(await fit(), doc.name);
+      }
+      assert.equal(seenPresets.size, await presets.count(), doc.name);
+      if (doc.name === 'StreamingMessage') {
+        await button(controls, '波浪').click();
+        await live.locator('[data-effect=wave]').waitFor();
+        const text = live.locator('[aria-live=off]');
+        await text.filter({ hasText: '清晨' }).waitFor();
+        const seen = await text.innerText();
+        await button(controls, '2×').click();
+        assert.ok((await text.innerText()).startsWith(seen));
+        assert.match(await code.innerText(), /rate\s*=\s*2/);
+        const preset = new URL(page.url());
+        assert.equal(preset.searchParams.get('speed'), '2');
+        assert.equal(preset.searchParams.get('preset'), 'wave');
+        const shared = await code.innerText();
+        sharedStream = { url: page.url(), code: shared };
+        const target = await page.request.get(page.url());
+        assert.equal(target.status(), 200);
+        assert.match(await target.text(), /data-effect="wave"/);
+        assert.equal(await code.innerText(), shared);
+      }
+      await button(page, '重置参数').click();
+      assert.equal(await code.innerText(), initial);
+      assert.equal(await controls.locator('a').getAttribute('href'), '/docs/' + doc.slug);
+      assert.ok(await fit(), doc.name);
+    }
+    assert.equal(await page.evaluate(() => window.requests), 0);
+    await button(page, '复制代码').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await code.innerText());
+    await controls.locator('a').click();
+    await page.getByRole('heading', { name: docs.at(-1).name, exact: true, level: 1 }).waitFor();
+    const back = page.getByRole('navigation', { name: '相关示例' }).locator('a').first();
+    assert.equal(await back.getAttribute('href'), '/' + family.slug + '?component=' + docs.at(-1).slug);
+    await back.click();
+    await stage(page)
+      .locator('[data-variant="' + docs.at(-1).name + '"]')
+      .waitFor();
+    await page.getByRole('link', { name: '返回组件库' }).click();
+    await page.locator('a[data-card]').first().waitFor();
+    assert.equal(await page.locator('a[data-card]').count(), agentCatalog.length);
+  }
+  // A fresh visit must restore both controls and the exact source, independent of gallery state.
+  assert.ok(sharedStream);
+  await page.goto(sharedStream.url);
+  await button(page, '播放动效').waitFor();
+  await stage(page).locator('[data-effect=wave]').waitFor();
+  assert.equal(await button(controls, '2×').getAttribute('aria-pressed'), 'true');
+  assert.equal(await code.innerText(), sharedStream.code);
+  await button(page, '重置参数').click();
+  const reset = new URL(page.url());
+  assert.equal(reset.searchParams.has('preset'), false);
+  assert.equal(reset.searchParams.has('speed'), false);
+  assert.equal(await button(controls, '1×').getAttribute('aria-pressed'), 'true');
+});
+
+test('combined interactions and chat reuse agent results', async (t) => {
+  const page = await visit(t, { viewport: { width: 320, height: 740 }, reducedMotion: 'reduce' });
+  await page.goto('/examples?demo=meeting&delivery=delayed');
+  const demo = page.locator('[data-scene]');
+  await demo.locator('[data-choice-request]').waitFor();
+  await demo.getByRole('button', { name: /下周三/ }).click();
+  assert.equal(await demo.getByRole('checkbox').count(), 0);
+  await button(demo, '确认发送').click();
+  const receipt = demo.locator('[data-receipt=unknown]');
+  const action = await receipt.getAttribute('data-action-id');
+  await button(demo, '核对结果').click();
+  assert.equal(await demo.locator('[data-receipt=success]').getAttribute('data-action-id'), action);
+  await button(page, '重新开始').click();
+  await demo.locator('[data-task]').waitFor();
+  assert.equal(await demo.locator('[data-receipt]').count(), 0);
+  const switchTo = (name) =>
+    page.getByRole('navigation', { name: '选择场景' }).getByRole('link', { name }).click();
+  await switchTo('日历授权');
+  await button(demo, '拒绝').click();
+  await demo.locator('[data-tool=denied]').waitFor();
+  await switchTo('检索组件');
+  const parts = page.getByRole('navigation', { name: '用到的组件' });
+  assert.equal(
+    await parts.getByRole('link', { name: '引用来源' }).getAttribute('href'),
+    '/agent-messages?component=source-list&preset=compact'
+  );
+  assert.equal(
+    await parts.getByRole('link', { name: '工具调用' }).getAttribute('href'),
+    '/agent-progress?component=tool-call&preset=success'
+  );
+  await demo.locator('[data-sources] a[href="/docs/voice-ring"]').waitFor();
+  assert.equal(await demo.locator('[data-tool=success]').evaluate((el) => el.open), false);
+  await demo.locator('[data-tool=success] summary').click();
+  assert.match(await demo.locator('[data-tool=success]').innerText(), /匹配到 \d+ 个组件/);
+  assert.equal(await demo.locator('[data-sources] a[href="/docs/voice-ring"]').innerText(), 'VoiceRing');
+  assert.equal(await demo.locator('[data-task]').count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await switchTo('流式写作');
+  await demo.locator('[data-stream=streaming]').waitFor();
+  await page.getByRole('link', { name: '在 Chat 中体验' }).click();
+  await page.getByRole('log').locator('[data-stream=streaming]').waitFor();
+  await page.goto('/chat?demo=tools');
+  await page.locator('[data-sources] a[href="/docs/voice-beam"]').waitFor();
+  assert.equal(await page.locator('[data-tool=success]').evaluate((el) => el.open), false);
+  await page.goto('/chat');
+  await shortcut(page, '编写代码');
+  await button(page, '发送消息').click();
+  await page.getByRole('log').locator('[data-code-result] code').waitFor();
+  await page.goto(urls.consumer);
+  const host = page.getByRole('region', { name: 'Results' });
+  assert.equal(await host.getByRole('link').count(), 1);
+  await host.getByRole('button', { name: /另外 3 条/ }).press('Enter');
+  assert.equal(await host.getByRole('link').count(), 2);
+  assert.equal(await host.locator('li').count(), 4);
+  assert.equal(
+    await host
+      .locator('li')
+      .last()
+      .evaluate((el) => getComputedStyle(el).animationName),
+    'none'
+  );
+  await button(host, '收起来源').click();
+  assert.equal(await host.getByRole('link').count(), 1);
+  assert.equal(await host.locator('pre').textContent(), '<b>Hello</b>\nSecond line');
+  assert.equal(await host.locator('pre b').count(), 0);
+  await button(host, '自动换行').press('Enter');
+  assert.equal(await host.locator('pre').evaluate((el) => getComputedStyle(el).whiteSpace), 'pre-wrap');
+});
+
+test('agent catalog follows conversation roles and composer intent', async (t) => {
+  const page = await visit(t, { viewport: { width: 355, height: 768 }, reducedMotion: 'reduce' });
+  const { agentCatalog } = await import(resolve(cwd, 'src/routes/catalog.ts'));
+  const { components, agentVariants } = await import(resolve(cwd, 'src/routes/docs/registry.ts'));
+  assert.deepEqual(
+    agentCatalog.map((family) => [family.title, agentVariants(family.slug).map((item) => item.name)]),
+    [
+      ['对话输入', ['ChatComposer', 'Dictation', 'VoiceMode']],
+      ['执行进度', ['AgentActivity', 'TaskPlan', 'ToolCall']],
+      ['提问与确认', ['ChoiceRequest', 'PermissionRequest', 'ActionRequest']],
+      ['回复内容', ['StreamingMessage', 'SourceList', 'CodeResult']]
+    ]
+  );
+  assert.ok(
+    !components.some((c) =>
+      ['ToolGroup', 'TaskTimeline', 'ActionReceipt', 'ActionPreview'].includes(c.name)
+    )
+  );
+  const direct = await page.request.get('/?category=agent');
+  const markup = await direct.text();
+  assert.deepEqual(
+    [...markup.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]),
+    agentCatalog.map((c) => c.slug)
+  );
+  for (const name of ['data-composer', 'data-plan', 'data-permission', 'data-sources'])
+    assert.ok(markup.includes(name), name);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?category=agent');
+  await button(page, '播放动效').waitFor();
+  assert.equal(await button(page, 'Agent 交互').getAttribute('aria-pressed'), 'true');
+  assert.ok(
+    await page.locator('[data-family=agent]').evaluateAll(
+      (cards) =>
+        cards.length === 4 &&
+        cards.every((card) => {
+          const stage = card.querySelector('.art');
+          return (
+            card.getBoundingClientRect().bottom <= innerHeight &&
+            stage.scrollHeight <= stage.clientHeight
+          );
+        })
+    )
+  );
+  await page.setViewportSize({ width: 355, height: 768 });
+  await button(page, '全部').click();
+  assert.equal(await page.locator('a[data-card]').count(), 16);
+  assert.equal(new URL(page.url()).searchParams.has('category'), false);
+  await button(page, 'Agent 交互').click();
+  assert.equal(new URL(page.url()).searchParams.get('category'), 'agent');
+  assert.equal(await page.locator('a[data-card]').count(), 4);
+  const legacy = [
+    ['agent-tools?component=source-list', 'agent-messages?component=source-list', 'SourceList'],
+    ['agent-tools?component=tool-call', 'agent-progress?component=tool-call', 'ToolCall'],
+    ['agent-tools?component=tool-group', 'agent-progress?component=task-plan&preset=tools', 'TaskPlan'],
+    [
+      'agent-actions?component=action-receipt',
+      'agent-decisions?component=action-request&preset=delayed',
+      'ActionRequest'
+    ],
+    [
+      'agent-actions?component=action-preview',
+      'agent-decisions?component=action-request&preset=invite',
+      'ActionRequest'
+    ],
+    ['agent-input?component=thinking-level', 'agent-input?component=chat-composer', 'ChatComposer']
+  ];
+  for (const [from, to, component] of legacy) {
+    await open(page, from);
+    assert.equal(page.url(), urls.site + '/' + to);
+    await stage(page)
+      .locator('[data-variant="' + component + '"]')
+      .waitFor();
+    if (to.includes('tools')) await stage(page).locator('[data-tool=running]').waitFor();
+    if (to.includes('delayed')) await button(stage(page), '核对结果').click();
+    if (to.includes('invite')) await button(stage(page), '确认发送').waitFor();
+  }
+  await page.goto('/docs/task-timeline');
+  await page.locator('#events').waitFor();
+  assert.ok(page.url().endsWith('/docs/lifecycle#events'));
+  await page.goto('/docs/action-preview');
+  await page.getByRole('heading', { level: 1, name: 'ActionRequest' }).waitFor();
+  await open(page, 'agent-decisions?component=choice-request&preset=conflict');
+  const options = stage(page).getByRole('button');
+  assert.ok(await options.nth(1).isDisabled());
+  await options.first().press('ArrowDown');
+  assert.ok(await options.nth(2).evaluate((el) => document.activeElement === el));
+  await page.keyboard.press('Enter');
+  await stage(page)
+    .getByText(/已选择周三/)
+    .waitFor();
+  await button(stage(page), '改选').click();
+  await options.first().waitFor();
+
+  await open(page, 'agent-input');
+  const preview = stage(page);
+  const draft = preview.getByLabel('消息', { exact: true });
+  await preview
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'notes.md', mimeType: 'text/plain', buffer: Buffer.from('Demo') });
+  await preview.getByText('notes.md').waitFor();
+  assert.equal(await button(preview, '语音对话').count(), 0);
+  assert.ok(await button(preview, '发送消息').isEnabled());
+  await button(preview, '移除附件').click();
+  await button(preview, '语音对话').waitFor();
+  await draft.fill('保留草稿 ');
+  await button(preview, '听写').click();
+  assert.equal(await draft.count(), 0);
+  await button(preview, '插入草稿').click();
+  assert.match(await draft.inputValue(), /^保留草稿 明天/);
+  await preview.locator('[data-thinking]').click();
+  await page.getByRole('menuitemradio', { name: '深入' }).click();
+  assert.match(await draft.inputValue(), /^保留草稿 明天/);
+  await draft.press('Enter');
+  await preview.getByText(/深入 · /).waitFor();
+  await button(preview, '停止回复').click();
+  await button(preview, '语音对话').click();
+  assert.equal(await button(preview, '发送消息').count(), 0);
+  await button(preview, '结束对话').click();
+  assert.equal(await draft.inputValue(), '');
+
+  await page.goto(urls.consumer);
+  const composer = page.getByRole('region', { name: 'Composer host' });
+  const intent = page.locator('[data-intent]');
+  await button(composer, '语音对话').press('Space');
+  assert.equal(await intent.textContent(), 'voice');
+  await button(composer, '听写').press('Enter');
+  assert.equal(await intent.textContent(), 'dictate');
+  const message = composer.getByLabel('消息', { exact: true });
+  await message.fill('  hello');
+  await message.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  assert.equal(await intent.textContent(), 'dictate');
+  await composer.locator('[data-thinking]').press('Enter');
+  await page.getByRole('menuitemradio', { name: '快速' }).click();
+  await message.press('Enter');
+  assert.equal(await intent.textContent(), 'quick/  hello');
+  assert.equal(await message.inputValue(), '');
+  assert.equal(await button(composer, '发送消息').count(), 0);
+});
+
+test('meeting host accepts one submission and reconciles the same operation', async (t) => {
+  const page = await visit(t);
+  await page.goto(urls.consumer);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  // Run the host against the packaged reducer without adding an event log to the user interface.
+  await page.evaluate(async () => {
+    const { startMeeting } = await import('/src/routes/chat/meeting.ts');
+    window.runs = ['ordinary', 'delayed', 'denied'].map((id) => {
+      const run = {};
+      const host = startMeeting(
+        { id, agentId: 'demo', conversationId: 'local' },
+        (task) => (run.task = task),
+        (text) => (run.summary = text),
+        id === 'delayed'
+      );
+      run.select = (optionId) =>
+        host.act(run.task, { type: 'choose', requestId: run.task.choice.id, optionId });
+      run.act = (type, expected = run.task) =>
+        host.act(expected, { type, actionId: expected.action?.id ?? expected.receipt?.actionId });
+      return run;
+    });
+  });
+  await page.clock.runFor(3600);
+  const states = await page.evaluate(() =>
+    window.runs.map((run, i) => {
+      run.select('tue');
+      const old = run.task;
+      run.act('edit');
+      run.select('wed');
+      run.act('approve', old);
+      const before = run.task;
+      run.act(i === 2 ? 'deny' : 'approve', before);
+      run.act('approve', before);
+      return [before.status, run.task.status, run.task.events.filter((e) => e.type === 'submit').length];
+    })
+  );
+  assert.deepEqual(states, [
+    ['waiting_approval', 'submitted', 1],
+    ['waiting_approval', 'submitted', 1],
+    ['waiting_approval', 'cancelled', 0]
+  ]);
+  await page.clock.runFor(1250);
+  await page.evaluate(() => {
+    const run = window.runs[1];
+    run.act('check');
+    run.act('check');
+  });
+  await page.clock.runFor(2000);
+  const results = await page.evaluate(() => window.runs.map(({ task, summary }) => ({ task, summary })));
+  for (const [i, { task, summary }] of results.entries()) {
+    const events = (type) => task.events.filter((e) => e.type === type);
+    assert.deepEqual(
+      events('choose').map((e) => e.optionId),
+      ['tue', 'wed']
+    );
+    assert.equal(events('submit').length, i === 2 ? 0 : 1);
+    assert.deepEqual(
+      events('receipt').map((e) => e.receipt.status),
+      [['success'], ['unknown', 'success'], []][i]
+    );
+    if (i !== 2) {
+      assert.ok(events('receipt').every((e) => e.receipt.actionId === events('submit')[0].actionId));
+      assert.match(summary, /下周三/);
+    } else assert.equal(summary, undefined);
+  }
+});
+
+test('file review applies only the approved local change and copies exact code', async (t) => {
+  const page = await visit(t, {
+    viewport: { width: 320, height: 710 },
+    reducedMotion: 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write']
+  });
+  const getCopy = async (scope, name) => {
+    await button(scope, name).click();
+    await button(scope, '已复制').waitFor();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await page.goto('/examples?demo=review');
+  const demo = page.locator('[data-scene=review]');
+  const changes = demo.locator('[data-diff]');
+  await changes.waitFor();
+  const patch = await changes.locator('code').textContent();
+  assert.equal(await getCopy(changes, '复制差异'), patch);
+  assert.equal(await changes.locator('[data-change=removed]').count(), 1);
+  assert.equal(await changes.locator('[data-change=added]').count(), 1);
+  assert.match(patch, /-  <XingLingAvatar \/>\n\+  <XingLingAvatar state=\{busy/);
+  assert.ok(
+    await changes
+      .locator('pre')
+      .evaluate(
+        (el) => el.clientWidth === el.scrollWidth && el.parentElement.clientWidth === el.clientWidth
+      )
+  );
+  await button(demo, '保留原文件').press('Enter');
+  assert.equal(await demo.locator('[data-receipt]').count(), 0);
+  await demo.getByText('查看原文件').press('Space');
+  const original = await demo.locator('[data-code-result] code').textContent();
+  compile(original, { filename: 'Assistant.svelte' });
+  assert.ok(original.includes('<XingLingAvatar />'));
+  assert.equal(await getCopy(demo, '复制代码片段'), original);
+  await button(page, '重新开始').click();
+  await changes.waitFor();
+  await button(demo, '应用修改').press('Enter');
+  await demo.locator('[data-receipt=success]').waitFor();
+  assert.equal(await button(demo, '应用修改').count(), 0);
+  await demo.getByText('查看修改后的文件').press('Space');
+  const updated = await getCopy(demo, '复制代码片段');
+  assert.equal(updated, await demo.locator('[data-code-result] code').textContent());
+  assert.equal(
+    updated,
+    original.replace('<XingLingAvatar />', '<XingLingAvatar state={busy ? "working" : "default"} />')
+  );
+  compile(updated, { filename: 'Assistant.svelte' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole('link', { name: '在 Chat 中体验' }).click();
+  const log = page.getByRole('log');
+  await log.locator('[data-diff]').waitFor();
+  const title = await log.locator('.question p').innerText();
+  const firstId = await log.locator('[data-action]').getAttribute('data-action');
+  await button(page, '新对话').click();
+  await page.getByLabel('消息', { exact: true }).fill('审阅改动');
+  await button(page, '发送消息').click();
+  await button(log, '应用修改').click();
+  await log.locator('[data-receipt=success]').waitFor();
+  await button(page, '历史对话').click();
+  await button(page, title).click();
+  assert.equal(await log.locator('[data-action]').getAttribute('data-action'), firstId);
+  await button(page, '停止回复').click();
+  await log.getByText('查看原文件').click();
+  assert.equal(await log.locator('[data-code-result] code').textContent(), original);
+  assert.equal(await log.locator('[data-receipt]').count(), 0);
+});
+
+test('packaged agent controls remain readable without site styles', async (t) => {
+  const page = await visit(t, { viewport: { width: 360, height: 815 }, reducedMotion: 'reduce' });
+  const { visitPackage } = await import(resolve(cwd, 'tests/production.mjs'));
+  await visitPackage(page);
+  await page.getByLabel('消息', { exact: true }).fill('Review');
+  await button(page, '发送消息').waitFor();
+
+  function luminance(pixel) {
+    const [r, g, b] = pixel.slice(0, 3).map((value) => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const colors = await page.evaluate(() => {
+      // Canvas resolves both rgb() and color-mix() and composites a translucent diff line over its panel.
+      const ctx = document.createElement('canvas').getContext('2d');
+      function paint(...values) {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const value of values) {
+          ctx.fillStyle = value;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      }
+      function pair(selector, parent) {
+        const style = getComputedStyle(document.querySelector(selector));
+        const backdrop = parent
+          ? [getComputedStyle(document.querySelector(parent)).backgroundColor]
+          : [];
+        return { ink: paint(style.color), background: paint(...backdrop, style.backgroundColor) };
+      }
+      return {
+        send: pair('[data-composer] button[type=submit]'),
+        approve: pair('[data-action] .accept'),
+        added: pair('[data-change=added]', '[data-code-result]'),
+        removed: pair('[data-change=removed]', '[data-code-result]')
+      };
+    });
+    for (const [key, { ink, background }] of Object.entries(colors)) {
+      assert.equal(background[3], 255, key);
+      const a = luminance(ink),
+        b = luminance(background);
+      assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, key + ' in ' + scheme);
+    }
+    assert.equal(luminance(colors.approve.background) > 0.5, scheme === 'dark');
+    assert.notDeepEqual(colors.added.ink, colors.removed.ink);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await button(page, '发送消息').click();
+  assert.equal(await page.locator('[data-intent]').textContent(), 'standard/Review');
 });

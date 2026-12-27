@@ -44,7 +44,7 @@ export type BotAvatarSquashEase = 'sharp' | 'pulse' | 'soft' | 'bouncy';
  * shadow and highlight across the whole form. `flat`: the depth alone, no
  * lighting.
  */
-export type BotAvatarShading = 'crisp' | 'smooth' | 'plastic' | 'flat' | 'fabric';
+export type BotAvatarShading = 'crisp' | 'smooth' | 'plastic' | 'flat' | 'fabric' | 'glass';
 
 /** Something to wear on the head. */
 export type BotAvatarHat = 'none' | 'beret' | 'beanie' | 'party' | 'crown';

@@ -5,6 +5,7 @@
    lit with a directional gradient, the far side sits in shade. The face
    lives on the front cap and follows it. */
 
+import { glassBody, glassShadow } from './glass.js';
 import type { Pose } from './engine.js';
 import type { BotAvatarFace, BotAvatarShading } from './types.js';
 import { shade } from './color.js';
@@ -309,6 +310,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
      squash. The squash and stretch scale about the body's base (y = 50),
      so a landing keeps the feet on the ground and presses the top down,
      and a stretch rises from the base. */
+  if (cfg.shading === 'glass') glassShadow(ctx, box, full / 2, full / 2 + RISE * box, pose.y);
   const cr = Math.cos(pose.roll), sr = Math.sin(pose.roll), kx = pose.sx * S, ky = pose.sy * S;
   const lift = 50 * (1 - pose.sy) * S;
   const body = mulAffine(base, [cr * kx, sr * kx, -sr * ky, cr * ky, full / 2 + pose.x * S - sr * lift, full / 2 + RISE * box + pose.y * S + cr * lift]);
@@ -324,6 +326,10 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
      a pile on a rod that thin is all fringe, so parts take the plastic
      when the body is fabric (`plush` false) */
   const drawSolid = (path: Path2D, key: string, halfDepth: number, plush = true): boolean => {
+    if (mode === 'glass') {
+      glassBody(ctx, path, cfg.color, cy, sy, cp, sp, halfDepth);
+      return false;
+    }
     /* the lit gradient, in the body's own space: light from the upper left */
     let lit: CanvasGradient | string = pal.near;
     let capFill: CanvasGradient | string = pal.base;
@@ -577,8 +583,9 @@ function mouthPath(m: Mouth): Path2D {
 function drawFace(ctx: CanvasRenderingContext2D, pose: Pose, cfg: DrawConfig): [EyeSpot, EyeSpot] {
   const [wd, ww, ws] = pose.w;
   const ink = cfg.ink;
-  const ey = EYE_Y[cfg.face];
-  const half = EYE_GAP / 2;
+  const glass = cfg.shading === 'glass';
+  const ey = EYE_Y[cfg.face] - (glass ? 3 : 0);
+  const half = glass ? 10.7 : EYE_GAP / 2;
   const lx = pose.lookX, ly = pose.lookY;
   const { yaw, pitch } = pose;
 
@@ -619,9 +626,9 @@ function drawFace(ctx: CanvasRenderingContext2D, pose: Pose, cfg: DrawConfig): [
     const e = Math.max(0, Math.min(1, pose.eyeOpen * (1 - lid)));
     const kOpen = open * e, kShut = open * (1 - e), kLaugh = laugh, kSleep = ws;
     const x0 = kOpen * 0.01 + kShut * 5.4 + kLaugh * 6.2 + kSleep * 6;
-    const y0 = kOpen * 1.1 * tall + kShut * 0.6 + kLaugh * (2.2 - lift * 1.5) + kSleep * (-1.4 + sag);
-    const cy = kOpen * -3.3 * tall + kShut * 0.6 + kLaugh * (-11.4 - 4 * lift) + kSleep * (5.4 + 2 * sag);
-    const w = kOpen * EYE_RX * 2 * wide + kShut * 2.8 + kLaugh * 4.4 + kSleep * 4;
+    const y0 = kOpen * (glass ? 2.9 : 1.1) * tall + kShut * 0.6 + kLaugh * (2.2 - lift * 1.5) + kSleep * (-1.4 + sag);
+    const cy = kOpen * (glass ? -8.7 : -3.3) * tall + kShut * 0.6 + kLaugh * (-11.4 - 4 * lift) + kSleep * (5.4 + 2 * sag);
+    const w = kOpen * (glass ? 6.6 : EYE_RX * 2) * wide + kShut * 2.8 + kLaugh * 4.4 + kSleep * 4;
     /* the eyes drift toward the look when open, less so when shut */
     const dx = lx * (kOpen + 0.5 * (kShut + kLaugh)), dy = ly * (kOpen + 0.5 * kShut);
     at(side * half + dx, ey + dy, () => {

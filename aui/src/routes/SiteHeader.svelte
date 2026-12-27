@@ -3,13 +3,11 @@
   import Play from '@lucide/svelte/icons/play';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
-  import Library from '@lucide/svelte/icons/library';
-  import BookOpen from '@lucide/svelte/icons/book-open';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import { page } from '$app/state';
   import { onMount, type Snippet } from 'svelte';
   import { usePreferences } from './preferences.svelte.js';
+  import { version } from '../../package.json';
 
   let { children }: { children?: Snippet } = $props();
   const prefs = usePreferences();
@@ -17,9 +15,23 @@
   onMount(() => {
     interactive = true;
   });
-  const guide = $derived(page.url.pathname === '/guide');
   const playback = $derived(prefs.paused ? '播放动效' : '暂停动效');
   const themeLabel = $derived(prefs.theme === 'dark' ? '切换到浅色' : '切换到深色');
+  const links = [
+    { href: '/', label: '组件库' },
+    { href: '/docs', label: '使用文档' },
+    { href: '/guide', label: '使用指南' },
+    { href: '/examples', label: '交互示例' }
+  ];
+  const active = $derived(
+    page.route.id === '/guide' || page.route.id === '/docs/lifecycle'
+      ? '/guide'
+      : page.route.id === '/examples'
+        ? '/examples'
+        : page.route.id?.startsWith('/docs')
+          ? '/docs'
+          : '/'
+  );
 </script>
 
 <header class={{ chat: !!children }}>
@@ -28,28 +40,20 @@
       <svg width="32" height="27" viewBox="0 0 32 27" aria-hidden="true">
         <path fill="currentColor" d="M0 25 11.5 1h6L6 25Zm9 0L19 4l11.7 21h-7.3l-4.3-8.7-4 8.7Z" />
       </svg>
-      AUI{#if children}<span>Chat</span>{/if}
+      AUI{#if children}<span>Chat</span>{:else}<small>v{version}</small>{/if}
     </a>
-    {#if !children}<span class="framework">Svelte 5</span>{/if}
-    <nav aria-label="主导航">
-      {#if children}
-        {@render children()}
-      {:else}
-        <a href="/chat" aria-label="AUI Chat"><MessageCircle size={17} /><span>Chat</span></a>
-        <a
-          href="/docs"
-          aria-label="开发文档"
-          title="开发文档"
-          aria-current={page.url.pathname.startsWith('/docs') ? 'page' : undefined}
-        >
-          <Library size={17} /><span>开发文档</span>
-        </a>
-        {#if guide}<a href="/" aria-label="组件库"><LayoutGrid size={16} /><span>组件库</span></a>
-        {:else}<a href="/guide" aria-label="使用指南">
-            <BookOpen size={17} /><span>使用指南</span>
-          </a>{/if}
-      {/if}
-      <i></i>
+    {#if !children}
+      <nav aria-label="主导航">
+        {#each links as link}
+          <a href={link.href} aria-current={active === link.href ? 'location' : undefined}>
+            {link.label}
+          </a>
+        {/each}
+        <a href="/chat" aria-label="AUI Chat"><MessageCircle size={15} />Chat</a>
+      </nav>
+    {/if}
+    <div class="tools" role="group" aria-label={children ? '对话与显示' : '显示设置'}>
+      {#if children}{@render children()}<i></i>{/if}
       <button
         type="button"
         disabled={!interactive}
@@ -74,18 +78,19 @@
       >
         {#if prefs.theme === 'dark'}<Sun size={18} />{:else}<Moon size={17} />{/if}
       </button>
-    </nav>
+    </div>
   </div>
 </header>
 
 <style>
   header {
-    border-bottom: 1px solid var(--stroke);
+    border-bottom: 1px solid var(--line);
   }
   .bar,
   nav,
   .brand,
-  nav a {
+  nav a,
+  .tools {
     display: flex;
     align-items: center;
   }
@@ -94,45 +99,53 @@
   }
   .brand {
     gap: 9px;
-    letter-spacing: -1.2px;
-    font-weight: 685;
+    font-weight: 680;
     font-size: 23px;
-    color: var(--text);
+    letter-spacing: -1px;
   }
-  .framework {
+  small {
+    margin-left: 1px;
     font-size: 12px;
-    letter-spacing: -0.15px;
-    font-weight: 500;
-    margin-left: 13px;
-    border: 1px solid var(--line);
-    background: var(--tile);
-    border-radius: 7px;
-    line-height: 22px;
-    padding: 0 7px;
+    font-weight: 480;
     color: var(--muted);
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
   }
   nav {
-    gap: 4px;
-    margin-left: auto;
+    gap: 30px;
+    align-self: stretch;
+    margin-left: clamp(42px, 9vw, 132px);
   }
   nav a {
-    gap: 8px;
+    position: relative;
+    height: 100%;
+    gap: 7px;
     color: var(--muted);
     font-size: 14px;
-    line-height: 36px;
+    font-weight: 510;
     white-space: nowrap;
-  }
-  nav i {
-    width: 1px;
-    height: 18px;
-    background: var(--line);
-    margin: 0 9px 0 16px;
   }
   nav a[aria-current],
   nav a:hover {
     color: var(--text);
   }
-
+  nav a[aria-current]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: var(--text);
+  }
+  .tools {
+    margin-left: auto;
+    gap: 4px;
+  }
+  .tools i {
+    width: 1px;
+    height: 18px;
+    background: var(--line);
+    margin: 0 9px 0 16px;
+  }
   .chat {
     border: none;
   }
@@ -145,14 +158,14 @@
     letter-spacing: -0.8px;
     margin-left: -2px;
   }
-  nav a + a {
-    margin-left: 18px;
-  }
-  @media (max-width: 580px) {
+  @media (max-width: 740px) {
     .bar {
-      height: 60px;
+      height: auto;
+      min-height: 60px;
+      flex-wrap: wrap;
     }
     .brand {
+      height: 58px;
       font-size: 21px;
       gap: 6px;
     }
@@ -163,39 +176,40 @@
       margin-left: 0;
     }
     nav {
-      gap: 0;
+      order: 1;
+      width: 100%;
+      margin-left: 0;
+      justify-content: space-between;
+      height: 42px;
+      gap: 8px;
     }
     nav a {
-      min-height: 36px;
-      padding: 0 9px;
+      font-size: 13px;
+      gap: 4px;
     }
-    nav a span {
-      display: none;
+    .tools {
+      gap: 0;
     }
-    nav i {
+    .tools i {
       margin: 0 5px;
     }
-    .framework {
-      font-size: 11px;
-      margin-left: 10px;
-    }
-
     .chat .bar {
       padding-inline: 16px;
-    }
-    nav a + a {
-      margin-left: 0;
+      flex-wrap: nowrap;
     }
   }
   @media (max-width: 420px) {
-    .framework {
-      display: none;
-    }
     .chat .bar {
       padding-inline: 12px;
     }
   }
   @media (max-width: 360px) {
+    nav a {
+      font-size: 12px;
+    }
+    nav a :global(svg) {
+      display: none;
+    }
     .chat .brand span {
       display: none;
     }

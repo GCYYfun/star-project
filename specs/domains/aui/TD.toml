@@ -60,3 +60,108 @@ tests = ["tests/web/aui.test.mjs::chat isolates calls, decisions and partial mes
 method = "对照包入口的组件导出，逐个验证总览、详情演示、接口与可编译代码。窄屏操作类别、搜索、复制、重置及跳到 Chat。"
 requirements = ["P-0013/R3"]
 tests = ["tests/web/aui.test.mjs::developer docs cover every public component and runnable example"]
+
+[A13]
+method = "用包的独立声明和纯事件转换检查非法组合、版本过滤、动作快照、审批、工具、回执与终态。"
+requirements = ["P-0014/R1"]
+tests = ["tests/web/aui.test.mjs::task events preserve approval identity and reconcile receipts"]
+
+[A14]
+method = "独立宿主使用新组件，检查服务端内容、键盘操作与受控选择，核对开发文档及组合演示入口。"
+requirements = ["P-0014/R2", "P-0014/R4"]
+tests = ["tests/web/aui.test.mjs::task components report choices without owning execution"]
+
+[A15]
+method = "在 Chat 逐步推进本地会议，核对并行查询、暂停、选择和改选、最终操作与摘要。"
+requirements = ["P-0014/R3"]
+tests = ["tests/web/aui.test.mjs::personal agent runs a meeting from plan to receipt", "tests/web/aui.test.mjs::meeting host accepts one submission and reconciles the same operation"]
+
+[A16]
+method = "交叉运行会话并停止或拒绝，模拟回执丢失，确认只核对同一动作且旧事件不复活。"
+requirements = ["P-0014/R3"]
+tests = ["tests/web/aui.test.mjs::personal tasks isolate cancellation, stale approvals and uncertain delivery", "tests/web/aui.test.mjs::meeting host accepts one submission and reconciles the same operation"]
+
+[A17]
+method = "在文档和 Chat 检查四瓣荧光边缘、白色双眼和动作。切换形象、暂停后确认形象和交互保持正确。"
+requirements = ["P-0015/R1"]
+tests = ["tests/web/aui.test.mjs::XingLingAvatar stays live across Chat and its public example"]
+
+[A18]
+method = "独立宿主逐次发送含 emoji、换行和标记的文本。观察动画名称、延时与节点身份，检查停止、改写、长输出和结束后的正文。"
+requirements = ["P-0015/R2"]
+tests = ["tests/web/aui.test.mjs::stream effects animate only unseen graphemes and settle on interruption"]
+
+[A19]
+method = "窄屏操作文档中的五种模式并重播，Chat 中途切换，观察正文、任务标识及减少动态表现。"
+requirements = ["P-0015/R2"]
+tests = ["tests/web/aui.test.mjs::stream choices play in chat and documentation without replaying actions"]
+
+[A20]
+method = "注入帧时间和速度，对照字素进度、光标及停止后的稳定性。"
+requirements = ["P-0016/R1"]
+tests = ["tests/web/aui.test.mjs::paced stream uses elapsed frames, supports live speed and never adds a cursor"]
+
+[A21]
+method = "在空白页设置四瓣形象与配饰，核对回复和已发送的思考程度。"
+requirements = ["P-0016/R2", "P-0016/R3"]
+tests = ["tests/web/aui.test.mjs::personal series shares a single identity and preserves thinking per turn"]
+
+[A22]
+method = "使用受控语音接口测试听写确认、取消、迟到结果、语音会话及示例退路。"
+requirements = ["P-0016/R4"]
+tests = ["tests/web/aui.test.mjs::dictation edits drafts while voice sessions exchange separate turns"]
+
+[A23]
+method = "从文档操作个人形象、思考、听写和语音模式，核对无需设备访问和示例可用。"
+requirements = ["P-0016/R2", "P-0016/R3", "P-0016/R4"]
+tests = ["tests/web/aui.test.mjs::personal controls are reusable in the docs without microphone access"]
+
+[A24]
+method = "核对星灵形象设计说明及两个系列的尺寸、状态、速度控件。用按钮和键盘更改参数，核对唯一实例、按下状态、配饰说明、生成代码与重置。"
+requirements = ["P-0017/R1", "P-0022/R1", "P-0022/R3"]
+tests = ["tests/web/aui.test.mjs::personal preview composes parameters in one avatar and resets"]
+
+[A25]
+method = "检查欢迎页的动画、减少动态偏好、主题和形象色变化，核对输入与背景生命周期。"
+requirements = ["P-0017/R2"]
+tests = ["tests/web/aui.test.mjs::chat sky follows the avatar and pauses outside the welcome state"]
+
+[A26]
+method = "以键盘和指针操作档位和输入，检查按钮名称、附件、听写、取消和停止状态。"
+requirements = ["P-0017/R3", "P-0017/R4"]
+tests = ["tests/web/aui.test.mjs::composer swaps voice and send and supports keyboard effort selection"]
+
+[A27]
+method = "核对首页与开发文档的家族覆盖、顺序、分类和搜索，沿家族进入组件文档，再返回对应场景。核对窄屏、键盘与指南入口。"
+requirements = ["P-0018/R1", "P-0018/R2", "P-0019/R1", "P-0019/R2"]
+tests = ["tests/web/aui.test.mjs::library index and examples share one navigable catalog", "tests/web/aui.test.mjs::catalog and examples stay usable on narrow screens"]
+
+[A28]
+method = "构建时用分发声明检查属性快照和示例清单。浏览器逐个对比属性、类型与必填状态，校验示例可编译，核对接入指令与版本，确认星灵组件与类型均使用新名称且旧导出已移除。"
+requirements = ["P-0018/R2", "P-0018/R3", "P-0022/R2"]
+tests = ["tests/web/aui.test.mjs::developer docs cover every public component and runnable example", "tests/web/aui.test.mjs::library index and examples share one navigable catalog"]
+
+[A29]
+method = "逐组切换 Agent 子类和参数，编译当前示例，核对复位、分组、窄屏和反向链接。"
+requirements = ["P-0019/R1", "P-0019/R2", "P-0019/R3"]
+tests = ["tests/web/aui.test.mjs::agent families configure live components and matching examples"]
+
+[A30]
+method = "在减少动态模式下演练组合交互、切换和重放，核对 Chat 使用的来源列表和代码结果。"
+requirements = ["P-0019/R2", "P-0019/R3"]
+tests = ["tests/web/aui.test.mjs::combined interactions and chat reuse agent results"]
+
+[A31]
+method = "在独立宿主和画廊中输入、调节思考程度并检查提交，在窄屏检查公开分类与旧链接。独立生产构建不引入站点样式，分别检查明暗主题下的发送、审批和代码差异对比度。"
+requirements = ["P-0020/R1", "P-0020/R3"]
+tests = ["tests/web/aui.test.mjs::packaged agent controls remain readable without site styles", "tests/web/aui.test.mjs::agent catalog follows conversation roles and composer intent", "tests/web/aui.test.mjs::agent families configure live components and matching examples"]
+
+[A32]
+method = "在不同宽度操作进度明细与审批，检查常规对话无调试控件或标识。通过专用示例验证同一操作的核对和跨会话隔离。"
+requirements = ["P-0020/R1", "P-0020/R2"]
+tests = ["tests/web/aui.test.mjs::personal agent runs a meeting from plan to receipt", "tests/web/aui.test.mjs::personal tasks isolate cancellation, stale approvals and uncertain delivery", "tests/web/aui.test.mjs::combined interactions and chat reuse agent results", "tests/web/aui.test.mjs::meeting host accepts one submission and reconciles the same operation"]
+
+[A33]
+method = "用键盘审阅示例文件的行级改动。核对拒绝和接受前后的可见内容、复制文本、会话归属和窄屏布局。"
+requirements = ["P-0020/R2", "P-0020/R3"]
+tests = ["tests/web/aui.test.mjs::file review applies only the approved local change and copies exact code"]

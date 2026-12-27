@@ -1,475 +1,396 @@
 import type { Component } from 'svelte';
 import type * as Public from '#lib';
-import type { Slug } from '../catalog.js';
+import {
+  agentCatalog,
+  avatarSeriesLabels,
+  type Family,
+  type FamilySlug,
+  type AgentEntry
+} from '../catalog.ts';
 
 type Exports = typeof Public;
 export type DocName = {
   [K in keyof Exports]: Exports[K] extends Component<infer _P> ? K : never;
 }[keyof Exports];
-type Field<K extends DocName> = Exports[K] extends Component<infer P> ? Extract<keyof P, string> : never;
-export const groups = [
-  { id: 'agent', title: 'AI 交互' },
-  { id: 'identity', title: '头像与状态' },
-  { id: 'voice', title: '语音反馈' },
-  { id: 'liquid', title: '液态交互' },
-  { id: 'surface', title: '光效与材质' },
-  { id: 'image', title: '图像与转场' },
-  { id: 'signals', title: '输入可视化' }
+
+const groups = [
+  ...agentCatalog.map(({ id, title }) => ({ id, title, section: 'Agent 交互' }) as const),
+  { id: 'personal', title: '个人助手', section: '视觉与交互' },
+  { id: 'identity', title: '头像与状态', section: '视觉与交互' },
+  { id: 'voice', title: '语音反馈', section: '视觉与交互' },
+  { id: 'liquid', title: '液态交互', section: '视觉与交互' },
+  { id: 'surface', title: '光效与材质', section: '视觉与交互' },
+  { id: 'image', title: '图像与转场', section: '视觉与交互' },
+  { id: 'signals', title: '输入可视化', section: '视觉与交互' },
+  { id: 'showcase', title: '示例组件', section: '预设组合' }
 ] as const;
 export type Category = (typeof groups)[number]['id'];
-type Reference<K extends DocName> = {
+type Reference = {
   group: Category;
   label: string;
   description: string;
-  demo: Slug | '';
-  props: [Field<K>, string, string][];
+  demo: FamilySlug;
+  series?: 'xingling';
+  chat?: import('../chat/scenes.js').SceneId | 'home';
+  controlFor?: DocName;
+  assets?: boolean;
+  dark?: boolean;
+  wide?: boolean;
 };
 
-// Keep the index exhaustive as exports grow, and type-check each documented property.
+function role<T extends AgentEntry['id']>(id: T) {
+  const family = agentCatalog.find((entry) => entry.id === id)!;
+  return { group: id, demo: family.slug };
+}
+
 const entries = {
+  ChatComposer: {
+    ...role('input'),
+    label: '消息输入框',
+    description: '组合文字、附件和语音入口。输入文字后，语音按钮切换为发送，回复时可随时停止。',
+    chat: 'home'
+  },
+  ThinkingLevel: {
+    ...role('input'),
+    label: '思考程度',
+    controlFor: 'ChatComposer',
+    description: '放在输入框的操作栏。选择下一轮的思考程度，已发送的消息保持原设置。',
+    chat: 'home'
+  },
+  Dictation: {
+    ...role('input'),
+    label: '听写',
+    description: '预览识别结果，确认后插入草稿，保留发送前的编辑机会。',
+    chat: 'home'
+  },
+  VoiceMode: {
+    ...role('input'),
+    label: '语音对话',
+    description: '独立的语音回合，支持聆听、回复和打断。识别与播报由应用处理。',
+    chat: 'home'
+  },
   AgentActivity: {
-    group: 'agent',
-    label: '任务状态',
-    description: '根据任务阶段选择粒子或静态标记。切换示例阶段，观察正文和操作如何跟随宿主更新。',
-    demo: '',
-    props: [
-      ['phase', 'AgentPhase', '必填。思考、检索、等待、执行、生成、完成、失败或取消'],
-      ['label', 'string', '必填。提供给用户和屏幕阅读器的简短提示'],
-      ['progress', 'number', '有明确工作量时传入 0 到 1 的比例'],
-      ['actions', 'Snippet<[AgentPhase]>', '按阶段放置宿主按钮'],
-      ['children', 'Snippet<[AgentPhase]>', '正文独立更新，避免重复朗读'],
-      ['paused', 'boolean', '暂停动画，仍能使用所有操作']
-    ]
+    ...role('tasks'),
+    label: '状态提示',
+    description: '用一行提示当前工作。只有能测量进度时才显示百分比。',
+    chat: 'stream'
+  },
+  TaskPlan: {
+    ...role('tasks'),
+    label: '任务计划',
+    description: '折叠时显示当前步骤。展开查看计划和分项调用，可以请求暂停或继续。',
+    chat: 'meeting'
   },
   ToolCall: {
-    group: 'agent',
+    ...role('tasks'),
     label: '工具调用',
-    description: '展开调用查看参数和结果。试试模拟失败，再从详情中重试。传给界面的内容应先由宿主筛选。',
-    demo: '',
-    props: [
-      ['name', 'string', '必填。面向用户的操作名称'],
-      ['status', 'ToolCallStatus', '必填。pending、running、success、error、denied 或 cancelled'],
-      ['input', 'string', '允许展示的参数摘要，按纯文本呈现'],
-      ['output', 'string', '成功后展示的结果'],
-      ['error', 'string', '失败原因，失败时可见'],
-      ['open', 'boolean', '通过 bind:open 同步详情展开状态'],
-      ['onRetry', '() => void', '失败时点击重试触发，由宿主安排新请求'],
-      ['retryLabel', 'string', '替换重试按钮的文字'],
-      ['children', 'Snippet', '成功后可插入链接或自定义结果'],
-      ['statusLabel', 'string', '替换默认状态文本'],
-      ['paused', 'boolean', '暂停运行指示与展开动画']
-    ]
+    description: '简述正在执行的动作，展开查看输入和结果。失败时可向应用请求重试。',
+    chat: 'tools'
+  },
+  ChoiceRequest: {
+    ...role('requests'),
+    label: '追问选择',
+    description: '让用户补充一个决定。用方向键在可用选项间移动，按回车选择。',
+    chat: 'meeting'
   },
   PermissionRequest: {
-    group: 'agent',
+    ...role('requests'),
     label: '权限确认',
-    description: '在执行前说明操作的范围和影响。组件将选择交给宿主，宿主决定是否授权和执行。',
-    demo: '',
-    props: [
-      ['title', 'string', '必填。请求执行的具体动作'],
-      ['scope', 'string', '必填。说明对象、范围、期限和影响'],
-      ['status', 'PermissionStatus', 'pending、approved、denied 或 cancelled，默认 pending'],
-      [
-        'onDecision',
-        '(decision: PermissionDecision) => void',
-        '必填。点击时传入 allow 或 deny，等待宿主更新状态'
-      ],
-      ['disabled', 'boolean', '等待提交时禁止再次选择'],
-      ['allowLabel', 'string', '自定义确认操作的文字'],
-      ['denyLabel', 'string', '自定义拒绝操作的文字'],
-      ['statusLabel', 'string', '替换确认、拒绝或取消后的状态文字'],
-      ['children', 'Snippet', '附加资源列表或变更预览']
-    ]
+    description: '说明访问对象、范围和期限。用户可以拒绝或只允许本次访问。',
+    chat: 'permission'
+  },
+  ActionRequest: {
+    ...role('requests'),
+    label: '操作确认',
+    description: '在确认前核对邀请或文件差异。提交后原位显示结果，结果未知时只核对原操作。',
+    chat: 'review'
   },
   StreamingMessage: {
-    group: 'agent',
+    ...role('results'),
     label: '流式消息',
-    description:
-      '收到文本后把当前完整内容传给组件。可中途停止并保留已生成的段落，光标的动画与数据流相互独立。',
-    demo: '',
-    props: [
-      ['text', 'string', '必填。已经收到的全部文本，保留换行和空格'],
-      ['status', 'StreamStatus', 'streaming、complete、stopped 或 error'],
-      ['paused', 'boolean', '暂停光标呼吸，文字仍会更新'],
-      ['statusLabel', 'string', '自定义状态提示，可用于朗读或错误说明']
-    ]
+    description: '逐段呈现应用传入的文本。五种动效只作用于追加的内容，可在播放时调速。',
+    chat: 'stream'
+  },
+  SourceList: {
+    ...role('results'),
+    label: '引用来源',
+    description: '把引用放在回答旁，展开查看其他文档。无效链接仍可读。',
+    chat: 'tools'
+  },
+  CodeResult: {
+    ...role('results'),
+    label: '代码与差异',
+    description: '保留代码、空白和换行。按需显示行号或增删行，复制时只取原文。',
+    chat: 'review'
+  },
+  XingLingAvatar: {
+    group: 'personal',
+    label: avatarSeriesLabels.xingling,
+    description: '星灵系列用四瓣星形和一双白色竖眼表现助手的状态。可组合五种配色与五种配饰。',
+    demo: 'bot-avatars',
+    series: 'xingling',
+    chat: 'home'
+  },
+  XingLingPicker: {
+    group: 'personal',
+    label: '形象选择器',
+    description: '用按钮组切换星灵的配色与配饰。开启详细设置后可选尺寸、状态并拖动滑杆调节速度。',
+    demo: 'bot-avatars',
+    series: 'xingling',
+    chat: 'home'
   },
   BotAvatar: {
     group: 'identity',
     label: '动态头像',
-    description: '移动指针或点击头像，观察视线跟随和跳跃反馈。用固定种子区分多个实例。',
-    demo: 'bot-avatars',
-    props: [
-      ['type', 'BotAvatarType', '外形，例如 clover、flower、ghost'],
-      ['state', 'BotAvatarState', 'default、working 或 sleeping'],
-      ['size', 'number 或 string', '显示尺寸'],
-      ['shading', 'BotAvatarShading', '平面、塑料或织物等材质'],
-      ['seed', 'number', '让不同实例的动作节奏可重现']
-    ]
+    description: '使用预设或自定义轮廓渲染助手头像，支持视线跟随、点击反馈和多种材质。',
+    demo: 'bot-avatars'
   },
   BotAvatarDemo: {
-    group: 'identity',
+    group: 'showcase',
     label: '助手组合',
     description: '一组有独立表情的助手。悬停或聚焦其中一位，让它进入工作状态。',
     demo: 'bot-avatars',
-    props: [
-      ['variant', 'team / roster / chat', '头像组合、助手列表或对话'],
-      ['seeds', 'readonly number[]', '为每个位置设置种子'],
-      ['paused', 'boolean', '冻结演示时钟']
-    ]
+    dark: true
   },
   ThinkingOrb: {
     group: 'identity',
     label: '思考粒子',
-    description: '用几何运动区分不同的处理阶段。改变状态即可切换粒子运动方式。',
-    demo: 'thinking-orbs',
-    props: [
-      ['state', 'OrbState', '例如 searching、solving、composing'],
-      ['size', '20 / 32 / 64', '每个尺寸有相应的粒子预设'],
-      ['dots', 'number', '粒子密度倍率'],
-      ['gravity', 'boolean', '启用指针引力'],
-      ['speed', 'number', '控制运动速度']
-    ]
+    description: '通过粒子运动表现搜索、思考、撰写等不同状态。',
+    demo: 'thinking-orbs'
   },
   ThinkingOrbLabel: {
     group: 'identity',
     label: '任务标签',
     description: '将粒子与扫光文案组合为一条任务提示。适合放在深色的状态区域。',
     demo: 'thinking-orbs',
-    props: [
-      ['state', 'OrbState', '驱动粒子状态和默认提示'],
-      ['label', 'string', '替换预设提示'],
-      ['compact', 'boolean', '使用紧凑的标签尺寸'],
-      ['paused', 'boolean', '同步暂停粒子与扫光']
-    ]
+    dark: true
   },
   VoiceBeam: {
     group: 'voice',
     label: '语音光带',
-    description: '用滑杆改变振幅，观察输入区底部的光带。实际接入时也可以传入应用已取得的音频流。',
-    demo: 'voice',
-    props: [
-      ['level', 'number 或 () => number', '输入 0 到 1 的音量'],
-      ['stream', 'MediaStream 或 null', '宿主持有并负责关闭的音轨'],
-      ['processing', 'boolean', '在处理阶段显示扫动'],
-      ['look', 'VoiceBeamLook', '柔光或像素风格'],
-      ['children', 'Snippet', '光带依附的宿主内容']
-    ]
+    description: '沿内容底部绘制音量光带，可接收振幅或宿主提供的音频流。',
+    demo: 'voice'
   },
   VoiceBeamDemo: {
-    group: 'voice',
+    group: 'showcase',
     label: '语音输入示例',
-    description: '在示例输入框里输入文字，再点击语音控件，观察按钮合并和光带变化。使用本地模拟音量。',
+    description: '将光带与输入框、计时器或移动端字幕组合，默认使用模拟音量。',
     demo: 'voice',
-    props: [
-      ['type', 'default / pill / mobile', '聊天输入框、计时胶囊或手机文本'],
-      ['level', 'number', '模拟振幅倍率'],
-      ['offset', 'number', '模拟语音的起始偏移，单位为秒'],
-      ['paused', 'boolean', '暂停示例播放']
-    ]
+    dark: true
   },
   VoiceRing: {
     group: 'voice',
     label: '声环',
-    description: '用圆环表现聆听与说话。改变音量和方向，将声音的位置映射到光环。',
-    demo: 'voice-ring',
-    props: [
-      ['type', 'ring / mono', '彩色或单色'],
-      ['state', 'VoiceOrbState', 'idle、listening、processing 或 speaking'],
-      ['level', 'number 或 () => number', '输入振幅'],
-      ['direction', 'number 或 () => number', '声源方向，左侧为 −1，右侧为 1'],
-      ['emotion', 'VoiceOrbEmotion', '由宿主提供的情绪标签']
-    ]
+    description: '用光环呈现声音方向、音量和当前对话状态。',
+    demo: 'voice-ring'
   },
   VoiceOrb: {
     group: 'voice',
     label: '语音球',
     description: '粒子球随音量形变。用不同的轨道和线束风格区分说话者。',
-    demo: 'voice-ring',
-    props: [
-      ['type', 'VoiceOrbType', '轨道、信号、像素等几何'],
-      ['state', 'VoiceOrbState', '聆听、处理、说话或空闲'],
-      ['level', 'number 或 () => number', '输入振幅'],
-      ['size', 'number', '显示边长']
-    ]
+    demo: 'voice-ring'
   },
   VoiceRingDemo: {
-    group: 'voice',
+    group: 'showcase',
     label: '声环状态对照',
     description: '同时比较彩色与单色在聆听和处理状态下的节奏。',
     demo: 'voice-ring',
-    props: [
-      ['level', 'number', '模拟声音的强度'],
-      ['stream', 'MediaStream 或 null', '改用宿主提供的音频输入'],
-      ['paused', 'boolean', '暂停所有实例']
-    ]
+    dark: true,
+    wide: true
   },
   Liquid: {
     group: 'liquid',
     label: '融合容器',
-    description: '在一个共享的 SVG 图层中融合多个轮廓。点击前景按钮，观察阴影如何随轮廓一起移动。',
-    demo: 'gooey',
-    props: [
-      ['fill', 'string', '共享轮廓的填充色'],
-      ['blur', 'number', '模糊半径'],
-      ['contrast', 'number', '控制轮廓边缘的对比度'],
-      ['shadow', 'string', '共享的 CSS 阴影描述'],
-      ['children', 'Snippet', '放置 LiquidItem 子项']
-    ]
+    description: '将子项放在共享的 SVG 滤镜中，让相邻轮廓融合并保留前景交互。',
+    demo: 'gooey'
   },
   LiquidItem: {
     group: 'liquid',
     label: '液态子项',
-    description: '置于 Liquid 内。改变位移或缩放目标，前景和 SVG 轮廓会共用同一运动轨迹。',
-    demo: 'gooey',
-    props: [
-      ['effect', 'LiquidEffect', 'morph、move、bend 或 melt'],
-      ['x', 'number', '水平目标位移'],
-      ['y', 'number', '垂直目标位移'],
-      ['transition', 'Transition', '弹簧预设或时长与缓动函数'],
-      ['delay', 'number', '开始前的等待时间，单位为毫秒']
-    ]
+    description: '置于 Liquid 内。平移或缩放时，前景与 SVG 轮廓同步运动。',
+    demo: 'gooey'
   },
   LiquidMenu: {
     group: 'liquid',
     label: '液态菜单',
     description: '展开加号后选择一个动作。每个按钮独立响应点击和键盘输入。',
-    demo: 'gooey',
-    props: [
-      ['open', 'boolean', '通过 bind:open 控制展开状态'],
-      ['labels', 'readonly [string, string, string]', '三个选项的无障碍名称'],
-      ['onPick', '(index: number) => void', '返回从 0 开始的选项索引']
-    ]
+    demo: 'gooey'
   },
   LiquidSlider: {
     group: 'liquid',
     label: '弹性滑块',
-    description: '拖动滑块后反向移动，观察拖尾收缩。聚焦后可用键盘调节。',
-    demo: 'gooey',
-    props: [
-      ['value', 'number', '用 bind:value 绑定 0 到 100 的数值'],
-      ['label', 'string', '控件的可访问名称'],
-      ['onValueChange', '(value: number) => void', '值变化时通知宿主']
-    ]
+    description: '支持拖动和键盘调节的滑块，移动时滑块尾部随速度伸缩。',
+    demo: 'gooey'
   },
   LiquidCard: {
     group: 'liquid',
     label: '可拖动卡片',
-    description: '按住文件卡片拖动，松开后回弹。键盘方向键也可触发形变。',
-    demo: 'gooey',
-    props: [
-      ['title', 'string', '卡片名称'],
-      ['detail', 'string', '补充说明'],
-      ['icon', 'Snippet', '替换默认图标'],
-      ['paused', 'boolean', '控制持续动效']
-    ]
+    description: '支持拖动和方向键操作的内容卡片，松开后回弹。',
+    demo: 'gooey'
   },
   LiquidImages: {
     group: 'liquid',
     label: '图片融合',
-    description: '将两张图片拖近，再把它们拉开。示例使用站内图片，接入时替换为自己的资源地址。',
+    description: '让两张可拖动的图片在靠近时融合，分离后恢复各自的轮廓。',
     demo: 'gooey',
-    props: [
-      ['images', 'readonly [string, string]', '必填。两张图片的地址'],
-      ['alt', 'readonly [string, string]', '每张图片的替代文本'],
-      ['melt', 'ImageMeltOptions', '调整图片接触时的混合方式']
-    ]
+    assets: true
   },
   BorderBeam: {
     group: 'surface',
     label: '边框流光',
-    description: '让光沿宿主表面移动。点击按钮切换激活状态，观察光带的进入和退出。',
-    demo: 'border-beam',
-    props: [
-      ['size', 'BorderBeamSize', '选择边框、底线或脉冲'],
-      ['look', 'BorderBeamLook', 'glow 或 dither'],
-      ['active', 'boolean', '以淡入淡出方式开关效果'],
-      ['onActivate', '() => void', '进入动画完成后触发'],
-      ['children', 'Snippet', '提供可测量的宿主元素']
-    ]
+    description: '在内容边缘绘制移动的光带，支持激活和退出动画。',
+    demo: 'border-beam'
   },
   BorderBeamDemo: {
-    group: 'surface',
+    group: 'showcase',
     label: '边光卡片',
     description: '提示卡片、搜索框和按钮共用边光渲染器。选择尺寸体验不同的内容布局。',
     demo: 'border-beam',
-    props: [
-      ['size', 'BorderBeamSize', '根据尺寸选择对应布局'],
-      ['card', 'boolean', '使用中性卡片'],
-      ['active', 'boolean', '切换边光目标状态']
-    ]
+    dark: true
   },
   MetalFx: {
     group: 'surface',
     label: '金属表面',
     description: '移动指针经过按钮，体验表面弯曲与反光。缺少 WebGL 2 时保留内部操作。',
-    demo: 'liquid-metal',
-    props: [
-      ['preset', 'MetalFxPreset', 'chromatic、gold 或 silver'],
-      ['variant', 'button / circle', '按钮或圆形表面'],
-      ['bend', 'boolean', '启用指针引起的弯曲'],
-      ['strength', 'number', '反光强度']
-    ]
+    demo: 'liquid-metal'
   },
   MetalText: {
     group: 'surface',
     label: '金属文字',
     description: '让着色器沿文字轮廓绘制。建议先确定字体，再观察笔画边缘的反射。',
     demo: 'liquid-metal',
-    props: [
-      ['children', 'Snippet', '要绘制的文字'],
-      ['font', 'string', 'CSS 字体速记值'],
-      ['color', 'string', '文字基础色'],
-      ['glow', 'boolean', '启用发光层']
-    ]
+    dark: true
   },
   MetalBadge: {
     group: 'surface',
     label: '金属徽章',
     description: '为简短标签添加金属边缘。适合标记当前工作模式。',
     demo: 'liquid-metal',
-    props: [
-      ['children', 'Snippet', '徽章内容'],
-      ['scale', 'number', '整体缩放倍率'],
-      ['glow', 'number', '发光强度'],
-      ['textColor', 'string', '标签颜色']
-    ]
+    dark: true
   },
   MetalFxDemo: {
-    group: 'surface',
+    group: 'showcase',
     label: '金属输入示例',
     description: '在搜索框里输入内容，移动指针查看发送按钮在相邻表面上的反射。',
     demo: 'liquid-metal',
-    props: [
-      ['variant', 'circle / composer / text / badge', '选择组合示例'],
-      ['value', 'string', '可绑定的输入文本'],
-      ['onSend', '(value: string) => void', '点击发送按钮时触发'],
-      ['reflection', 'boolean', '开启邻近反射']
-    ]
+    dark: true
   },
   ImageGeneration: {
     group: 'image',
     label: '图像显影',
-    description: '从像素加载状态过渡到目标图片。图片由宿主提供，接入时替换站内示例地址。',
+    description: '用像素或渐变效果揭示传入的图片，支持手动控制和自动轮播。',
     demo: 'image-generation',
-    props: [
-      ['images', 'string 或 string[]', '单图或图集'],
-      ['alt', 'string', '图片描述'],
-      ['preset', 'ImageGenerationPreset', '选择有机像素、机械像素或渐变'],
-      ['revealed', 'boolean', '由宿主控制是否显影'],
-      ['onCycle', '(event: ImageGenerationCycleEvent) => void', '获得当前阶段']
-    ]
+    assets: true
   },
   DistortionWave: {
     group: 'image',
     label: '波纹转场',
     description: '点击按钮在两个可操作的内容面之间切换，转场进行中也可以改变目标。',
-    demo: 'distortion-waves',
-    props: [
-      ['revealed', 'boolean', '设定当前目标面'],
-      ['type', 'WaveType', '选择波纹方向'],
-      ['revealedContent', 'Snippet', '第二个内容面'],
-      ['onFinish', '(revealed: boolean) => void', '转场完成后通知宿主']
-    ]
+    demo: 'distortion-waves'
   },
   DistortionWaveDemo: {
-    group: 'image',
+    group: 'showcase',
     label: '波纹操作示例',
     description: '点击示例中的按钮，观察波纹从触发位置扩散。页面只演示视觉反馈。',
     demo: 'distortion-waves',
-    props: [
-      ['type', 'vertical / horizontal / center / diagonal', '选择演示场景'],
-      ['autoPlay', 'boolean', '循环演示'],
-      ['paused', 'boolean', '暂停动效']
-    ]
+    dark: true
   },
   MagneticUI: {
     group: 'signals',
     label: '磁场位置',
-    description: '根据传入的坐标展示磁极与强度。使用滑杆改变磁极的位置。',
-    demo: 'magnetic-ui',
-    props: [
-      ['x', 'number', '水平相对坐标，范围 0 到 1'],
-      ['y', 'number', '垂直相对坐标，范围 0 到 1'],
-      ['strength', 'number', '磁场强度'],
-      ['polarity', 'north / south', '磁极方向']
-    ]
+    description: '根据传入的坐标、方向与强度绘制磁场。',
+    demo: 'magnetic-ui'
   },
   MagneticUIDemo: {
-    group: 'signals',
+    group: 'showcase',
     label: '磁吸演示',
     description: '按住模拟屏幕拖动，观察元素靠近与回弹。键盘方向键也可以驱动磁极。',
     demo: 'magnetic-ui',
-    props: [
-      ['paused', 'boolean', '暂停演示时钟，可双向绑定'],
-      ['onPlayback', '(paused: boolean) => void', '用户在演示中切换暂停或播放时触发']
-    ]
+    wide: true
   },
   VoicePosition: {
     group: 'signals',
     label: '声源位置',
-    description: '根据宿主传入的角度、距离和音量标出声源。示例不调用麦克风。',
-    demo: 'voice-position',
-    props: [
-      ['angle', 'number', '前方为 0 度，左负右正'],
-      ['distance', 'number', '声源距离，单位为米'],
-      ['level', 'number', '输入振幅，范围 0 到 1']
-    ]
+    description: '根据方向、距离和音量标出声源位置，数据由宿主提供。',
+    demo: 'voice-position'
   },
   VoicePositionDemo: {
-    group: 'signals',
+    group: 'showcase',
     label: '声源移动演示',
     description: '跟随模拟路线，观察声源移动时方向和距离的变化。',
     demo: 'voice-position',
-    props: [
-      ['paused', 'boolean', '暂停演示时钟，可双向绑定'],
-      ['onPlayback', '(paused: boolean) => void', '用户在演示中切换暂停或播放时触发']
-    ]
+    wide: true
   },
   MoodRecognition: {
     group: 'signals',
     label: '情绪状态',
     description: '用已有的标签和分值呈现交互状态。示例不做设备推断。',
-    demo: 'mood-recognition',
-    props: [
-      ['mood', 'Mood', '情绪类别'],
-      ['score', 'number', '当前类别分值'],
-      ['x', 'number', '水平相对坐标'],
-      ['y', 'number', '垂直相对坐标']
-    ]
+    demo: 'mood-recognition'
   },
   MoodRecognitionDemo: {
-    group: 'signals',
+    group: 'showcase',
     label: '情绪变化演示',
     description: '观察模拟结账时光标轨迹与状态提示的同步变化。所有数据由本地示例提供。',
     demo: 'mood-recognition',
-    props: [
-      ['paused', 'boolean', '暂停演示时钟，可双向绑定'],
-      ['onPlayback', '(paused: boolean) => void', '用户在演示中切换暂停或播放时触发']
-    ]
+    wide: true
   }
-} satisfies { [K in DocName]: Reference<K> };
+} satisfies Record<DocName, Reference>;
 
-export const components = (Object.keys(entries) as DocName[]).map((name) => ({
-  name,
-  slug: name
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
-    .toLowerCase(),
-  ...entries[name]
-}));
-export type Doc = (typeof components)[number];
+export type AgentName = {
+  [Name in DocName]: (typeof entries)[Name] extends { controlFor: DocName }
+    ? never
+    : (typeof entries)[Name]['demo'] extends AgentEntry['slug']
+      ? Name
+      : never;
+}[DocName];
+
+export type Doc = Reference & { name: DocName; slug: string };
 export const categories = groups.map((group) => ({
   ...group,
-  items: components.filter((entry) => entry.group === group.id)
+  items: (Object.keys(entries) as DocName[])
+    .filter((name) => entries[name].group === group.id)
+    .map((name): Doc => ({
+      name,
+      ...entries[name],
+      slug: name
+        .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+        .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
+        .toLowerCase()
+    }))
 }));
 
+// Traversal, search and the component grid always follow the same editorial order.
+export const components = categories.flatMap((group) => group.items);
+export const componentSections = [...new Set(groups.map((group) => group.section))].map((title) => ({
+  title,
+  groups: categories.filter((group) => group.section === title)
+}));
+export function relatedComponents(slug: FamilySlug) {
+  return components.filter((entry) => entry.demo === slug);
+}
+
+export function agentVariants(slug: AgentEntry['slug']) {
+  return relatedComponents(slug).filter((c) => !c.controlFor);
+}
+
+export function familyHref(family: Family, component?: Doc) {
+  const path = '/' + family.slug;
+  if (!component || component.demo !== family.slug) return path;
+  if (family.kind === 'agent') {
+    const target = components.find((c) => c.name === component.controlFor) ?? component;
+    return path + '?component=' + target.slug;
+  }
+  return component.series ? path + '?series=' + component.series : path;
+}
+
+export function normalize(text: string) {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_.-]+/g, '');
+}
+
 export function searchComponents(term: string) {
-  const normalize = (text: string) =>
-    text
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_-]+/g, '');
   const q = normalize(term);
   return components.filter((c) => [c.name, c.label].some((value) => normalize(value).includes(q)));
 }

@@ -1,12 +1,25 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/state';
-  import { replaceState } from '$app/navigation';
-  import Terminal from '@lucide/svelte/icons/terminal';
+  import { goto } from '$app/navigation';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import Search from '@lucide/svelte/icons/search';
+  import FileDiff from '@lucide/svelte/icons/file-diff';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import { createRunner, prompts } from './runner.js';
+  import { createRunner } from './runner.js';
+  import { scenes, sceneIds, type SceneId } from './scenes.js';
+  import Waves from '@lucide/svelte/icons/waves';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import {
+    streamEffects,
+    streamSpeeds,
+    type XingLingTone,
+    type XingLingMotif,
+    type StreamEffect
+  } from '#lib';
   import History from '@lucide/svelte/icons/history';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -16,14 +29,17 @@
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import SiteHeader from '../SiteHeader.svelte';
   import {
-    assistants,
+    exampleReply,
     conversation,
+    newAnswer,
+    currentTask,
     isPending,
     title,
-    type Assistant,
+    type CaptureMode,
     type Turn
   } from './conversation.js';
   import Composer from './Composer.svelte';
+  import ChatSky from './ChatSky.svelte';
   import Assistants from './Assistants.svelte';
   import Exchange from './Exchange.svelte';
 
@@ -32,48 +48,77 @@
       label: '帮我写作',
       icon: PenLine,
       color: 'light-dark(#2866bd, #8bbcff)',
-      bot: 'clover',
       text: '帮我写一封轻松的邀请函，约朋友周六去公园野餐。'
     },
     {
       label: '头脑风暴',
       icon: Lightbulb,
       color: 'light-dark(#986007, #f0c476)',
-      bot: 'star',
       text: '帮我的生活播客想三个有趣的名字。'
     },
     {
       label: '图片灵感',
       icon: Image,
       color: 'light-dark(#15734b, #75d6a7)',
-      bot: 'star',
       text: '给旅行手记挑一张配图，聊聊它的构图。'
     },
     {
       label: '编写代码',
       icon: CodeXml,
       color: 'light-dark(#7643bc, #bb9aff)',
-      bot: 'ghost',
       text: '用 Svelte 写一个能切换状态的 AUI 头像组件。'
     }
   ] as const;
 
-  const demos = [
-    { id: 'tools', label: '工具调用', icon: Terminal },
-    { id: 'permission', label: '权限确认', icon: ShieldCheck },
-    { id: 'stream', label: '流式消息', icon: TextCursorInput }
-  ] as const;
+  const effects: Record<StreamEffect, string> = {
+    typewriter: '打字机',
+    fade: '淡入',
+    scale: '缩放',
+    rise: '上浮',
+    wave: '波浪'
+  };
+  let streamEffect = $state<StreamEffect>('fade');
+
+  let streamSpeed = $state(1);
+  let tone = $state<XingLingTone>('mint');
+  let motif = $state<XingLingMotif>('plain');
+  let capture = $state<CaptureMode>('text');
+  const icons = {
+    meeting: CalendarDays,
+    tools: Search,
+    review: FileDiff,
+    permission: ShieldCheck,
+    stream: TextCursorInput
+  };
+  const shortcuts: SceneId[] = ['meeting', 'tools', 'review'];
+  const secondary = sceneIds.filter((id) => !shortcuts.includes(id));
+  let more = $state<HTMLDivElement>();
+  let moreButton = $state<HTMLButtonElement>();
+  function alignMore() {
+    if (!more?.matches(':popover-open') || !moreButton) return;
+    const rect = moreButton.getBoundingClientRect();
+    more.style.left =
+      Math.max(8, Math.min(rect.right - more.offsetWidth, innerWidth - more.offsetWidth - 8)) + 'px';
+    const above = rect.top - more.offsetHeight - 9;
+    more.style.top =
+      Math.max(8, Math.min(above > 8 ? above : rect.bottom + 9, innerHeight - more.offsetHeight - 8)) +
+      'px';
+    more.style.visibility = '';
+  }
   const chats = $state([conversation()]);
   let current = $state(0);
   const chat = $derived(chats[current]);
   const last = $derived(chat.turns.at(-1));
+  const hasDraft = $derived(!!chat.draft.trim() || !!chat.attachment);
   const busy = $derived(!!last && isPending(last.answer));
+  const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
   let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
   let composer = $state<Composer>();
 
   function select(index: number) {
     historyPanel.hidePopover();
+    capture = 'text';
     current = index;
     scrollToLatest();
   }
@@ -86,8 +131,9 @@
     composer?.focus();
   }
 
-  function prompt(text: string, assistant: Assistant) {
-    chat.assistant = assistant;
+  function prompt(text: string) {
+    more?.hidePopover();
+    if (hasDraft || capture !== 'text') return;
     chat.draft = text;
     composer?.focus();
   }
@@ -97,38 +143,63 @@
     if (!log) return;
     // A long answer should start at its first line, even on a phone.
     if (showReply) log.querySelector('[data-answer]:last-child')?.scrollIntoView({ block: 'start' });
-    else log.scrollTop = log.scrollHeight;
+    else {
+      log.scrollTop = log.scrollHeight;
+      // Keep the action under review visible above its confirmation controls on short screens.
+      const preview = log.querySelector('[data-answer]:last-child [data-action]');
+      if (preview && preview.getBoundingClientRect().top < log.getBoundingClientRect().top + 6)
+        preview.scrollIntoView({ block: 'start' });
+    }
   }
 
-  const runner = createRunner((turn, final) => {
-    // Do not drag a reader back to the bottom of an older turn.
-    if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
-    void scrollToLatest(final);
-  });
+  const runner = createRunner(
+    (turn, final) => {
+      // Do not drag a reader back to the bottom of an older turn.
+      if (turn !== last || !log || log.scrollHeight - log.clientHeight - log.scrollTop > 48) return;
+      void scrollToLatest(final);
+    },
+    () => streamSpeed
+  );
 
-  function respond(turn: Turn) {
-    runner.respond(turn);
+  function respond(turn: Turn, retry = false) {
+    runner.respond(turn, retry);
     void scrollToLatest();
   }
 
-  function send() {
-    if (busy || (!chat.draft.trim() && !chat.attachment)) return;
+  function onVoiceTurn(spoken: string) {
+    const turn: Turn = {
+      text: spoken,
+      voice: true,
+      reasoning: chat.reasoning,
+      answer: newAnswer(chat.id, chat.reasoning)
+    };
+    const reply = exampleReply(turn).text;
+    turn.answer.parts = [{ type: 'text', text: reply, status: 'complete' }];
+    chat.turns.push(turn);
+    void scrollToLatest();
+    return reply;
+  }
+
+  function send(focus = true, delayedDelivery = false) {
+    if (busy || capture !== 'text' || !hasDraft) return;
     chat.turns.push({
       text: chat.draft,
-      assistant: chat.assistant,
+      delayedDelivery,
+      reasoning: chat.reasoning,
       attachment: chat.attachment,
-      answer: { phase: 'thinking', text: '' }
+      answer: newAnswer(chat.id, chat.reasoning)
     });
     chat.draft = '';
     chat.attachment = undefined;
     respond(chat.turns[chat.turns.length - 1]);
-    composer?.focus();
+    if (focus) composer?.focus();
   }
 
-  function runDemo(id: keyof typeof prompts) {
-    if (busy || chat.draft.trim() || chat.attachment) return;
-    chat.draft = prompts[id];
-    send();
+  function runDemo(id: SceneId, delayedDelivery = false) {
+    more?.hidePopover();
+    if (busy || capture !== 'text' || hasDraft) return;
+    chat.draft = scenes[id].prompt;
+    send(false, delayedDelivery);
   }
 
   function stop() {
@@ -136,18 +207,29 @@
   }
 
   onMount(() => {
-    const selected = demos.find((demo) => demo.id === page.url.searchParams.get('demo'));
+    streamEffect = streamEffects.find((mode) => mode === page.url.searchParams.get('effect')) ?? 'fade';
+    streamSpeed = streamSpeeds.find((rate) => String(rate) === page.url.searchParams.get('speed')) ?? 1;
+    const selected = sceneIds.find((id) => id === page.url.searchParams.get('demo'));
     if (selected) {
-      replaceState('/chat', page.state);
-      runDemo(selected.id);
+      const delayed = selected === 'meeting' && page.url.searchParams.get('delivery') === 'delayed';
+      void goto('/chat', { shallow: true, replace: true, state: page.state });
+      runDemo(selected, delayed);
     }
   });
   onDestroy(runner.destroy);
 </script>
 
+{#snippet action(id: SceneId, Icon: typeof CalendarDays)}
+  <button type="button" data-demo={id} onclick={() => runDemo(id)} title={scenes[id].prompt}>
+    <Icon size={16} />{scenes[id].shortcut}
+  </button>
+{/snippet}
+
+<svelte:window onresize={alignMore} />
 <svelte:head><title>AUI Chat</title></svelte:head>
 
 <div class="chat-page">
+  {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
   <SiteHeader>
     <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
       <BookOpen size={18} />
@@ -183,64 +265,114 @@
 
   <main class={{ empty: !last }} aria-label="AUI Chat">
     {#if !last}
-      <div class="welcome">
-        <Assistants bind:selected={chat.assistant} />
-        <h1>{assistants[chat.assistant].greeting}</h1>
-      </div>
+      {#if capture !== 'voice'}
+        <div class="welcome">
+          <Assistants bind:tone bind:motif />
+          <h1>今天想聊点什么？</h1>
+        </div>
+      {/if}
     {:else}
       <div class="messages" bind:this={log} role="log" aria-live="off" aria-label="聊天记录">
         <div class="column">
           {#each chat.turns as turn (turn)}
             <Exchange
+              {streamEffect}
+              {streamSpeed}
+              {tone}
+              {motif}
               {turn}
-              retry={last === turn ? () => respond(turn) : undefined}
+              retry={last === turn && !turn.voice && capture === 'text'
+                ? () => respond(turn, true)
+                : undefined}
               decide={runner.decide}
+              interact={runner.interact}
             />
           {/each}
         </div>
       </div>
     {/if}
-    <div class="column compose">
+    <div class={['column compose', { standalone: !last && capture !== 'text' }]}>
       {#key chat}
         <Composer
           bind:this={composer}
           bind:draft={chat.draft}
-          bind:assistant={chat.assistant}
+          bind:reasoning={chat.reasoning}
+          bind:capture
+          {tone}
+          {motif}
+          {onVoiceTurn}
           bind:attachment={chat.attachment}
           {busy}
+          {submitted}
           {send}
           {stop}
         />
       {/key}
     </div>
-    {#if !last}
-      <div class="shortcuts">
+    {#if !last && capture === 'text'}
+      <div class="shortcuts" inert={hasDraft}>
         <div class="examples" role="group" aria-label="快捷提问">
-          {#each suggestions as { label, icon: Icon, text, bot, color }}
-            <button type="button" title={text} onclick={() => prompt(text, bot)}>
-              <Icon size={17} {color} strokeWidth={1.9} />
+          {#each shortcuts as id}
+            {@render action(id, icons[id])}
+          {/each}
+          <button
+            type="button"
+            bind:this={moreButton}
+            popovertarget="more-prompts"
+            aria-label="更多提问"
+          >
+            <Ellipsis size={16} />更多
+          </button>
+        </div>
+        <div
+          id="more-prompts"
+          bind:this={more}
+          popover="auto"
+          onbeforetoggle={(event) => {
+            if (event.newState === 'open') event.currentTarget.style.visibility = 'hidden';
+          }}
+          ontoggle={alignMore}
+        >
+          {#each secondary as id}
+            {@render action(id, icons[id])}
+          {/each}
+          <p>填入草稿</p>
+          {#each suggestions as { label, icon: Icon, text, color }}
+            <button type="button" title={text} onclick={() => prompt(text)}>
+              <Icon size={16} {color} strokeWidth={1.9} />
               {label}
             </button>
           {/each}
         </div>
-        {#if !chat.draft.trim() && !chat.attachment}
-          <div class="demo-links" role="group" aria-label="交互演示">
-            {#each demos as { id, label, icon: Icon }}
-              <button type="button" onclick={() => runDemo(id)} title={prompts[id]}>
-                <Icon size={15} />{label}
-              </button>
-            {/each}
-          </div>
-        {/if}
       </div>
     {/if}
   </main>
 
-  <footer>本地模拟回复，刷新后对话将清空</footer>
+  <footer>
+    <span>本地模拟回复，刷新即清空</span>
+    <label title="流式消息动效">
+      <Waves size={14} aria-hidden="true" />
+      {effects[streamEffect]}
+      <ChevronDown size={13} aria-hidden="true" />
+      <select aria-label="文字动效" bind:value={streamEffect}>
+        {#each streamEffects as key}
+          <option value={key}>{effects[key]}</option>
+        {/each}
+      </select>
+    </label>
+    <label title="文字速度">
+      {streamSpeed}× <ChevronDown size={13} aria-hidden="true" />
+      <select aria-label="文字速度" bind:value={streamSpeed}>
+        {#each streamSpeeds as speed}<option value={speed}>{speed}×</option>{/each}
+      </select>
+    </label>
+  </footer>
 </div>
 
 <style>
   .chat-page {
+    position: relative;
+    isolation: isolate;
     height: 100dvh;
     display: flex;
     flex-direction: column;
@@ -280,31 +412,53 @@
     border-radius: 25px;
     box-shadow: 0 10px 36px light-dark(#00000009, #0002);
   }
+  .standalone {
+    margin-block: auto;
+  }
+  .welcome + .standalone {
+    margin-top: 0;
+  }
   .shortcuts {
     margin: 24px auto auto;
     display: grid;
     gap: 18px;
   }
-  .demo-links,
-  .demo-links button {
+  /* Keep the input and the main action stationary on the first keystroke. */
+  .shortcuts[inert] {
+    visibility: hidden;
+  }
+  #more-prompts {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    min-width: 178px;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  #more-prompts p {
+    padding: 12px 10px 4px;
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    margin: 5px 2px 0;
+  }
+  #more-prompts button {
     display: flex;
     align-items: center;
-    justify-content: center;
-  }
-  .demo-links {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .demo-links button {
-    gap: 6px;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 8px 10px;
+    gap: 10px;
+    font-size: 14px;
+    padding: 10px 12px;
     border-radius: 10px;
+    width: 100%;
   }
-  .demo-links button:hover {
-    color: var(--text);
-    background: var(--tile);
+  #more-prompts button:hover {
+    background: var(--hover);
   }
   .examples {
     display: flex;
@@ -339,10 +493,53 @@
     scrollbar-color: var(--line) transparent;
   }
   footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
     color: light-dark(var(--muted), #888);
     text-align: center;
     font-size: 12px;
-    padding: 15px 8px max(19px, env(safe-area-inset-bottom));
+    padding: 9px 8px max(13px, env(safe-area-inset-bottom));
+  }
+  footer label {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    position: relative;
+    padding: 5px 7px;
+    border-radius: 8px;
+    color: var(--label);
+  }
+  footer label:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  footer label:focus-within {
+    outline: 2px solid var(--text);
+  }
+  footer select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  @media (max-width: 400px) {
+    footer {
+      gap: 3px;
+      font-size: 11px;
+    }
+    footer label {
+      gap: 3px;
+    }
+  }
+  @media (prefers-contrast: more) {
+    footer {
+      color: var(--label);
+    }
   }
   #history {
     position: fixed;
@@ -389,19 +586,16 @@
     text-overflow: ellipsis;
   }
   @media (max-width: 580px) {
+    footer {
+      gap: 3px;
+      font-size: 11px;
+    }
     .column {
       width: calc(100% - 32px);
     }
     .shortcuts {
       margin-top: 20px;
       gap: 10px;
-    }
-    .demo-links {
-      gap: 0;
-    }
-    .demo-links button {
-      padding: 10px 6px;
-      gap: 4px;
     }
     .examples {
       display: grid;
@@ -433,9 +627,6 @@
     }
   }
   @media (max-height: 580px) {
-    .welcome :global(.team) {
-      display: none;
-    }
     main.empty {
       padding-block: 0 10px;
     }

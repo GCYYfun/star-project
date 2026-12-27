@@ -5,8 +5,12 @@
   import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
   import Scan from '@lucide/svelte/icons/scan';
   import AudioLines from '@lucide/svelte/icons/audio-lines';
-  import type { Slug } from './catalog.js';
-  let { slug }: { slug: Slug } = $props();
+  import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
+  import TextAlignStart from '@lucide/svelte/icons/align-left';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import type { FamilySlug } from './catalog.js';
+  let { slug }: { slug: FamilySlug } = $props();
 </script>
 
 <div class="mark" aria-hidden="true">
@@ -41,6 +45,10 @@
     </div>
   {:else if slug === 'magnetic-ui'}<Magnet size={24} strokeWidth={2.6} />
   {:else if slug === 'voice-position'}<AudioLines size={24} strokeWidth={2.3} />
+  {:else if slug === 'agent-input'}<TextCursorInput size={23} />
+  {:else if slug === 'agent-messages'}<TextAlignStart size={23} />
+  {:else if slug === 'agent-progress'}<ListChecks size={23} />
+  {:else if slug === 'agent-decisions'}<ShieldCheck size={24} />
   {:else}<Scan size={25} strokeWidth={2.2} /><MousePointer2
       class="cursor"
       size={12}

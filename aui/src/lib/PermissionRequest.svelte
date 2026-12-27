@@ -21,10 +21,12 @@
     /** A decision is an intent. Only the host can update status or execute a tool. */
     onDecision: (decision: PermissionDecision) => void;
     children?: Snippet;
+    secondary?: Snippet;
   };
 </script>
 
 <script lang="ts">
+  import './internal/interaction.css';
   let {
     title,
     scope,
@@ -35,6 +37,7 @@
     statusLabel,
     onDecision,
     children,
+    secondary,
     class: className,
     ...attrs
   }: PermissionRequestProps = $props();
@@ -46,7 +49,7 @@
 
 <section
   {...attrs}
-  class={['request', className]}
+  class={['aui-interaction', 'request', className]}
   data-permission={status}
   aria-labelledby={id}
   aria-describedby={id + '-scope'}
@@ -74,6 +77,7 @@
   {@render children?.()}
   {#if status === 'pending'}
     <div class="actions">
+      {#if secondary}<div class="secondary">{@render secondary()}</div>{/if}
       <button type="button" {disabled} onclick={() => choose('deny')}>{denyLabel}</button>
       <button type="button" class="accept" {disabled} onclick={() => choose('allow')}>
         {allowLabel}
@@ -87,14 +91,13 @@
 <style>
   .request {
     --edge: color-mix(in srgb, currentColor 14%, transparent);
-    --ink: light-dark(#191919, #f3f3f3);
-    --paper: light-dark(white, #191919);
     font-size: 14px;
     line-height: 1.55;
-    color: var(--ink);
-    background: var(--paper);
-    border-radius: 16px;
-    padding: 16px 18px;
+    color: var(--aui-ink);
+    background: var(--aui-panel);
+    border-radius: 17px;
+    min-width: 0;
+    padding: 18px;
     border: 1px solid var(--edge);
     overflow-wrap: anywhere;
   }
@@ -105,26 +108,30 @@
   }
   .title svg {
     flex: none;
-    color: light-dark(#91600e, #efc074);
+    color: var(--aui-active);
   }
   [data-permission='approved'] svg {
-    color: light-dark(#18734d, #89d9b2);
+    color: var(--aui-success);
   }
   [data-permission='denied'] svg,
   [data-permission='cancelled'] svg {
     color: inherit;
   }
   strong {
-    font-weight: 590;
+    font-weight: 560;
     font-size: 15px;
   }
   p {
     color: color-mix(in srgb, currentColor 73%, transparent);
     margin: 8px 0 0;
   }
+  .secondary {
+    margin-right: auto;
+  }
   .actions {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
     gap: 8px;
     flex-wrap: wrap;
     margin-top: 16px;
@@ -145,18 +152,18 @@
     transition: background 160ms;
   }
   button:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--aui-ink);
     outline-offset: 3px;
   }
   button:hover {
     background: color-mix(in srgb, currentColor 7%, transparent);
   }
   .accept {
-    color: var(--paper);
-    background: var(--ink);
+    color: var(--aui-panel);
+    background: var(--aui-ink);
   }
   .accept:hover {
-    background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+    background: color-mix(in srgb, var(--aui-ink) 86%, var(--aui-panel));
   }
   button:disabled {
     opacity: 0.6;
@@ -167,6 +174,18 @@
     font-size: 13px;
     font-weight: 520;
     margin-top: 10px;
+  }
+  @container (max-width: 310px) {
+    .request {
+      padding: 14px;
+    }
+    .actions {
+      gap: 6px;
+    }
+    button {
+      font-size: 13px;
+      padding: 6px 11px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     button {

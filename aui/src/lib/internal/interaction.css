@@ -1,0 +1,22 @@
+/* System colors follow the nearest color-scheme, even when the host only sets it
+   through a meta tag. No page-level stylesheet or theme script is required. */
+:where(.aui-interaction) {
+  --aui-ink: color-mix(in srgb, CanvasText 86%, #aaa);
+  --aui-panel: color-mix(in srgb, Canvas 96%, white);
+  --aui-active: color-mix(in srgb, #22c098 55%, CanvasText);
+  --aui-success: color-mix(in srgb, #32c983 55%, CanvasText);
+  --aui-danger: color-mix(in srgb, #ff5051 61%, CanvasText);
+  --aui-warning: color-mix(in srgb, #efa721 55%, CanvasText);
+}
+
+/* Respect nested theme previews without changing the color scheme of the application. */
+@scope ([data-theme='dark']) to ([data-theme]) {
+  :where(.aui-interaction) {
+    color-scheme: dark;
+  }
+}
+@scope ([data-theme='light']) to ([data-theme]) {
+  :where(.aui-interaction) {
+    color-scheme: light;
+  }
+}

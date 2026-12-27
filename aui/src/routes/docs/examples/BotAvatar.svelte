@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { BotAvatar } from '#lib';
+  import { BotAvatar, xingLingBot } from '#lib';
   let { paused }: { paused?: boolean } = $props();
   let sleeping = $state(false);
 </script>
 
 <BotAvatar
-  type="clover"
-  shading="plastic"
-  color="#46bfff"
-  size={104}
+  {...xingLingBot}
+  size={156}
+  aria-label="星灵助手"
   {paused}
   state={sleeping ? 'sleeping' : 'default'}
 />

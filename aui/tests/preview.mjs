@@ -6,6 +6,8 @@ const options = { host: '127.0.0.1', port: 0 };
 const site = await preview({ preview: options });
 const consumer = await createServer({
   configFile: false,
+  // Exercise the preview hosts against the packaged task reducer.
+  resolve: { alias: { '#lib': 'aui' } },
   cacheDir: '.svelte-kit/consumer-vite',
   plugins: [svelte({ configFile: false })],
   server: { ...options, hmr: false },
@@ -17,7 +19,7 @@ const { default: Consumer } = await consumer.ssrLoadModule('/tests/Consumer.svel
 const { render } = await consumer.ssrLoadModule('svelte/server');
 const { body } = await render(Consumer);
 consumer.middlewares.use('/example', (_, res) => {
-  res.setHeader('content-type', 'text/html');
+  res.setHeader('content-type', 'text/html; charset=utf-8');
   res.end(`<!doctype html><main>${body}</main>
     <script type="module" src="/tests/mount.js"></script>`);
 });

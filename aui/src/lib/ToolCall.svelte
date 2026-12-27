@@ -28,6 +28,12 @@
 </script>
 
 <script lang="ts">
+  import './internal/interaction.css';
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Clock from '@lucide/svelte/icons/clock';
+  import Ban from '@lucide/svelte/icons/ban';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import ThinkingOrb from './ThinkingOrb.svelte';
   import { stopped } from './internal/motion.svelte.js';
   let {
@@ -47,63 +53,27 @@
   }: ToolCallProps = $props();
 </script>
 
-<details {...attrs} bind:open class={['call', className, { still: stopped(paused) }]} data-tool={status}>
+<details
+  {...attrs}
+  bind:open
+  class={['aui-interaction', 'call', className, { still: stopped(paused) }]}
+  data-tool={status}
+>
   <summary>
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8.5 4.5 14 10l-5.5 5.5M3 4.5 8.5 10 3 15.5M13 15.5h4" />
-    </svg>
-    <span class="name">{name}</span>
-    <span class="result" role="status">
-      {#if status === 'running'}
-        <ThinkingOrb state="working" size={20} {paused} aria-hidden="true" />
-      {:else}
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          {#if status === 'success'}<path d="m2.5 8.2 3.6 3.5 7.4-7.4" />
-          {:else if status === 'pending'}<circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2 1.1" />
-          {:else if status === 'error'}<circle cx="8" cy="8" r="6" /><path d="M8 5v3m0 2.4v.1" />
-          {:else}<path d="m4 4 8 8m-8 0 8-8" />{/if}
-        </svg>
-      {/if}
-      {statusLabel ?? captions[status]}
+    <span class="state" aria-hidden="true">
+      {#if status === 'running'}<ThinkingOrb state="working" size={20} {paused} />
+      {:else if status === 'success'}<Check size={16} />
+      {:else if status === 'pending'}<Clock size={15} />
+      {:else if status === 'error'}<CircleAlert size={15} />
+      {:else}<Ban size={15} />{/if}
     </span>
-    <svg
-      class="arrow"
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.45"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m4 6 4 4 4-4" />
-    </svg>
+    <span class="name">{name}</span>
+    <span class="result" role="status">{statusLabel ?? captions[status]}</span>
+    <ChevronRight size={14} class="arrow" />
   </summary>
   <div class="body">
     {#if input}<div>
-        <span>参数</span>
+        <span>输入</span>
         <pre>{input}</pre>
       </div>{/if}
     {#if status === 'success' && (output || children)}
@@ -112,7 +82,6 @@
       </div>
     {:else if status === 'error'}
       <div class="issue">
-        <span>错误</span>
         <pre>{error || '调用未完成'}</pre>
         {#if onRetry}<button type="button" onclick={onRetry}>{retryLabel}</button>{/if}
       </div>
@@ -124,32 +93,35 @@
 
 <style>
   .call {
-    --line-color: color-mix(in srgb, currentColor 13%, transparent);
-    --sub: color-mix(in srgb, currentColor 74%, transparent);
-    border: 1px solid var(--line-color);
-    border-radius: 14px;
-    background: color-mix(in srgb, currentColor 2.5%, transparent);
+    --edge: color-mix(in srgb, currentColor 15%, transparent);
+    --sub: color-mix(in srgb, currentColor 70%, transparent);
     font: inherit;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   summary {
     display: flex;
+    width: fit-content;
+    max-width: 100%;
     align-items: center;
     cursor: pointer;
     list-style: none;
-    padding: 12px 14px;
-    gap: 10px;
-    border-radius: inherit;
+    min-height: 34px;
+    padding: 0;
+    gap: 8px;
+    border-radius: 7px;
+    color: var(--sub);
+    font-size: 13px;
   }
   summary::-webkit-details-marker {
     display: none;
   }
   summary:hover,
-  button:hover {
-    background: color-mix(in srgb, currentColor 5%, transparent);
+  [open] summary,
+  [data-tool='running'] summary {
+    color: inherit;
   }
   summary:focus-visible,
   button:focus-visible {
@@ -157,44 +129,43 @@
     outline-offset: 3px;
   }
   .name {
-    flex: 1;
-    font-weight: 540;
+    font-weight: 510;
     min-width: 0;
   }
-  svg {
+  .state {
+    display: grid;
+    place-items: center;
+    width: 18px;
     flex: none;
   }
-  summary > svg {
-    color: var(--sub);
-  }
-  .arrow {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .still .arrow {
-    transition: none;
-  }
-  [open] .arrow {
-    transform: rotate(180deg);
+  [data-tool='success'] .state {
+    color: var(--aui-success);
   }
   .result {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--sub);
     font-size: 12px;
+    flex: none;
   }
-  [data-tool='success'] .result {
-    color: light-dark(#18734d, #89d9b2);
-  }
+  [data-tool='error'] .state,
   [data-tool='error'] .result,
   .issue {
-    color: light-dark(#ad352c, #ffa99a);
+    color: var(--aui-danger);
+  }
+  .call :global(.arrow) {
+    flex: none;
+    opacity: 0.8;
+  }
+  .call:not(.still) :global(.arrow) {
+    transition: transform 180ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+  [open] :global(.arrow) {
+    transform: rotate(90deg);
   }
   .body {
+    margin: 4px 0 10px 9px;
     display: grid;
-    gap: 12px;
-    border-top: 1px solid var(--line-color);
-    padding: 14px;
+    gap: 9px;
+    border-left: 1px solid var(--edge);
+    padding: 3px 0 3px 16px;
   }
   .body > div {
     min-width: 0;
@@ -204,23 +175,39 @@
     color: var(--sub);
   }
   pre {
-    font:
-      13px/1.7 ui-monospace,
-      Menlo,
-      Consolas,
-      monospace;
-    overflow-wrap: anywhere;
+    font: inherit;
+    font-size: 13px;
     white-space: pre-wrap;
-    margin: 3px 0 0;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
   }
   button {
-    margin-top: 10px;
-    border-radius: 9px;
-    border: 1px solid currentColor;
+    padding: 5px 14px;
+    font: inherit;
     background: none;
     color: inherit;
-    font: inherit;
-    padding: 6px 14px;
     cursor: pointer;
+    min-height: 34px;
+    border: 1px solid var(--edge);
+    border-radius: 22px;
+    margin-top: 9px;
+  }
+  button:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+  .call:not(.still)[open] .body {
+    animation: reveal 180ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.25;
+      transform: translateY(-3px);
+    }
+  }
+  @media (pointer: coarse) {
+    summary,
+    button {
+      min-height: 44px;
+    }
   }
 </style>

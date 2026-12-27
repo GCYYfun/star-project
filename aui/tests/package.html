@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Standalone AUI consumer</title>
+  </head>
+  <body>
+    <main></main>
+    <script type="module">
+      import { mount } from 'svelte';
+      import { CodeResult } from 'aui';
+      import TaskConsumer from './TaskConsumer.svelte';
+
+      const target = document.querySelector('main');
+      mount(TaskConsumer, { target });
+      mount(CodeResult, { target, props: { code: '-previous\n+next', diff: true } });
+    </script>
+  </body>
+</html>

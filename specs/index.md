@@ -68,6 +68,14 @@
 | [P-0011 第三方 AC 续聊](proposals/P-0011-external-ac.md) · accepted | [RFC-AC-0001 组合接入](domains/ac/rfcs/RFC-0001.md) · accepted | [ADR-AC-0001 相遇与线程](domains/ac/adrs/ADR-0001.md) · accepted | [AD-AC](domains/ac/AD.md) · active，A1–A6。关联身份 A7、世界 A6、游戏 A6、会话 A5 和 Link A5 |
 | [P-0012 AUI 聊天页](proposals/P-0012-aui-chat.md) · accepted | [RFC-AUI-0004 组件与风格复用](domains/aui/rfcs/RFC-0004.md) · accepted | [ADR-AUI-0004 本地聊天预览](domains/aui/adrs/ADR-0004.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、A8 |
 | [P-0013 AUI 交互与文档](proposals/P-0013-aui-interactions.md) · accepted | [RFC-AUI-0006 对话与文档](domains/aui/rfcs/RFC-0006.md) · accepted | [ADR-AUI-0006 任务与组件索引](domains/aui/adrs/ADR-0006.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B9–B10、A10–A12 |
+| [P-0014 个人助手任务](proposals/P-0014-aui-tasks.md) · accepted | [RFC-AUI-0007 任务交互](domains/aui/rfcs/RFC-0007.md) · accepted | [ADR-AUI-0007 任务与回执](domains/aui/adrs/ADR-0007.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B11–B12、A13–A16 |
+| [P-0015 星灵系列与流式文字](proposals/P-0015-aui-mint-stream.md) · accepted | [RFC-AUI-0008 外观与入场](domains/aui/rfcs/RFC-0008.md) · accepted | [ADR-AUI-0008 头像预设与增量过渡](domains/aui/adrs/ADR-0008.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B13、A17–A19 |
+| [P-0016 个人助手输入](proposals/P-0016-aui-personal-input.md) · accepted | [RFC-AUI-0009 形象与输入](domains/aui/rfcs/RFC-0009.md) · accepted | [ADR-AUI-0009 个人助手](domains/aui/adrs/ADR-0009.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B13–B14、A20–A23 |
+| [P-0017 个人助手与输入栏](proposals/P-0017-aui-composer.md) · accepted | [RFC-AUI-0010 单个助手预览](domains/aui/rfcs/RFC-0010.md) · accepted | [ADR-AUI-0010 输入操作](domains/aui/adrs/ADR-0010.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B13–B14、A24–A26 |
+| [P-0018 AUI 发布前整理](proposals/P-0018-aui-library.md) · accepted | [RFC-AUI-0011 目录与示例](domains/aui/rfcs/RFC-0011.md) · accepted | [ADR-AUI-0011 文档与声明](domains/aui/adrs/ADR-0011.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B15、A27–A28 |
+| [P-0019 AUI 家族画廊](proposals/P-0019-aui-gallery.md) · accepted | [RFC-AUI-0012 效果与任务](domains/aui/rfcs/RFC-0012.md) · accepted | [ADR-AUI-0012 画廊与示例](domains/aui/adrs/ADR-0012.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B15、A27，新增 B16、A29–A30 |
+| [P-0020 AUI 对话交互精简](proposals/P-0020-aui-agent.md) · accepted | [RFC-AUI-0013 Agent 展示层](domains/aui/rfcs/RFC-0013.md) · accepted | [ADR-AUI-0013 合并交互](domains/aui/adrs/ADR-0013.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B12、B15–B16，新增 B17、A31–A33 |
+| [P-0022 星灵系列](proposals/P-0022-aui-xingling.md) · accepted | [RFC-AUI-0015 控件和迁移](domains/aui/rfcs/RFC-0015.md) · accepted | [ADR-AUI-0015 导出和选择器](domains/aui/adrs/ADR-0015.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B13、A24、A28 |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

@@ -6,7 +6,11 @@ export function parseColor(input: string): [number, number, number] | null {
   const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex) {
     let h = hex[1];
-    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    if (h.length === 3)
+      h = h
+        .split('')
+        .map((c) => c + c)
+        .join('');
     const n = parseInt(h, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
@@ -37,8 +41,11 @@ export function autoInk(color: string): string {
 /* ── HSL, for the body's shades ─────────────────────────────────────── */
 
 function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number] {
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b);
   const l = (max + min) / 2;
   if (max === min) return [0, 0, l];
   const d = max - min;
@@ -89,13 +96,21 @@ function oklab(r: number, g: number, b: number): [number, number, number] {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  ];
 }
 function fromOklab(L: number, a: number, b: number): [number, number, number] {
   const l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3);
   const m = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3);
   const s = Math.pow(L - 0.0894841775 * a - 1.291485548 * b, 3);
-  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+  ];
 }
 const inGamut = (c: [number, number, number]) => c.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
@@ -110,14 +125,17 @@ export function richer(color: string, t: number): string {
   const [L, a, b] = oklab(toLinear(c[0] / 255), toLinear(c[1] / 255), toLinear(c[2] / 255));
   const C = Math.hypot(a, b);
   if (C < 1e-4) return color;
-  const ua = a / C, ub = b / C;
+  const ua = a / C,
+    ub = b / C;
   const want = C * (1 + 0.5 * t);
-  let best: [number, number, number] | null = null, bestC = C;
+  let best: [number, number, number] | null = null,
+    bestC = C;
   /* the lightness from the colour's own down to 15% deeper, in steps; at
      each, the most chroma the screen shows up to `want` */
   for (let k = 0; k <= 6; k++) {
     const Lk = L * (1 - (0.15 * t * k) / 6);
-    let lo = 0, hi = want;
+    let lo = 0,
+      hi = want;
     for (let it = 0; it < 18; it++) {
       const mid = (lo + hi) / 2;
       if (inGamut(fromOklab(Lk, ua * mid, ub * mid))) lo = mid;
@@ -133,4 +151,9 @@ export function richer(color: string, t: number): string {
   if (!best) return color;
   const out = best.map((v) => Math.round(255 * toSrgb(Math.min(1, Math.max(0, v)))));
   return `rgb(${out[0]} ${out[1]} ${out[2]})`;
+}
+
+/** Rotate a glass reflection with its body while keeping the reflection luminous. */
+export function glassHue(color: string): number {
+  return rgbToHsl(parseColor(color) ?? [64, 187, 158])[0] * 360;
 }

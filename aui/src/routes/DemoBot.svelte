@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BotAvatar, BotAvatarDemo } from '#lib';
+  import { BotAvatar, BotAvatarDemo, XingLingAvatar } from '#lib';
   import type { DemoProps } from './demos.js';
   let { settings: s, paused, mini = false }: DemoProps = $props();
   const avatars = ['clover', 'flower', 'star'] as const;
@@ -11,6 +11,15 @@
       <BotAvatar {type} size={64} seed={0.2 + 0.27 * i} shading="plastic" interactive={false} {paused} />
     {/each}
   </div>
+{:else if s.avatarSeries === 'xingling'}
+  <XingLingAvatar
+    {paused}
+    tone={s.tone}
+    motif={s.motif}
+    size={s.xingLingSize}
+    state={s.pose}
+    speed={s.speed}
+  />
 {:else if s.avatarScene !== 'single'}
   <div class="sample">
     <BotAvatarDemo variant={s.avatarScene} {paused} />

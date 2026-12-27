@@ -376,6 +376,7 @@
   bind:this={canvas}
   role="img"
   data-bot-avatar={type}
+  data-shading={shading}
   data-face={face ?? botAvatarPresets[type]?.face}
   data-state={status}
   aria-label={label ?? botAvatarPresets[type].label + ' bot, ' + stateLabels[status]}

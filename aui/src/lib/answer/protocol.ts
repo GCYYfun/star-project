@@ -1,9 +1,11 @@
 /** The wire vocabulary is independent of Svelte and the host task model. */
 export const answerVersion = 'aui/1' as const;
 export const chatAnswerVersion = 'aui/2' as const;
-export type AnswerVersion = typeof answerVersion | typeof chatAnswerVersion;
+export const programAnswerVersion = 'aui/3' as const;
+export type ChatAnswerVersion = typeof chatAnswerVersion | typeof programAnswerVersion;
+export type AnswerVersion = typeof answerVersion | ChatAnswerVersion;
 export function checkVersion(version: AnswerVersion): AnswerVersion {
-  if (version !== answerVersion && version !== chatAnswerVersion)
+  if (version !== answerVersion && version !== chatAnswerVersion && version !== programAnswerVersion)
     throw new TypeError('Unsupported answer version');
   return version;
 }
@@ -46,7 +48,12 @@ export type AnswerDeclaration =
   | { type: 'intervals'; dataRef: string; label: string; id?: string }
   | { type: 'detail'; selection: string; label: string };
 
+export type AnswerProgram = { type: 'app'; label: string; source: string };
+type Building = { type: 'building'; label: string };
+
 export type AnswerBlock =
+  | Building
+  | AnswerProgram
   | { type: 'text'; text: string }
   | { type: 'notice'; reason: 'invalid' | 'limit' | 'incomplete' }
   | AnswerDeclaration;
@@ -80,6 +87,8 @@ export type AnswerInput = {
 };
 
 export type AnswerItem =
+  | Building
+  | (AnswerProgram & { summary?: string })
   | { type: 'text'; text: string }
   | AnswerBars
   | { type: 'notice'; text: string }
@@ -98,7 +107,10 @@ export type AnswerItem =
 
 /** A frame or snapshot can consist entirely of spacing and local diagnostics. */
 export function hasAnswerContent(items: readonly (AnswerItem | AnswerBlock)[]): boolean {
-  return items.some((item) => item.type !== 'notice' && (item.type !== 'text' || item.text.trim()));
+  return items.some(
+    (item) =>
+      item.type !== 'building' && item.type !== 'notice' && (item.type !== 'text' || item.text.trim())
+  );
 }
 
 export type AnswerSnapshot = {
@@ -111,6 +123,8 @@ export type AnswerSnapshot = {
 
 export const limits = {
   source: 32768,
+  program: 16384,
+  summary: 1024,
   declaration: 2048,
   declarations: 64,
   plots: 8,

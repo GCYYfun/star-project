@@ -1,5 +1,5 @@
 import {
-  chatAnswerVersion,
+  answerVersion,
   type AnswerVersion,
   freeze,
   limits,
@@ -68,7 +68,7 @@ export function formatValue(value: number, unit?: string) {
 function metric(value: number, unit: string | undefined, version: AnswerVersion) {
   // Don't hide an exact slider reading. Long computed fractions get a short,
   // explicitly approximate value in both the chart and its text projection.
-  if (version === chatAnswerVersion && Number.isFinite(value)) {
+  if (version !== answerVersion && Number.isFinite(value)) {
     const n = Number(value.toPrecision(15));
     if (n !== Number(n.toFixed(6))) {
       const short = Number(Math.abs(n) < 1 ? n.toPrecision(4) : n.toFixed(4));
@@ -95,6 +95,8 @@ export function project(
   version: AnswerVersion
 ): AnswerItem {
   switch (block.type) {
+    case 'building':
+    case 'app':
     case 'bars':
     case 'text':
       return block;
@@ -149,6 +151,10 @@ export function project(
 
 export function describe(item: AnswerItem): string {
   switch (item.type) {
+    case 'building':
+      return '[生成中] ' + item.label;
+    case 'app':
+      return '[交互] ' + item.label + (item.summary ? '\n' + item.summary : '');
     case 'bars':
       return [
         item.label,

@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { preview } from 'vite';
 import {
+  chatAnswerVersion,
+  programAnswerVersion,
   createChatAnswerTool,
   createChatInstructions,
   hasAnswerContent,
@@ -41,7 +43,10 @@ function context() {
   };
 }
 
-const authoring = createChatInstructions(context());
+const authoring = {
+  [chatAnswerVersion]: createChatInstructions(context()),
+  [programAnswerVersion]: createChatInstructions(context(), programAnswerVersion)
+};
 
 function worker(host, file) {
   const proc = spawn(host.python, [resolve(import.meta.dirname, file)], {
@@ -72,14 +77,14 @@ function worker(host, file) {
 
 // One spare pair per explicitly started host. No thread, socket or ticket is
 // shared across actions, including concurrent submissions and retries.
-function prepare(host) {
+function prepare(host, version = programAnswerVersion) {
   const hub = worker(host, 'gateway.py');
   const model = worker(host, host.modelScript);
   model.prepare(
     JSON.stringify({
       provider: host.provider,
       model: host.model,
-      instructions: authoring,
+      instructions: authoring[version],
       prewarm: host.prewarm
     })
   );
@@ -108,7 +113,9 @@ function standby(host) {
     });
   }
   return {
-    take() {
+    take(version) {
+      // Older clients never borrow a thread with program authoring instructions.
+      if (version !== programAnswerVersion) return prepare(host, version);
       const pair = spare ?? prepare(host);
       spare = undefined;
       return pair;
@@ -122,10 +129,10 @@ function standby(host) {
   };
 }
 
-async function* modelStream(model, request, timing, host) {
+async function* modelStream(model, request, timing, host, version) {
   const { question, history, instructions, signal, assistant } = request;
   signal.throwIfAborted();
-  if (instructions !== authoring) throw new Error('Unexpected Agent instructions');
+  if (instructions !== authoring[version]) throw new Error('Unexpected Agent instructions');
   signal.addEventListener('abort', model.stop, { once: true });
   try {
     // Only this private model pipe receives the key. It is never part of an SWP action.
@@ -162,9 +169,9 @@ async function* modelStream(model, request, timing, host) {
 
 // One private hub and two authenticated peers per action. The Python consumer
 // can wait for a long inference without changing the browser SDK's timeout.
-async function exchange(host, input, signal, emit, timing) {
+async function exchange(host, input, signal, emit, timing, version) {
   signal.throwIfAborted();
-  const pair = host.standby.take();
+  const pair = host.standby.take(version);
   signal.addEventListener('abort', pair.stop, { once: true });
   const { hub } = pair;
   let writer;
@@ -174,13 +181,17 @@ async function exchange(host, input, signal, emit, timing) {
     const first = await lines.next();
     const { url, ticket } = JSON.parse(first.value);
     if (!/^ws:\/\/127\.0\.0\.1:\d+\/swp$/.test(url)) throw new Error('Missing hub');
-    const tool = createChatAnswerTool((request) => {
-      if (request.sender !== 'chat' || request.answerId !== input.id)
-        throw new Error('Unexpected sender');
-      const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
-      timing.agentMs = timing.now();
-      return modelStream(pair.model, scoped, timing, host);
-    }, context);
+    const tool = createChatAnswerTool(
+      (request) => {
+        if (request.sender !== 'chat' || request.answerId !== input.id)
+          throw new Error('Unexpected sender');
+        const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
+        timing.agentMs = timing.now();
+        return modelStream(pair.model, scoped, timing, host, version);
+      },
+      context,
+      version
+    );
     writer = await host.Connection.connect(url, {
       identity: 'agent',
       ticket,
@@ -188,7 +199,7 @@ async function exchange(host, input, signal, emit, timing) {
       tools: [tool]
     });
     signal.throwIfAborted();
-    hub.send(input);
+    hub.send({ ...input, revision: tool.spec.revision });
     for await (const line of lines) {
       signal.throwIfAborted();
       const outcome = JSON.parse(line);
@@ -246,7 +257,7 @@ function middleware(host) {
       req.method !== 'POST' ||
       req.headers.origin !== 'http://' + address ||
       req.headers['content-type'] !== 'application/json' ||
-      req.headers['x-aui-chat'] !== '2'
+      !['2', '3'].includes(req.headers['x-aui-chat'])
     )
       return res.writeHead(403).end();
     const start = performance.now();
@@ -274,7 +285,8 @@ function middleware(host) {
         input,
         controller.signal,
         (outcome) => res.write(JSON.stringify(outcome) + '\n'),
-        timing
+        timing,
+        req.headers['x-aui-chat'] === '3' ? programAnswerVersion : chatAnswerVersion
       );
     } catch {
       // EOF without a terminal is explicitly "unknown" on the client, never success.

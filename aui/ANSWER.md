@@ -1,4 +1,4 @@
-# AUI 回答 SDK · aui/1 与 aui/2
+# AUI 回答 SDK · aui/1、aui/2 与 aui/3
 
 一轮回答可以先显示结论，再给读者一个滑块，接着画出由这个滑块控制的曲线。读者在曲线到达前改了数值，曲线第一次出现就采用新值。只读端可以直接展示同一轮的文字投影。
 
@@ -183,6 +183,68 @@ if (!receiveAnswer(runtime, result)) runtime.interrupt('error');
 第二版的计算值遇到较长的小数会用 `≈` 标注近似值。界面和复制文字一致，实际计算和滑块步长保持原精度。
 
 实际 Chat 宿主在回环地址运行。考虑推理时间可能超过 TypeScript 调用端的固定等待时间，它用 Python 接收回执，再转给浏览器。生产调用方还需要处理异常、未知结果和中断。具体运行方法见工作区的 `aui/LIVE.md`。
+
+## 可选的交互程序修订 3
+
+旧入口保持原版本。允许程序的 Chat 同时在两端选择 `programAnswerVersion`（`aui/3`），沿用同一 SWP 工具和 `display` 用途，设置 revision 为 `3`。SDK 导出 `programAnswerContract`、`programAnswerFrameSchema` 和 `AnswerProgram`。模型自行决定用正文、上述全部标准组件、交互程序或混排。没有按问题关键词分派的步骤。
+
+```ts
+import {
+  AnswerRuntime, createChatAnswerTool, createChatInstructions, programAnswerVersion
+} from 'aui/answer';
+
+const version = programAnswerVersion;
+const instructions = createChatInstructions({ resources }, version);
+const tool = createChatAnswerTool(
+  ({ instructions, history, question, signal }) =>
+    model.stream({ system: instructions, history, question, signal }),
+  () => ({ resources }),
+  version
+);
+const runtime = new AnswerRuntime(actionId, resources, version);
+// 沿用修订 2 的 params、receiveAnswer 和 AnswerView，双方显式选 revision '3'。
+```
+
+无 SWP 的本地输入可用 `createAnswerStream(id, resources, programAnswerVersion)`。仅编译最终回答渠道，普通文本与旧版本不会被升级为程序。每轮限一个完整的程序。标题最多 120 个 UTF-16 单元，程序体最多 16,384 个单元，计入整轮 32,768 上限。不要在声明或程序外套代码围栏。
+
+```text
+拖动端点，试试改变这段线的长度。
+@app 线段实验
+s.x ??= 310;
+if (e.type === 'drag') s.x = Math.max(60, Math.min(420, s.x + e.dx));
+if (button('short', '缩短')) s.x = Math.max(60, s.x - 20);
+line(40, 150, s.x, 150, 'accent', 4);
+circle(s.x, 150, 10, 'blue');
+metric('长度', Math.round(s.x - 40));
+@end
+```
+
+行首 `@app ` 和标题产生一个 `{type:'building',label}` 进度块。程序体在服务端缓冲，独占一行的 `@end` 闭合后才发送 `{type:'app',label,source}`。这两个块可在同一帧。接收端要求先后配对，标题一致，期间仅允许后继程序或诊断。最终投影替换进度块。未闭合、超限和中断保留已有内容。旧版本、代码围栏和普通 JSON 声明都不能创建可执行块。程序源码属于帧数据，按本轮的可见范围保护，不要把帧或源码写入日志。
+
+### 交互程序接口
+
+程序体是同步 JavaScript。每个事件在新上下文从头计算，持久化的只有本图 JSON 对象 `s`。先处理事件，再按绘制顺序输出完整界面。输入变量 `e` 在首次运行时为 `{type:'init'}`。本地操作不产生 SWP 修订、推理请求或业务意图。
+
+| API | 语义 |
+| --- | --- |
+| `e.type` 为 `down`、`drag`、`up`、`tap` | 画布坐标 x、y 和拖动增量 dx、dy。先抬起再判断是否为未拖动的点按。方向键模拟移动，Shift 加大步长，Enter 或空格点选 |
+| `button(id, label, selected?)` | 在画布外显示原生按钮。本次点按返回 true，事件带 type=button 和 id |
+| `slider(id, label, min, max, step, value)` | 返回最新值，存回 s。事件带 type=slider、id 和 value。同一帧内按钮和滑块共用唯一 ID |
+| `metric(label, value)` | 显示简短读数。标准控件与程序内控件分别管理状态 |
+| `animate()` | 申请下一次 tick，dt 以秒计。只有可见且允许动效时推进。手动操作不依赖 tick |
+| `line(x1,y1,x2,y2,color,width)`、`arrow(...)`、`poly(points,stroke,width,fill)` | 线段、箭头和由坐标对组成的折线。填充折线时闭合 |
+| `circle(x,y,r,fill,stroke,width)`、`ellipse(x,y,rx,ry,fill,stroke,width)`、`rect(x,y,w,h,fill,stroke,width,radius)` | 前两种定位中心，矩形定位左上角 |
+| `text(x,y,value,color,size,align)` | 纵向居中，横向 left、center 或 right。内容仅作文字显示 |
+| `unit(v)`、`orbit(cx,cy,scale,yaw,pitch)` | 向量归一化、通用正交相机。每帧调用一次 orbit 得到投影函数。相机把拖动累计到 s._view，投影函数接收三维点，返回画面坐标和朝向观察者的深度 |
+
+逻辑宽高 W=480、H=300，画布按比例缩放。画笔只接受预定义色名 ink、muted、grid、surface、accent、blue、orange、purple、red、none 或十六进制颜色。禁止输出标记、网址或样式。可通过 `createAnswerPrompt(resources, programAnswerVersion)` 获取与模型一致的具体参数和示例。
+
+### 隔离与失败
+
+- `aui/answer` 在无 DOM 环境只编译和投影。Svelte 默认视图在浏览器按需加载专用模块 Worker，需支持 `new Worker(new URL(..., import.meta.url))` 的打包器、WebAssembly 和相应站点策略。运行时随包分发，无需 CDN。禁止用宿主 eval、内嵌网页或后端执行作兼容回退。
+- Worker 在 QuickJS WASM 内解释程序，不提供宿主函数、模块加载、DOM、网络、存储或会话对象。每次调度限制 6 MiB 虚拟机堆和 192 KiB 栈，60 毫秒后请求中断。外层看门狗限制首次加载及执行 8 秒、后续调度 1 秒。空闲 15 秒释放 Worker，卸载或停止时关闭。以上资源限制用于本地预览，不能构成对任意不可信程序的完备安全证明。
+- 状态限 16,384 个 UTF-16 单元，输出 JSON 限 192 Ki 单元。每帧最多 1,024 条命令、5,000 个折线顶点、32 个控件和 16 个读数。返回值通过白名单重建，宿主只创建固定 SVG 元素和原生控件。失败时显示局部提示，保留其他回答，支持重置。宿主不验证模型编写的领域算法是否正确。
+- 复制和追问采用标题及可见读数，最多 1,024 个单元的程序摘要。无图形的使用方可只展示标题。自定义可信渲染器可调用 `runtime.updateProgramSummary(text)` 更新可见读数，不向模型发送源代码、内部状态或操作过程。
 
 ### 复验
 

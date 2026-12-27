@@ -1,6 +1,7 @@
 import { AnswerCompiler } from './compiler.js';
 import {
   answerVersion,
+  programAnswerVersion,
   checkVersion,
   type AnswerVersion,
   freeze,
@@ -18,14 +19,20 @@ import {
   type AnswerSnapshot,
   type AnswerStatus
 } from './protocol.js';
-import { declare, onGrid, type Controls } from './validation.js';
+import { declare, label, onGrid, type Controls } from './validation.js';
 import { asText, bindResources, project, type Values } from './project.js';
 
 function status(value: unknown): value is AnswerStatus {
   return value === 'streaming' || value === 'complete' || value === 'stopped' || value === 'error';
 }
 
-type Budget = { characters: number; declarations: number; plots: number; limited: boolean };
+type Budget = {
+  characters: number;
+  declarations: number;
+  plots: number;
+  limited: boolean;
+  program?: string | null; // undefined → pending label → null (resolved)
+};
 
 // Svelte's $state can wrap parsed JSON in proxies that structuredClone rejects.
 // Copy only the bounded expression tree and axes, after validating the declaration.
@@ -58,13 +65,40 @@ function checked(
   const result: AnswerBlock[] = [];
   for (const b of blocks) {
     if (budget.limited || !record(b)) return null;
+    if (typeof budget.program === 'string' && b.type !== 'app' && b.type !== 'notice') return null;
+    if (b.type === 'building') {
+      if (
+        version !== programAnswerVersion ||
+        budget.program !== undefined ||
+        !keys(b, 'type label') ||
+        !label(b.label)
+      )
+        return null;
+      budget.program = b.label;
+      result.push({ type: 'building', label: b.label });
+      continue;
+    }
     if (b.type === 'text') {
       if (!keys(b, 'type text') || !validText(b.text, limits.source - budget.characters)) return null;
       budget.characters += b.text.length;
       result.push({ type: 'text', text: b.text });
       continue;
     }
-    if (b.type === 'notice') {
+    if (b.type === 'app') {
+      if (
+        version !== programAnswerVersion ||
+        typeof budget.program !== 'string' ||
+        b.label !== budget.program ||
+        !keys(b, 'type label source') ||
+        !validText(b.source, limits.program) ||
+        !b.source.trim() ||
+        (budget.characters += b.source.length) > limits.source
+      )
+        return null;
+      budget.program = null;
+      result.push({ type: 'app', label: b.label, source: b.source });
+    } else if (b.type === 'notice') {
+      if (typeof budget.program === 'string') budget.program = null;
       if (
         !keys(b, 'type reason') ||
         (b.reason !== 'limit' && b.reason !== 'incomplete' && b.reason !== 'invalid')
@@ -99,6 +133,7 @@ export class AnswerRuntime {
   #controls: Controls = new Map();
   #budget: Budget = { characters: 0, declarations: 0, plots: 0, limited: false };
   #snapshot: AnswerSnapshot;
+  #summary?: string;
 
   constructor(
     answerId: string,
@@ -136,13 +171,13 @@ export class AnswerRuntime {
       !status(frame.status) ||
       !Array.isArray(frame.blocks) ||
       (!frame.blocks.length && frame.status === 'streaming') ||
-      frame.blocks.length > 2 * limits.declarations + 2
+      frame.blocks.length > 2 * limits.declarations + (this.#version === programAnswerVersion ? 3 : 2)
     )
       return false;
     const controls = new Map(this.#controls);
     const budget = { ...this.#budget };
     const delta = checked(frame.blocks, controls, budget, this.#version);
-    if (!delta) return false;
+    if (!delta || (frame.status !== 'streaming' && typeof budget.program === 'string')) return false;
 
     this.#controls = controls;
     this.#budget = budget;
@@ -152,6 +187,10 @@ export class AnswerRuntime {
       if (block.type === 'intervals' && block.id) {
         const slot = this.#resources.intervals.get(block.dataRef)?.[0];
         if (slot) this.#values.set(block.id, slot);
+      }
+      if (this.#blocks.at(-1)?.type === 'building') {
+        this.#blocks.pop();
+        items.pop();
       }
       const last = this.#blocks.at(-1);
       if (last?.type === 'text' && block.type === 'text') {
@@ -183,17 +222,47 @@ export class AnswerRuntime {
       this.#values.set(id, slot);
     } else return null;
     this.#publish(
-      this.#blocks.map((b) => project(b, this.#resources, this.#values, this.#version)),
+      this.#blocks.map((b) =>
+        b.type === 'app'
+          ? { ...b, summary: this.#summary }
+          : project(b, this.#resources, this.#values, this.#version)
+      ),
       status,
       revision
     );
     return { answerId, revision, id, value };
   }
 
+  /** The trusted renderer supplies the plain, visible readouts, never the program state. */
+  updateProgramSummary(summary: string): boolean {
+    const { items, status, revision } = this.#snapshot;
+    if (
+      status === 'stopped' ||
+      status === 'error' ||
+      this.#summary === summary ||
+      (summary !== '' && !validText(summary, limits.summary)) ||
+      !items.some((item) => item.type === 'app')
+    )
+      return false;
+    this.#summary = summary;
+    this.#publish(
+      items.map((item) => (item.type === 'app' ? { ...item, summary } : item)),
+      status,
+      revision
+    );
+    return true;
+  }
+
   /** Local disconnect or cancellation. A late result cannot reopen this runtime. */
   interrupt(reason: 'stopped' | 'error' = 'stopped') {
     if (this.#snapshot.status === 'streaming')
-      this.#publish(this.#snapshot.items, reason, this.#snapshot.revision);
+      this.#publish(
+        this.#snapshot.items.map((item) =>
+          item.type === 'building' ? { type: 'notice', text: '这部分内容未接收完整' } : item
+        ),
+        reason,
+        this.#snapshot.revision
+      );
   }
 
   #publish(items: AnswerSnapshot['items'], status: AnswerStatus, revision: number) {

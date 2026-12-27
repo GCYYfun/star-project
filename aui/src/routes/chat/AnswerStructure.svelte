@@ -20,6 +20,8 @@
     metric: '计算值',
     intervals: '时段',
     detail: '详情',
+    building: '正在生成交互图',
+    app: '本地交互图',
     notice: '显示提示'
   };
   const blocks = $derived($runtime.items.filter((item) => item.type !== 'text' || item.text.trim()));

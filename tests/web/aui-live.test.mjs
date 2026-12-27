@@ -439,6 +439,7 @@ test('cold startup fails promptly and waits for explicit retry', async (t) => {
   const retry = await askCold();
   assert.equal(retry.at(-1).status, 'completed');
   assert.notDeepEqual(retry[0].refs, failure[0].refs);
+  assert.equal(retry.at(-1).data.version, 'aui/2');
   assert.deepEqual(
     readFileSync(join(dir, 'phases'), 'utf8')
       .trim()
@@ -529,7 +530,7 @@ test('live chat streams model choices through SWP and scopes followups', async (
   for (const [i, o] of outcomes.entries()) {
     assert.equal(o.sequence, i);
     assert.deepEqual(o.refs, [sent[0].id]);
-    if (i) assert.equal(o.data.version, 'aui/2');
+    if (i) assert.equal(o.data.version, 'aui/3');
   }
   await button(page, '复制回复').click();
   await button(page, '已复制').waitFor();
@@ -683,6 +684,17 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
 
 test('new answer fragments animate without replaying controls or blocking input', async (t) => {
   const page = await openChat(t, { motion: true });
+  // The header label may already match before hydration. Empty SSR fields must
+  // not consume an early Enter as a newline, including without reduced motion.
+  const html = await (await page.request.get('/chat')).text();
+  assert.ok(
+    await page.evaluate((markup) => {
+      const firstPaint = new DOMParser().parseFromString(markup, 'text/html');
+      return !!firstPaint.querySelector('[data-composer] textarea')?.closest('[inert]');
+    }, html)
+  );
+  await composer(page).waitFor();
+  assert.ok(await composer(page).isEditable());
   await page.evaluate(() => {
     window.entries = [];
     const play = Element.prototype.animate;
@@ -760,4 +772,292 @@ test('new answer fragments animate without replaying controls or blocking input'
   await finished(page, 'stopped');
   assert.equal(await running(), 0);
   await until('quiet.closed');
+});
+
+const drawing = [
+  's.x ??= 100;',
+  'if(e.type==="drag") s.x += e.dx;',
+  'if (button("add","加十")) s.x += 10;',
+  's.r = slider("size","尺寸",1,10,1,s.r ?? 3);',
+  'circle(s.x,140,s.r,"accent");',
+  'metric("横坐标", Math.round(s.x));',
+  's.privateValue="LOCAL_ONLY";'
+].join('\n');
+const program = (source) => '@app 标记点\n' + source + '\n@end\n';
+
+test('program frames commit only on closure and never cross versions', () => {
+  const id = 'composition';
+  const version = sdk.programAnswerVersion;
+  assert.equal(version, 'aui/3');
+  const prompt = sdk.createAnswerPrompt({}, version);
+  assert.match(prompt, /@app /);
+  assert.ok(!sdk.createChatInstructions().includes('@app '));
+  assert.ok(sdk.createChatInstructions({}, version).includes('@app '));
+  assert.equal(sdk.createChatAnswerTool(() => []).spec.revision, '2');
+  assert.equal(sdk.createChatAnswerTool(() => [], undefined, version).spec.revision, '3');
+  const raw = '开头🎯\n' + slider + program(drawing) + metric + '尾声';
+  const compile = (parts, status) => {
+    const r = sdk.createAnswerStream(id, {}, version);
+    for (const part of parts) r.push(part);
+    assert.ok(r.finish(status));
+    return r.runtime.snapshot;
+  };
+  const one = compile([raw]);
+  assert.deepEqual(
+    one.items.map((x) => x.type),
+    ['text', 'slider', 'app', 'metric', 'text']
+  );
+  assert.match(one.text, /开头🎯[\s\S]*标记点[\s\S]*尾声/);
+  assert.doesNotMatch(one.text, /circle|LOCAL_ONLY|@app/);
+  for (let i = 0; i < raw.length; i++)
+    assert.deepEqual(compile([raw.slice(0, i), raw.slice(i)]).items, one.items);
+  assert.deepEqual(compile(raw.split('')).items, one.items);
+  assert.deepEqual(compile([raw.replaceAll('\n', '\r\n')]).items[2], one.items[2]);
+  const code = '~~~js\n' + program(drawing) + '~~~\n';
+  assert.equal(compile([code]).text, code);
+  const partial = sdk.createAnswerStream(id, {}, version);
+  partial.push('@app 标记点\n' + drawing + '\n@en');
+  assert.deepEqual(partial.runtime.snapshot.items, [{ type: 'building', label: '标记点' }]);
+  assert.equal(sdk.hasAnswerContent(partial.runtime.snapshot.items), false);
+  partial.runtime.interrupt();
+  assert.equal(partial.runtime.snapshot.items[0].type, 'notice');
+  assert.equal(partial.push('d\n'), false);
+  for (const status of ['complete', 'stopped', 'error']) {
+    const snapshot = compile(['前\n@app 图\nsecret\n' + slider], status);
+    assert.deepEqual(
+      snapshot.items.map((x) => x.type),
+      ['text', 'notice']
+    );
+    assert.doesNotMatch(snapshot.text, /secret|@ui/);
+  }
+  for (const bad of [program(' '), program('x'.repeat(16384)), '@app \nsecret\n@end\n']) {
+    const answer = compile([bad + '后']);
+    assert.deepEqual(
+      answer.items.map((x) => x.type),
+      ['notice', 'text']
+    );
+    assert.ok(answer.text.endsWith('后'));
+  }
+  assert.deepEqual(
+    compile([program(drawing) + program(drawing)]).items.map((x) => x.type),
+    ['app', 'notice']
+  );
+  const app = one.items[2];
+  const start = { type: 'building', label: app.label };
+  const frame = { version, answerId: id, revision: 1, status: 'streaming', blocks: [start] };
+  for (const legacy of [sdk.answerVersion, sdk.chatAnswerVersion]) {
+    const old = new sdk.AnswerRuntime(id, {}, legacy);
+    assert.equal(old.receive({ ...frame, version: legacy }), false);
+    assert.equal(old.receive({ ...frame, version: legacy, blocks: [app] }), false);
+    assert.equal(old.receive(frame), false);
+    const literal = sdk.createAnswerStream(id, {}, legacy);
+    literal.push(program(drawing));
+    literal.finish();
+    assert.equal(literal.runtime.snapshot.items[0].type, 'text');
+  }
+  const runtime = new sdk.AnswerRuntime(id, {}, version);
+  for (const blocks of [
+    [app],
+    [start, { ...app, label: 'other' }],
+    [start, { ...app, url: 'https://example.invalid' }],
+    [start, { ...app, source: 'a'.repeat(16385) }],
+    [start, { type: 'text', text: 'spoof' }],
+    [start, app, start, app]
+  ])
+    assert.equal(runtime.receive({ ...frame, blocks }), false);
+  assert.equal(runtime.receive({ ...frame, status: 'complete' }), false);
+  assert.ok(runtime.receive(frame));
+  assert.equal(runtime.receive({ ...frame, revision: 2, blocks: [], status: 'complete' }), false);
+  assert.ok(runtime.receive({ ...frame, revision: 2, blocks: [app], status: 'complete' }));
+  assert.equal(runtime.updateProgramSummary('x'.repeat(1025)), false);
+  assert.ok(runtime.updateProgramSummary('动作 2'));
+  assert.equal(runtime.snapshot.revision, 2);
+  assert.equal(runtime.snapshot.text, '[交互] 标记点\n动作 2');
+});
+
+test('isolated program computations bound output and keep capabilities private', async () => {
+  // Exercise the worker's isolated VM without a browser context or user data.
+  const { runProgram } = await import(pathToFileURL(resolve(cwd, 'dist/answer/program/vm.js')));
+  const run = (source, state = '{}', event = { type: 'init' }) => runProgram({ source, event, state });
+  const seen = await run(
+    'metric("环境",[typeof fetch,typeof document,typeof process,typeof postMessage,typeof localStorage,typeof Worker].join(","));'
+  );
+  assert.equal(seen.metrics[0].value, Array(6).fill('undefined').join(','));
+  await run('globalThis.changed=7; metric("局部",changed)');
+  assert.equal((await run('metric("隔离",typeof changed)')).metrics[0].value, 'undefined');
+  for (const source of [
+    'while (true) {}',
+    'new Array(10000000).fill(1)',
+    'fetch("https://example.invalid")',
+    'text(1,1,"X","url(https://example.invalid)")',
+    'line(0,0,NaN,42)',
+    'circle(0,0,2,"accent");s.huge="X".repeat(17000)',
+    'for(let i=0;i<1050;i++)line(1,2,3,4)',
+    'button("a","一");button("a","二")',
+    'slider("a","数",0,3,0,0)',
+    'poly(Array(5001).fill([1,2]))',
+    'add("foreignObject","html")'
+  ])
+    await assert.rejects(run(source));
+  const model =
+    'const P=orbit(240,150,90,0,0);let v=unit([3,4,0]);let p=P(v);circle(p[0],p[1],5,"blue");metric("长",Math.hypot(...v))';
+  const first = await run(model);
+  assert.equal(first.shapes[0].x, 294);
+  assert.equal(first.metrics[0].value, '1');
+  const next = await run(model, first.state, { type: 'drag', dx: 120, dy: 40, x: 30, y: 40 });
+  assert.notEqual(next.shapes[0].x, first.shapes[0].x);
+  assert.equal(next.metrics[0].value, '1');
+  const sketch = sdk.createAnswerPrompt({}, sdk.programAnswerVersion).split('格式示例\n').at(-1);
+  const example = sdk.createAnswerStream('scene', {}, sdk.programAnswerVersion);
+  example.push(sketch);
+  example.finish();
+  assert.equal((await run(example.runtime.snapshot.items[0].source)).metrics[0].value, '270');
+});
+
+test('programs stream over SWP and report only visible readings on followup', async (t) => {
+  const page = await openChat(t, { width: 390 });
+  const sent = [],
+    unexpected = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/__aui/answer')) sent.push(r.postDataJSON());
+    if (!r.url().startsWith(origin + '/')) unexpected.push(r.url());
+  });
+  await watchAnswerWire(page);
+  plan('sketch', [
+    '先调节。\n',
+    slider,
+    '@ap',
+    'p 标记点\n',
+    drawing,
+    { wait: 'body' },
+    '\n@end\n',
+    { wait: 'finished' },
+    metric,
+    '好了。'
+  ]);
+  await ask(page, '画一幅可以移动标记的图。');
+  await until('sketch.waiting-body');
+  const row = view(page);
+  await row.locator('[data-block="building"]').waitFor();
+  assert.equal(await row.locator('[data-program]').count(), 0);
+  assert.doesNotMatch(await row.innerText(), /LOCAL_ONLY|circle|@app/);
+  await row.getByRole('slider').press('ArrowRight');
+  release('sketch', 'body');
+  await until('sketch.waiting-finished');
+  const scene = row.locator('[data-program="ready"]');
+  await scene.waitFor();
+  assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
+  assert.equal(await scene.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+  const x = async (value) => scene.getByText(String(value), { exact: true }).first().waitFor();
+  await x(100);
+  await button(scene, '加十').click();
+  await x(110);
+  const stage = scene.getByRole('button', { name: /方向键/ });
+  await stage.press('ArrowRight');
+  await x(116);
+  await stage.scrollIntoViewIfNeeded();
+  const box = await stage.boundingBox();
+  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 9 });
+  await page.mouse.up();
+  // 116 + (0.6 - 1/3) * 480. Coalescing cannot lose the tail of the drag.
+  await x(244);
+  await scene.getByRole('slider').press('End');
+  await scene.locator('ellipse[rx="10"]').waitFor();
+  await button(scene, '放大交互图').click();
+  const big = page.getByRole('dialog', { name: '标记点' });
+  await big.waitFor();
+  const before = Number(await big.locator('dd').innerText());
+  await button(big, '加十').click();
+  await big.getByText(String(before + 10), { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await big.waitFor({ state: 'hidden' });
+  await x(before + 10);
+  release('sketch', 'finished');
+  await finished(page);
+  await row.getByText('150 元', { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
+    true
+  );
+  const frames = (await page.evaluate(() => window.answerWire)).trim().split('\n').map(JSON.parse);
+  const blocks = frames.flatMap((o) => o.data?.blocks ?? []);
+  assert.deepEqual(
+    blocks.map((b) => b.type),
+    ['text', 'slider', 'building', 'app', 'metric', 'text']
+  );
+  assert.equal(blocks[3].source, drawing + '\n');
+  assert.ok(frames.slice(1).every((o, i) => o.data.version === 'aui/3' && o.data.revision === i + 1));
+  assert.match(read('sketch.thread').developerInstructions, /@app /);
+  assert.equal(sent.length, 1);
+  await button(page, '新对话').click();
+  await button(page, '历史对话').click();
+  await page.locator('#history button').first().click();
+  await x(before + 10);
+  await button(page, '复制回复').click();
+  await button(page, '已复制').waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.includes('横坐标  ' + (before + 10)));
+  assert.match(copied, /尺寸  10/);
+  assert.doesNotMatch(copied, /LOCAL_ONLY|circle|@app|privateValue/);
+  plan('readback', ['已收到读数。']);
+  await ask(page, '我调到了多少？');
+  await finished(page);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].params.history[0].assistant, copied);
+  assert.deepEqual(unexpected, []);
+});
+
+test('program errors stay local and stop freezes controls and animated time', async (t) => {
+  const page = await openChat(t);
+  const seen = [];
+  page.on('request', (r) => {
+    if (!r.url().startsWith(origin + '/')) seen.push(r.url());
+  });
+  const denied = [
+    'fetch("https://example.invalid/")',
+    'circle(4,5,1,"url(https://example.invalid/paint)")',
+    'while(true){}'
+  ];
+  for (const [i, source] of denied.entries()) {
+    plan('bad-app-' + i, ['之前。\n', program(source), '之后。']);
+    await ask(page, '检查隔离');
+    await finished(page);
+    await view(page).locator('[data-program="failed"]').waitFor();
+    const text = await view(page).innerText();
+    assert.match(text, /之前。[\s\S]*无法运行[\s\S]*之后。/);
+    assert.doesNotMatch(text, /fetch|example.invalid|while/);
+  }
+  assert.deepEqual(seen, []);
+  const animate =
+    's.n ??= 0; if(button("go","推进") || e.type==="tick")s.n++; metric("次数",s.n); animate();';
+  plan('animate-app', ['示意图。\n', program(animate), { wait: 'freeze' }]);
+  await ask(page, '看一个动态演示');
+  const app = view(page).locator('[data-program="ready"]');
+  await app.waitFor();
+  await delay(150);
+  assert.equal(await app.locator('dd').innerText(), '0');
+  await button(app, '推进').click();
+  await app.getByText('1', { exact: true }).waitFor();
+  await button(page, '播放动效').click();
+  await page.waitForFunction(
+    () => Number(document.querySelector('[data-program="ready"] dd')?.textContent) > 1
+  );
+  await button(page, '停止回复').click();
+  await finished(page, 'stopped');
+  release('animate-app', 'freeze');
+  const frozen = await app.locator('dd').innerText();
+  await delay(180);
+  assert.equal(await app.locator('dd').innerText(), frozen);
+  assert.ok(await button(app, '推进').isDisabled());
+  plan('new-app', [program(drawing)]);
+  await button(page, '重新回复').click();
+  await until('new-app.input');
+  await finished(page);
+  await app.getByText('100', { exact: true }).waitFor();
+  await button(app, '加十').click();
+  await app.getByText('110', { exact: true }).waitFor();
+  await button(app, '重置交互图').click();
+  await app.getByText('100', { exact: true }).waitFor();
 });

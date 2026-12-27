@@ -1,5 +1,7 @@
 import {
   chatAnswerVersion,
+  programAnswerVersion,
+  type ChatAnswerVersion,
   keys,
   record,
   validKey,
@@ -9,7 +11,7 @@ import {
 } from './protocol.js';
 import { createAnswerPrompt } from './prompt.js';
 import { describe } from './project.js';
-import { chatAnswerContract } from './schema.js';
+import { chatAnswerContract, programAnswerContract } from './schema.js';
 import { streamAnswer, type AnswerRequest } from './swp.js';
 
 export type ChatQuestion = {
@@ -73,7 +75,7 @@ function answerExcerpt(answer: AnswerSnapshot) {
   const metrics: string[] = [];
   const rest: string[] = [];
   for (const item of answer.items) {
-    if (item.type === 'slider') controls.push(describe(item));
+    if (item.type === 'slider' || item.type === 'app') controls.push(describe(item));
     else if (item.type === 'intervals' && item.current) {
       const slots = item.slots.filter((slot) => slot.id === item.current);
       controls.push(describe({ ...item, slots }));
@@ -103,24 +105,30 @@ export function createChatHistory(
 type ChatContext = { resources?: AnswerResources; instructions?: string };
 
 /** Shared by the Agent and hosts preparing a thread with fixed public instructions. */
-export function createChatInstructions(context: ChatContext = {}): string {
-  return [context.instructions, createAnswerPrompt(context.resources, chatAnswerVersion)]
+export function createChatInstructions(
+  context: ChatContext = {},
+  version: ChatAnswerVersion = chatAnswerVersion
+): string {
+  return [context.instructions, createAnswerPrompt(context.resources, version)]
     .filter(Boolean)
     .join('\n');
 }
 
-/** SWP revision 2. Only host-authored context can augment the instructions. */
+/** SWP revision 2 by default. Only host-authored context can augment the instructions. */
 export function createChatAnswerTool(
   generate: (request: ChatGeneration) => AsyncIterable<string> | Iterable<string>,
-  contextFor: (request: AnswerRequest & ChatQuestion) => ChatContext = () => ({})
+  contextFor: (request: AnswerRequest & ChatQuestion) => ChatContext = () => ({}),
+  version: ChatAnswerVersion = chatAnswerVersion
 ) {
+  const programs = version === programAnswerVersion;
+  if (!programs && version !== chatAnswerVersion) throw new TypeError('Unsupported chat version');
   return {
     spec: {
       name: 'assistant.answer',
       description: '以文字、数据图或交互图解回答问题',
-      revision: '2',
+      revision: programs ? '3' : '2',
       input_schema: input,
-      ...chatAnswerContract
+      ...(programs ? programAnswerContract : chatAnswerContract)
     },
     handle(
       action: Parameters<typeof streamAnswer>[0] & { sender: string; accepted(text: string): void },
@@ -129,9 +137,9 @@ export function createChatAnswerTool(
       action.signal.throwIfAborted();
       if (!isChatQuestion(params)) throw new TypeError('Invalid chat question');
       const request = { ...params, answerId: action.id, sender: action.sender, signal: action.signal };
-      const instructions = createChatInstructions(contextFor(request));
+      const instructions = createChatInstructions(contextFor(request), version);
       action.accepted('正在生成回答');
-      return streamAnswer(action, generate({ ...request, instructions }), chatAnswerVersion);
+      return streamAnswer(action, generate({ ...request, instructions }), version);
     }
   };
 }

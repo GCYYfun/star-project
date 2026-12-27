@@ -5,6 +5,8 @@ import { build } from 'vite';
 import {
   answerFrameSchema,
   chatAnswerVersion,
+  programAnswerVersion,
+  programAnswerFrameSchema,
   chatAnswerFrameSchema,
   createAnswerPrompt,
   streamAnswer
@@ -29,12 +31,24 @@ const terminal = await streamAnswer(
 );
 frames.push(terminal);
 
+// Keep the SDK's regular module Worker in apps. The file:// example has no
+// asset server. A data URL also works for opaque origins where browsers
+// cannot import a module Worker from a file-backed Blob URL.
+let workerFile;
 const bundle = await build({
   configFile: false,
   plugins: [svelte({ configFile: false })],
+  experimental: {
+    renderBuiltUrl(filename, { hostType }) {
+      if (hostType !== 'js' || !filename.endsWith('.js')) return;
+      if (workerFile && filename !== workerFile) throw new Error('Unexpected executable asset');
+      workerFile = filename;
+      return { runtime: 'auiExampleWorkerUrl' };
+    }
+  },
   build: {
     write: false,
-    lib: { entry: 'examples/answer/main.js', name: 'AuiAnswerExample', formats: ['iife'] },
+    lib: { entry: 'examples/answer/main.js', formats: ['es'] },
     cssCodeSplit: false,
     target: 'es2022'
   }
@@ -45,10 +59,13 @@ const css = files
   .filter((file) => file.type === 'asset' && file.fileName.endsWith('.css'))
   .map((asset) => asset.source)
   .join('\n');
-if (!css || !js || js.imports.length || js.dynamicImports.length) {
+const worker = files.find((file) => file.type === 'asset' && file.fileName === workerFile);
+if (!css || !js || !worker || js.imports.length || js.dynamicImports.length) {
   throw new Error('Expected a standalone Svelte example');
 }
 
+const workerBytes = Buffer.from(worker.source).toString('base64');
+const script = `const auiExampleWorkerUrl="data:text/javascript;base64,${workerBytes}";\n${js.code}`;
 const manifest = JSON.parse(read('package.json'));
 write(
   'README.md',
@@ -61,6 +78,8 @@ write('ANSWER.md', read('ANSWER.md'));
 write('AnswerLab.svelte', read('examples/answer/AnswerLab.svelte'));
 write('agent-instructions.txt', prompt + '\n');
 write('agent-instructions-v2.txt', createAnswerPrompt({}, chatAnswerVersion) + '\n');
+write('agent-instructions-v3.txt', createAnswerPrompt({}, programAnswerVersion) + '\n');
+write('aui-3.schema.json', JSON.stringify(programAnswerFrameSchema, null, 2) + '\n');
 write('aui-1.schema.json', JSON.stringify(answerFrameSchema, null, 2) + '\n');
 write('aui-2.schema.json', JSON.stringify(chatAnswerFrameSchema, null, 2) + '\n');
 write('example.ndjson', frames.map((frame) => JSON.stringify(frame)).join('\n') + '\n');
@@ -71,18 +90,19 @@ write(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src data:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>AUI 回答 SDK · 离线示例</title>
 <style>${css}</style>
 </head>
 <body>
 <div id="example"></div>
 <noscript>此本地示例需要浏览器启用 JavaScript。</noscript>
-<script>${js.code.replace(/<\/script/gi, '<\\/script')}</script>
+<script type="module">${script.replace(/<\/script/gi, '<\\/script')}</script>
 </body>
 </html>
 <!-- Svelte
 ${read('node_modules/svelte/LICENSE.md')}
+${read('THIRD_PARTY_NOTICES.md').split('### Lucide').at(-1)}
 -->
 `
 );

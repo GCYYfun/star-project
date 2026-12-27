@@ -36,7 +36,7 @@ async def exchange() -> None:
             call = await reader.start_action(
                 "agent",
                 "assistant.answer",
-                "2",
+                request["revision"],
                 "display",
                 request["params"],
                 action_id=request["id"],

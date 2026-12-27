@@ -4,7 +4,7 @@ import {
   validKey,
   validText,
   limits,
-  chatAnswerVersion,
+  answerVersion,
   type AnswerVersion,
   type AnswerDeclaration,
   type AnswerSlider
@@ -66,7 +66,7 @@ function expression(input: unknown, controls: Controls, plot: boolean) {
   return visit(input, 0);
 }
 
-function label(v: unknown, length = 120) {
+export function label(v: unknown, length = 120): v is string {
   return validText(v, length) && !!v.trim() && !/[\u0000-\u001f]/.test(v);
 }
 
@@ -79,7 +79,7 @@ export function declare(v: unknown, controls: Controls, version: AnswerVersion):
   switch (v.type) {
     case 'bars':
       return (
-        version === chatAnswerVersion &&
+        version !== answerVersion &&
         keys(v, 'type label unit items') &&
         Array.isArray(v.items) &&
         v.items.length >= 2 &&

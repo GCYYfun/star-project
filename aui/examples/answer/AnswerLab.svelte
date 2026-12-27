@@ -1,9 +1,23 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { AnswerView } from 'aui';
-  import { AnswerCompiler, AnswerRuntime, type AnswerFrame, type AnswerResources } from 'aui/answer';
+  import {
+    AnswerCompiler,
+    AnswerRuntime,
+    answerVersion,
+    programAnswerVersion,
+    type AnswerFrame,
+    type AnswerResources,
+    type AnswerVersion
+  } from 'aui/answer';
 
-  type Example = { name: string; question: string; source: string[]; resources?: AnswerResources };
+  type Example = {
+    name: string;
+    question: string;
+    source: string[];
+    resources?: AnswerResources;
+    version?: AnswerVersion;
+  };
   const examples: Example[] = [
     {
       name: '波形图解',
@@ -60,6 +74,34 @@
           ]
         }
       }
+    },
+    {
+      name: '旋转棱柱',
+      version: programAnswerVersion,
+      question: '底面多一条边，棱柱会多几条棱？',
+      source: [
+        '拖动图形改变视角，再调整底面的边数，观察顶点和棱的数量。',
+        '@app 正棱柱',
+        's.n = slider("sides","底面边数",3,10,1,s.n ?? 5);',
+        'const P = orbit(240,150,104,-0.4,0.42);',
+        'const ring = z => Array.from({length:s.n},(_,i)=>{',
+        '  const a = 2*Math.PI*i/s.n;',
+        '  return P(Math.cos(a),Math.sin(a),z);',
+        '});',
+        'const low = ring(-0.74), high = ring(0.74);',
+        'poly(low,"muted",1.5,"#4AA6BA18");',
+        'for (let i=0;i<s.n;i++) {',
+        '  const [x,y,d]=low[i], [u,v]=high[i];',
+        '  line(x,y,u,v,d < -0.3 ? "grid" : "accent",2);',
+        '}',
+        'poly(high,"accent",2,"#28ABAA35");',
+        'for(const [x,y] of [...low,...high]) circle(x,y,4,"accent");',
+        'metric("顶点",2*s.n);',
+        'metric("棱",3*s.n);',
+        'metric("面",s.n+2);',
+        '@end',
+        '底面每增加一条边，上下各多一条棱，连接两个底面的侧棱也多一条。'
+      ]
     }
   ];
   const panels = ['模型输出', '协议帧', '纯文本'];
@@ -76,7 +118,7 @@
   // Model messages are split on lines here to make the moment of first interaction repeatable.
   function start(step = false) {
     const id = 'example-' + ++pass;
-    const compiler = new AnswerCompiler(id);
+    const compiler = new AnswerCompiler(id, example.version);
     const lines = source.split('\n');
     const output: AnswerFrame[] = [];
     for (const [index, line] of lines.entries()) {
@@ -84,9 +126,12 @@
         index + 1 === lines.length ? compiler.finish('complete', line) : compiler.push(line + '\n');
       if (frame) output.push(frame);
     }
-    const next = new AnswerRuntime(id, example.resources);
+    const next = new AnswerRuntime(id, example.resources, example.version);
     const control = output.findIndex((frame) =>
-      frame.blocks.some((block) => block.type === 'slider' || (block.type === 'intervals' && block.id))
+      frame.blocks.some(
+        (block) =>
+          block.type === 'slider' || block.type === 'app' || (block.type === 'intervals' && block.id)
+      )
     );
     const count = step ? Math.max(1, control + 1) : output.length;
     for (const frame of output.slice(0, count)) {
@@ -115,7 +160,7 @@
     </svg>
     AUI <span>回答 SDK</span>
   </div>
-  <div class="badge">离线示例 <code>aui/1</code></div>
+  <div class="badge">离线示例 <code>{example.version ?? answerVersion}</code></div>
 </header>
 
 <main>
@@ -154,7 +199,13 @@
         <textarea aria-label="模型输出" spellcheck="false" maxlength="32768" bind:value={source}
         ></textarea>
         <div class="apply">
-          <span>{dirty ? '有未应用的修改' : '可编辑正文和 @ui 指令'}</span>
+          <span>
+            {dirty
+              ? '有未应用的修改'
+              : example.version === programAnswerVersion
+                ? '可编辑正文、@ui 和 @app'
+                : '可编辑正文和 @ui 指令'}
+          </span>
           <button class="quiet" disabled={!source.trim()} onclick={() => start()}>应用并重放</button>
         </div>
       {:else if panel === 1}
@@ -406,8 +457,8 @@
       display: none;
     }
     nav {
-      justify-content: space-between;
-      gap: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     nav button {
       padding: 0 9px;

@@ -74,8 +74,10 @@
     }
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lucide/svelte": "1.66.0",
     "@paper-design/shaders": "0.0.80",
+    "quickjs-emscripten-core": "0.32.0",
     "three": "0.149.0"
   }
 }

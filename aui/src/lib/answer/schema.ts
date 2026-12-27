@@ -1,6 +1,7 @@
 import {
   answerVersion,
   chatAnswerVersion,
+  programAnswerVersion,
   freeze,
   limits,
   type AnswerVersion,
@@ -91,7 +92,21 @@ function schema(status?: AnswerStatus, version: AnswerVersion = answerVersion): 
     $defs:
       version === answerVersion
         ? definitions
-        : { ...definitions, block: { oneOf: [...definitions.block.oneOf, bars] } },
+        : {
+            ...definitions,
+            block: {
+              oneOf: [
+                ...definitions.block.oneOf,
+                bars,
+                ...(version === programAnswerVersion
+                  ? [
+                      block('building', { label }),
+                      block('app', { label, source: string(limits.program) })
+                    ]
+                  : [])
+              ]
+            }
+          },
     type: 'object',
     additionalProperties: false,
     required: ['version', 'answerId', 'revision', 'status', 'blocks'],
@@ -103,7 +118,7 @@ function schema(status?: AnswerStatus, version: AnswerVersion = answerVersion): 
       blocks: {
         type: 'array',
         minItems: status === 'streaming' ? 1 : 0,
-        maxItems: 2 * limits.declarations + 2,
+        maxItems: 2 * limits.declarations + (version === programAnswerVersion ? 3 : 2),
         items: { $ref: '#/$defs/block' }
       }
     }
@@ -130,3 +145,9 @@ export const chatAnswerContract = freeze({
   update: { mode: 'delta' as const, schema: schema('streaming', chatAnswerVersion) },
   output_schema: schema('complete', chatAnswerVersion)
 });
+
+export const programAnswerContract = freeze({
+  update: { mode: 'delta' as const, schema: schema('streaming', programAnswerVersion) },
+  output_schema: schema('complete', programAnswerVersion)
+});
+export const programAnswerFrameSchema = frameSchema(programAnswerVersion);

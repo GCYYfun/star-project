@@ -449,6 +449,11 @@ test('offline SDK example replays frames and preserves input without a server', 
   assert.deepEqual(JSON.parse(contents('aui-1.schema.json')), sdk.answerFrameSchema);
   assert.equal(contents('agent-instructions-v2.txt'), sdk.createAnswerPrompt({}, sdk.chatAnswerVersion));
   assert.deepEqual(JSON.parse(contents('aui-2.schema.json')), sdk.chatAnswerFrameSchema);
+  assert.equal(
+    contents('agent-instructions-v3.txt'),
+    sdk.createAnswerPrompt({}, sdk.programAnswerVersion)
+  );
+  assert.deepEqual(JSON.parse(contents('aui-3.schema.json')), sdk.programAnswerFrameSchema);
   const reader = new sdk.AnswerRuntime('external-reader');
   let changed;
   for (const line of contents('example.ndjson').split('\n')) {
@@ -478,6 +483,26 @@ test('offline SDK example replays frames and preserves input without a server', 
   await button(page, '接收下一帧').click();
   await button(page, '纯文本').click();
   assert.match(await page.locator('pre').innerText(), /3 Hz[\s\S]*6 个/);
+  await fits(page);
+
+  await button(page, '旋转棱柱').click();
+  const app = view.locator('[data-program="ready"]');
+  const drawing = app.locator('.stage');
+  await drawing.waitFor();
+  const edge = drawing.locator('path').first();
+  const path = await edge.getAttribute('d');
+  await drawing.press('ArrowRight');
+  await page.waitForFunction(
+    (initial) => document.querySelector('[data-program] .stage path')?.getAttribute('d') !== initial,
+    path
+  );
+  const values = app.locator('dd');
+  assert.deepEqual(await values.allInnerTexts(), ['10', '15', '7']);
+  await app.getByRole('slider', { name: '底面边数' }).press('ArrowRight');
+  await app.locator('dd').getByText('18', { exact: true }).waitFor();
+  assert.deepEqual(await values.allInnerTexts(), ['12', '18', '8']);
+  assert.match(await page.locator('pre').innerText(), /棱\s+18/);
+  assert.doesNotMatch(await page.locator('pre').innerText(), /@app|s\.n|orbit/);
   await fits(page);
   assert.deepEqual(requests, []);
 });

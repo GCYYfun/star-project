@@ -49,7 +49,7 @@ pnpm add ./aui-0.0.1.tgz
 
 真实模型模式见[接入说明](LIVE.md)。
 
-[回答 SDK 与 aui/1、aui/2 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
+[回答 SDK 与 aui/1、aui/2、aui/3 协议](ANSWER.md) 提供 Agent 编写提示、流式编译、跨端帧、SWP 适配器和 Svelte 视图。可以在[组件文档](http://127.0.0.1:5190/docs/answer-view)编辑回答内容，或在 Chat 中试试[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
 
 执行 `pnpm --dir aui sdk:answer`，在 `aui/.svelte-kit/answer-sdk/` 获取安装包、Agent 提示、JSON Schema、示例帧和[独立使用方](examples/answer/README.md)。直接打开其中的 `answer-demo.html`，可离线逐帧接收回答、编辑声明并对照文字结果。
 

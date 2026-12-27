@@ -236,6 +236,8 @@
     scroll-margin-top: 12px;
   }
   .body {
+    /* Anchor the visually hidden effort label inside this scrollable reply. */
+    position: relative;
     container-type: inline-size;
     min-width: 0;
     flex: 1;

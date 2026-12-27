@@ -13,8 +13,10 @@ export { createAnswerTool, streamAnswer, receiveAnswer, type AnswerRequest } fro
 export {
   answerContract,
   chatAnswerContract,
+  programAnswerContract,
+  programAnswerFrameSchema,
   answerFrameSchema,
   chatAnswerFrameSchema
 } from './schema.js';
-export { answerVersion, chatAnswerVersion, hasAnswerContent } from './protocol.js';
+export { answerVersion, chatAnswerVersion, programAnswerVersion, hasAnswerContent } from './protocol.js';
 export type * from './protocol.js';

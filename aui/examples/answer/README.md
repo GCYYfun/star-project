@@ -1,8 +1,10 @@
 # AUI 交互回答 SDK
 
-原有示例沿用 `aui/1`。另附 `agent-instructions-v2.txt` 与 `aui-2.schema.json`，供采用 Chat 修订 2 的宿主使用。真实模型服务在工作区单独启动，离线页面不会发起推理。
+原有示例沿用 `aui/1`。另附 `agent-instructions-v2.txt` 与 `aui-2.schema.json`，供采用 Chat 修订 2 的宿主使用。采用修订 3 的宿主可用 `agent-instructions-v3.txt` 与 `aui-3.schema.json`，并按 `ANSWER.md` 使用支持模块 Worker 的构建工具。真实模型服务在工作区单独启动，离线页面不会发起推理。
 
 用浏览器打开 `answer-demo.html`，无需联网或启动服务。选择「波形图解」并点「分步回放」，把频率调到 3 Hz，再逐帧接收下文。图和文字都应显示两秒内有 6 个周期。右侧可以改写声明、查看收到的帧、对照纯文本。窄屏时编辑区在回答下方。
+
+选择「旋转棱柱」体验修订 3。拖动棱柱或聚焦图形后按方向键改变视角，把底面边数从 5 改为 6，棱数会从 15 变为 18。可以在「模型输出」中改写程序并重放。该示例用同一份 SDK 的 Worker，打包时将引擎嵌入离线页面，需要浏览器支持模块 Worker、Data URL 和 WebAssembly。其余三个示例仍按修订 1 解释输入。
 
 ## 安装与接入
 

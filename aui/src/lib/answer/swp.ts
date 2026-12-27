@@ -4,7 +4,6 @@ import {
   limits,
   record,
   answerVersion,
-  chatAnswerVersion,
   type AnswerVersion,
   type AnswerFrame,
   type AnswerResources
@@ -31,7 +30,7 @@ export async function streamAnswer(
   let buffer = '';
   let received = 0;
   let sent = 0;
-  const live = version === chatAnswerVersion;
+  const live = version !== answerVersion;
   let waitingForContent = live;
   let leadingSpace = live;
   let flushed = performance.now();

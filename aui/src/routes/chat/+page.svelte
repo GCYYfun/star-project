@@ -186,8 +186,11 @@
     await tick();
     if (!log) return;
     // A long answer should start at its first line, even on a phone.
-    if (showReply) log.querySelector('[data-answer]:last-child')?.scrollIntoView({ block: 'start' });
-    else {
+    if (showReply) {
+      const reply = log.querySelector('[data-answer]:last-child');
+      if (reply)
+        log.scrollTop += reply.getBoundingClientRect().top - log.getBoundingClientRect().top - 12;
+    } else {
       log.scrollTop = log.scrollHeight;
       // Keep the action under review visible above its confirmation controls on short screens.
       const preview = log.querySelector('[data-answer]:last-child [data-action]');
@@ -340,7 +343,8 @@
         </div>
       </div>
     {/if}
-    <div class={['column compose', { standalone: !last && capture !== 'text' }]}>
+    <!-- SSR renders the field before key handlers exist. Only accept input after binding. -->
+    <div class={['column compose', { standalone: !last && capture !== 'text' }]} inert={!composer}>
       {#key chat}
         <Composer
           live={!!model}

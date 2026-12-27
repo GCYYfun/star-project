@@ -1,5 +1,7 @@
 import {
   answerVersion,
+  programAnswerVersion,
+  validText,
   checkVersion,
   type AnswerVersion,
   freeze,
@@ -9,9 +11,10 @@ import {
   type AnswerFrame,
   type AnswerStatus
 } from './protocol.js';
-import { declare, type Controls } from './validation.js';
+import { declare, label, type Controls } from './validation.js';
 
 const marker = '@ui ';
+const appMarker = '@app ';
 
 /** Append-only compiler for a single answer. Prose can stream even before its first newline. */
 export class AnswerCompiler {
@@ -27,6 +30,8 @@ export class AnswerCompiler {
   #line = '';
   #sent = 0;
   #fence = '';
+  #started = false;
+  #app?: { label: string; source: string };
   #blocks: AnswerBlock[] = [];
 
   constructor(answerId: string, version: AnswerVersion = answerVersion) {
@@ -66,6 +71,7 @@ export class AnswerCompiler {
     this.#read(tail);
     this.#done = true;
     if (!this.#limited && this.#line) this.#flush(status);
+    if (!this.#limited && this.#app) this.#blocks.push({ type: 'notice', reason: 'incomplete' });
     return this.#frame(status);
   }
 
@@ -86,7 +92,42 @@ export class AnswerCompiler {
     this.#limited = true;
   }
 
+  // Hide unfinished programs, including malformed and duplicate ones. A code
+  // line can never be mistaken for another UI declaration or normal prose.
+  #program(end: AnswerStatus | 'newline') {
+    if (this.#version !== programAnswerVersion || this.#fence) return false;
+    const line = this.#line;
+    if (end === 'streaming' && (this.#app || appMarker.startsWith(line) || line.startsWith(appMarker)))
+      return true;
+    if (this.#app) {
+      if (line.trim() !== '@end') {
+        this.#app.source += line.replace(/\r$/, '') + '\n';
+        return true;
+      }
+      const { label: name, source } = this.#app;
+      this.#app = undefined;
+      if (end === 'stopped' || end === 'error')
+        this.#blocks.push({ type: 'notice', reason: 'incomplete' });
+      else if (name && validText(source, limits.program) && source.trim())
+        this.#blocks.push({ type: 'app', label: name, source });
+      else this.#blocks.push({ type: 'notice', reason: 'invalid' });
+      return true;
+    }
+    if (!line.startsWith(appMarker) && line.trimEnd() !== '@app') return false;
+    if (++this.#declarations > limits.declarations) {
+      this.#limit();
+      return true;
+    }
+    const name = line.slice(appMarker.length).trim();
+    const valid = !this.#started && label(name);
+    this.#app = { label: valid ? name : '', source: '' };
+    this.#started = true;
+    if (valid) this.#blocks.push({ type: 'building', label: name });
+    return true;
+  }
+
   #flush(end: AnswerStatus | 'newline') {
+    if (this.#program(end)) return;
     const line = this.#line;
     if (!this.#fence && line.startsWith(marker)) {
       if (end === 'streaming') return;

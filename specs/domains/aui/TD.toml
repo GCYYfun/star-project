@@ -192,9 +192,9 @@ requirements = ["P-0021/R2", "P-0021/R3"]
 tests = ["tests/web/aui-answer.test.mjs::chat composes pictures and host supplied choices in reading order"]
 
 [A39]
-method = "单独启动回环宿主。用可审计的模型流贯穿真实 SWP 提供方和调用方，观察指令、问题、推理强度、来源、历史、增量和页面操作。按 LIVE.md 独立抽验真实推理。"
+method = "单独启动回环宿主。用可审计的模型流贯穿真实 SWP 提供方和调用方，观察指令、问题、推理强度、来源、历史、增量和页面操作。对照长短回答，检查历史长度、已选时段、滑块和结果的当前值。按 LIVE.md 独立抽验真实推理。"
 requirements = ["P-0024/R1", "P-0024/R2"]
-tests = ["tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups"]
+tests = ["tests/web/aui-live.test.mjs::live chat streams model choices through SWP and scopes followups", "tests/web/aui-live.test.mjs::followups retain late controls when a long answer needs an excerpt"]
 
 [A40]
 method = "拒绝异源和非文本，强制模型中断并停止、重试，核对进程关闭、动作编号、状态与历史。"

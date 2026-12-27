@@ -286,6 +286,52 @@ test('live chat streams model choices through SWP and scopes followups', async (
   assert.equal(sent.length, 3);
 });
 
+test('followups retain late controls when a long answer needs an excerpt', async (t) => {
+  const turns = Array.from({ length: 7 }, (_, i) => {
+    const stream = sdk.createAnswerStream('past-' + i, {}, sdk.chatAnswerVersion);
+    stream.push('上一轮 ' + i);
+    if (i === 4) stream.runtime.interrupt('error');
+    else if (i === 5) stream.runtime.interrupt();
+    else stream.finish();
+    return { user: String(i), answer: stream.runtime.snapshot };
+  });
+  assert.deepEqual(
+    sdk.createChatHistory(turns).map((pair) => pair.user),
+    ['1', '2', '3', '6']
+  );
+  const page = await openChat(t);
+  const sent = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/__aui/answer')) sent.push(request.postDataJSON());
+  });
+  const longText = '长'.repeat(2047) + '🐋后文\n';
+  plan('long', [
+    longText,
+    slider,
+    metric,
+    '@ui {"type":"intervals","id":"slot","label":"示例空档","dataRef":"available"}\n'
+  ]);
+  await ask(page, longText + '怎样安排？');
+  await finished(page);
+  await view(page).getByRole('slider').press('ArrowRight');
+  await view(page).getByRole('radio').first().press('ArrowDown');
+  assert.equal(await view(page).locator('output').innerText(), '150 元');
+  assert.equal(sent.length, 1);
+  plan('after-long', ['按你的选择。']);
+  await ask(page, '我选的是什么？');
+  await until('after-long.input');
+  await finished(page);
+  const pair = sent[1].params.history[0];
+  assert.ok(sdk.isChatQuestion(sent[1].params));
+  assert.ok(pair.user.length <= 2048 && pair.assistant.length <= 2048);
+  assert.equal(pair.user, '长'.repeat(2047));
+  assert.ok(pair.assistant.endsWith('…'));
+  assert.match(pair.assistant, /人数  4 人/);
+  assert.match(pair.assistant, /每人  150 元/);
+  assert.match(pair.assistant, /已选 周三 10:00–11:00/);
+  assert.ok(read('after-long.input').input[0].text.includes('150 元'));
+});
+
 test('live chat rejects foreign requests and isolates failed or stopped actions', async (t) => {
   const page = await openChat(t);
   const body = {

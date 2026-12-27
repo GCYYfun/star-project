@@ -1,7 +1,13 @@
 export { AnswerCompiler } from './compiler.js';
 export { AnswerRuntime, createAnswerStream } from './runtime.js';
 export { createAnswerPrompt } from './prompt.js';
-export { createChatAnswerTool, isChatQuestion, type ChatQuestion, type ChatGeneration } from './chat.js';
+export {
+  createChatAnswerTool,
+  createChatHistory,
+  isChatQuestion,
+  type ChatQuestion,
+  type ChatGeneration
+} from './chat.js';
 export { createAnswerTool, streamAnswer, receiveAnswer, type AnswerRequest } from './swp.js';
 export {
   answerContract,

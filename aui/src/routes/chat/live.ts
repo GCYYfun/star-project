@@ -1,25 +1,20 @@
 import {
   AnswerRuntime,
   chatAnswerVersion,
+  createChatHistory,
   receiveAnswer,
   type ChatQuestion
 } from '#lib/answer/index.js';
 import { newAnswer, type Turn } from './conversation.js';
 import catalog from './liveResources.json';
 
-function excerpt(text: string) {
-  return text.slice(0, 2048).replace(/[\uD800-\uDBFF]$/, '');
-}
-
 // Snapshot at send time so a follow-up sees the last visible values. Changing a
 // control itself never calls the model and never shares an interaction trace.
 function question(turn: Turn, turns: Turn[]): ChatQuestion {
   const history = turns
     .slice(0, turns.indexOf(turn))
-    .filter((t) => t.visual?.snapshot.status === 'complete' && t.live && t.visual?.snapshot.text.trim())
-    .slice(-4)
-    .map((t) => ({ user: excerpt(t.text), assistant: excerpt(t.visual!.snapshot.text) }));
-  return { question: turn.text, assistant: turn.reasoning, history };
+    .flatMap((t) => (t.live && t.visual ? [{ user: t.text, answer: t.visual.snapshot }] : []));
+  return { question: turn.text, assistant: turn.reasoning, history: createChatHistory(history) };
 }
 
 async function* outcomes(response: Response) {

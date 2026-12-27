@@ -148,10 +148,22 @@ export const noReference: ActionState = {
 };
 
 import type { AnswerViewProps } from 'aui';
-import { AnswerRuntime, type AnswerExpression, type AnswerFrame, type AnswerInput } from 'aui/answer';
+import {
+  AnswerRuntime,
+  createChatHistory,
+  type AnswerExpression,
+  type AnswerFrame,
+  type AnswerInput,
+  type ChatQuestion
+} from 'aui/answer';
 export const visual: AnswerViewProps = {
   runtime: new AnswerRuntime('example'),
   onInput: (input: AnswerInput) => String(input.value)
+};
+export const followup: ChatQuestion = {
+  question: 'What is the current value?',
+  assistant: 'standard',
+  history: createChatHistory([{ user: 'Show the curve', answer: visual.runtime.snapshot }])
 };
 export const formula: AnswerExpression = ['*', '$hours', 60];
 // @ts-expect-error Only bounded numeric expressions are part of this vocabulary.

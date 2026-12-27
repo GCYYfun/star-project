@@ -100,13 +100,19 @@ export function createChatHistory(
   return history;
 }
 
+type ChatContext = { resources?: AnswerResources; instructions?: string };
+
+/** Shared by the Agent and hosts preparing a thread with fixed public instructions. */
+export function createChatInstructions(context: ChatContext = {}): string {
+  return [context.instructions, createAnswerPrompt(context.resources, chatAnswerVersion)]
+    .filter(Boolean)
+    .join('\n');
+}
+
 /** SWP revision 2. Only host-authored context can augment the instructions. */
 export function createChatAnswerTool(
   generate: (request: ChatGeneration) => AsyncIterable<string> | Iterable<string>,
-  contextFor: (request: AnswerRequest & ChatQuestion) => {
-    resources?: AnswerResources;
-    instructions?: string;
-  } = () => ({})
+  contextFor: (request: AnswerRequest & ChatQuestion) => ChatContext = () => ({})
 ) {
   return {
     spec: {
@@ -123,13 +129,7 @@ export function createChatAnswerTool(
       action.signal.throwIfAborted();
       if (!isChatQuestion(params)) throw new TypeError('Invalid chat question');
       const request = { ...params, answerId: action.id, sender: action.sender, signal: action.signal };
-      const context = contextFor(request);
-      const instructions = [
-        context.instructions,
-        createAnswerPrompt(context.resources, chatAnswerVersion)
-      ]
-        .filter(Boolean)
-        .join('\n');
+      const instructions = createChatInstructions(contextFor(request));
       action.accepted('正在生成回答');
       return streamAnswer(action, generate({ ...request, instructions }), chatAnswerVersion);
     }

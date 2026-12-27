@@ -1,5 +1,6 @@
 import { AnswerCompiler } from './compiler.js';
 import {
+  hasAnswerContent,
   limits,
   record,
   answerVersion,
@@ -30,6 +31,9 @@ export async function streamAnswer(
   let buffer = '';
   let received = 0;
   let sent = 0;
+  const live = version === chatAnswerVersion;
+  let waitingForContent = live;
+  let leadingSpace = live;
   let flushed = performance.now();
   action.signal.throwIfAborted();
   for await (const part of source) {
@@ -38,16 +42,27 @@ export async function streamAnswer(
     buffer += next;
     received += next.length;
     if (received > limits.source) break;
-    // Show short prose progressively too. Grow the batches so token-sized chunks don't
-    // exhaust SWP's progress budget before later controls arrive.
-    const live = version === chatAnswerVersion;
+    // Leading whitespace and notices are not the first readable answer. Do not
+    // make the next glyph wait for punctuation, a full batch or another delta.
+    if (leadingSpace && !next.trim()) continue;
+    leadingSpace = false;
+    // Grow batches gradually to preserve the SWP progress budget for later controls.
     const batch = live ? (sent < 12 ? 32 : sent < 22 ? 96 : 256) : (initialBatches[sent] ?? 256);
     const sentence = sent < (live ? 16 : initialBatches.length) && /[。！？!?]|\.(?:\s|$)/.test(next);
     const elapsed = live && sent < 18 && performance.now() - flushed > 140;
-    if (sent < 30 && (!sent || buffer.length >= batch || elapsed || sentence || next.includes('\n'))) {
+    if (
+      sent < 30 &&
+      (waitingForContent ||
+        !sent ||
+        buffer.length >= batch ||
+        elapsed ||
+        sentence ||
+        next.includes('\n'))
+    ) {
       const frame = compiler.push(buffer);
       buffer = '';
       if (frame) {
+        if (waitingForContent && hasAnswerContent(frame.blocks)) waitingForContent = false;
         action.running(frame);
         sent++;
         flushed = performance.now();

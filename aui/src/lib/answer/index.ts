@@ -4,6 +4,7 @@ export { createAnswerPrompt } from './prompt.js';
 export {
   createChatAnswerTool,
   createChatHistory,
+  createChatInstructions,
   isChatQuestion,
   type ChatQuestion,
   type ChatGeneration
@@ -15,5 +16,5 @@ export {
   answerFrameSchema,
   chatAnswerFrameSchema
 } from './schema.js';
-export { answerVersion, chatAnswerVersion } from './protocol.js';
+export { answerVersion, chatAnswerVersion, hasAnswerContent } from './protocol.js';
 export type * from './protocol.js';

@@ -14,6 +14,9 @@ def emit(value: dict) -> None:
 
 
 async def exchange() -> None:
+    # A standby process imports the SDK, but opens no socket and holds no ticket.
+    if sys.stdin.buffer.readline(2) != b"\n":
+        return
     chat, agent = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     router = Router(
         [

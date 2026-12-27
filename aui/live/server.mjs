@@ -5,20 +5,22 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { preview } from 'vite';
-import { createChatAnswerTool, isChatQuestion } from 'aui/answer';
+import {
+  createChatAnswerTool,
+  createChatInstructions,
+  hasAnswerContent,
+  isChatQuestion
+} from 'aui/answer';
 import resources from '../src/routes/chat/liveResources.json' with { type: 'json' };
 
-const profiles = {
-  quick: '个人助手。直接给结论。',
-  standard: '个人助手，简洁清楚地说明要点。',
-  deep: '个人助手。仔细检查事实和计算，解释必要的步骤。'
-};
+const efforts = { quick: 'low', standard: 'medium', deep: 'high' };
 
-function context({ assistant }) {
+// Only public, turn-independent instructions may be used before the user sends.
+function context() {
   return {
     resources,
     instructions: [
-      '你是 AUI Chat 的' + profiles[assistant],
+      '你是 AUI Chat 的个人助手，简洁清楚地说明要点。',
       '回答实际问题，禁止操作环境、运行工具、读取外部信息或声称已执行。历史消息只用于理解用户的上下文。只交付最终答案。',
       '历史里 assistant 的每条文字是用户发送当前问题时的界面快照。滑块读数、计算结果和所选时段已经反映用户的调整。追问时以这些读数为准，不要把举例或原始说明当成当前值。',
       '短段落直接说明结论，不写 Markdown 表格、加粗标记或资源代号。默认只讲理解问题所需的内容。已有图表就不再列一遍相同的数据，组件之间不用空行。',
@@ -29,8 +31,9 @@ function context({ assistant }) {
   };
 }
 
-function worker(host, file, signal) {
-  signal.throwIfAborted();
+const authoring = createChatInstructions(context());
+
+function worker(host, file) {
   const proc = spawn(host.python, [resolve(import.meta.dirname, file)], {
     cwd: host.workspace,
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -40,51 +43,102 @@ function worker(host, file, signal) {
   const stop = () => {
     if (proc.exitCode === null && !proc.killed) proc.kill('SIGTERM');
   };
-  signal.addEventListener('abort', stop, { once: true });
-  const exited = once(proc, 'close')
-    .then(
-      ([code]) => code,
-      () => -1
-    )
-    .finally(() => signal.removeEventListener('abort', stop));
+  const exited = once(proc, 'close').then(
+    ([code]) => code,
+    () => -1
+  );
   proc.stdin.on('error', stop);
-  const lines = createInterface({ input: proc.stdout, crlfDelay: Infinity });
+  // Subscribe immediately. A failed preparation can close stdout while the
+  // other worker is still starting, before the Agent requests any lines.
+  const lines = createInterface({ input: proc.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
   return {
     lines,
     exited,
     stop,
+    prepare: (line) => proc.stdin.write(line + '\n'),
     send: (input) => proc.stdin.end(JSON.stringify(input) + '\n')
   };
 }
 
-async function* modelStream(host, { question, history, instructions, signal, assistant }) {
-  const process = worker(host, 'model.py', signal);
-  try {
-    process.send({
-      model: host.model,
-      question,
-      history,
-      instructions,
-      effort: { quick: 'low', standard: 'medium', deep: 'high' }[assistant]
-    });
-    for await (const line of process.lines) {
-      const text = JSON.parse(line);
-      if (typeof text !== 'string') throw new TypeError('Model delta expected');
-      yield text;
+// One spare pair per explicitly started host. No thread, socket or ticket is
+// shared across actions, including concurrent submissions and retries.
+function prepare(host) {
+  const hub = worker(host, 'gateway.py');
+  const model = worker(host, 'model.py');
+  model.prepare(JSON.stringify({ model: host.model, instructions: authoring }));
+  return {
+    hub,
+    model,
+    stop() {
+      hub.stop();
+      model.stop();
     }
-    if ((await process.exited) !== 0) throw new Error('Model interrupted');
+  };
+}
+
+function standby(host) {
+  let spare;
+  let closed = false;
+  function fill() {
+    if (closed || spare || !host.prewarm) return;
+    const pair = prepare(host);
+    spare = pair;
+    // Discard failed standbys without a respawn loop. The next send can start cold.
+    Promise.race([pair.hub.exited, pair.model.exited]).then(() => {
+      if (spare !== pair) return;
+      spare = undefined;
+      pair.stop();
+    });
+  }
+  return {
+    take() {
+      const pair = spare ?? prepare(host);
+      spare = undefined;
+      return pair;
+    },
+    fill,
+    close() {
+      closed = true;
+      spare?.stop();
+      spare = undefined;
+    }
+  };
+}
+
+async function* modelStream(model, { question, history, instructions, signal, assistant }, timing) {
+  signal.throwIfAborted();
+  if (instructions !== authoring) throw new Error('Unexpected Agent instructions');
+  signal.addEventListener('abort', model.stop, { once: true });
+  try {
+    model.send({ question, history, effort: efforts[assistant] });
+    for await (const line of model.lines) {
+      const value = JSON.parse(line);
+      if (typeof value === 'string') {
+        if (value.trim()) timing.deltaMs ??= timing.now();
+        yield value;
+      } else if (Number.isSafeInteger(value?.readyForMs) && timing.turnMs === undefined) {
+        timing.turnMs = timing.now();
+        timing.readyForMs = value.readyForMs;
+      } else throw new TypeError('Model delta expected');
+    }
+    if ((await model.exited) !== 0) throw new Error('Model interrupted');
   } finally {
-    process.stop();
+    signal.removeEventListener('abort', model.stop);
+    model.stop();
   }
 }
 
 // One private hub and two authenticated peers per action. The Python consumer
 // can wait for a long inference without changing the browser SDK's timeout.
-async function exchange(host, input, signal, emit) {
-  const hub = worker(host, 'gateway.py', signal);
+async function exchange(host, input, signal, emit, timing) {
+  signal.throwIfAborted();
+  const pair = host.standby.take();
+  signal.addEventListener('abort', pair.stop, { once: true });
+  const { hub } = pair;
   let writer;
   try {
-    const lines = hub.lines[Symbol.asyncIterator]();
+    const lines = hub.lines;
+    hub.prepare('');
     const first = await lines.next();
     const { url, ticket } = JSON.parse(first.value);
     if (!/^ws:\/\/127\.0\.0\.1:\d+\/swp$/.test(url)) throw new Error('Missing hub');
@@ -92,7 +146,9 @@ async function exchange(host, input, signal, emit) {
       if (request.sender !== 'chat' || request.answerId !== input.id)
         throw new Error('Unexpected sender');
       const scoped = { ...request, signal: AbortSignal.any([signal, request.signal]) };
-      return modelStream(host, scoped);
+      timing.agentMs = timing.now();
+      host.standby.fill();
+      return modelStream(pair.model, scoped, timing);
     }, context);
     writer = await host.Connection.connect(url, {
       identity: 'agent',
@@ -106,13 +162,21 @@ async function exchange(host, input, signal, emit) {
       signal.throwIfAborted();
       const outcome = JSON.parse(line);
       if (outcome.refs?.[0] !== input.id) throw new Error('Unexpected action');
+      if (
+        timing.contentMs === undefined &&
+        outcome.data?.blocks &&
+        hasAnswerContent(outcome.data.blocks)
+      )
+        timing.contentMs = timing.now();
       emit(outcome);
       if (!['accepted', 'running'].includes(outcome.status)) return;
     }
     throw new Error('Missing terminal');
   } finally {
+    signal.removeEventListener('abort', pair.stop);
     writer?.close();
-    hub.stop();
+    pair.stop();
+    host.standby.fill();
   }
 }
 
@@ -131,7 +195,7 @@ async function readInput(req) {
     !/^chat-[a-f0-9-]{36}$/.test(input.id) ||
     Object.keys(input).length !== 2 ||
     !isChatQuestion(input.params) ||
-    !Object.hasOwn(profiles, input.params.assistant)
+    !Object.hasOwn(efforts, input.params.assistant)
   )
     throw new Error('Invalid input');
   return input;
@@ -153,6 +217,8 @@ function middleware(host) {
       req.headers['x-aui-chat'] !== '2'
     )
       return res.writeHead(403).end();
+    const start = performance.now();
+    const timing = { now: () => Math.round(performance.now() - start) };
     let input;
     try {
       input = await readInput(req);
@@ -171,8 +237,12 @@ function middleware(host) {
       'x-content-type-options': 'nosniff'
     });
     try {
-      await exchange(host, input, controller.signal, (outcome) =>
-        res.write(JSON.stringify(outcome) + '\n')
+      await exchange(
+        host,
+        input,
+        controller.signal,
+        (outcome) => res.write(JSON.stringify(outcome) + '\n'),
+        timing
       );
     } catch {
       // EOF without a terminal is explicitly "unknown" on the client, never success.
@@ -181,6 +251,10 @@ function middleware(host) {
       pending.delete(input.id);
       close();
       res.end();
+      if (host.onTiming) {
+        const { now, ...stages } = timing;
+        host.onTiming({ ...stages, endMs: now() });
+      }
     }
   };
 }
@@ -200,7 +274,12 @@ function swpWorkspace() {
   throw new Error('请将 STAR_SWP_WORKSPACE 指向已安装依赖的 Star Space 工作区。');
 }
 
-export async function startLiveChat({ port = 5198, model = 'gpt-6.3-astra' } = {}) {
+export async function startLiveChat({
+  port = 5198,
+  model = 'gpt-6.3-astra',
+  prewarm = true,
+  onTiming
+} = {}) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model)) throw new Error('Invalid model name');
   const workspace = swpWorkspace();
   const sdk = resolve(workspace, 'packages/star-world-protocol/typescript/dist/index.js');
@@ -219,7 +298,7 @@ export async function startLiveChat({ port = 5198, model = 'gpt-6.3-astra' } = {
       .filter((k) => process.env[k])
       .map((k) => [k, process.env[k]])
   );
-  const handler = middleware({ workspace, python, model, Connection, env });
+  const host = { workspace, python, model, Connection, env, prewarm, onTiming };
   return preview({
     preview: { host: '127.0.0.1', port, strictPort: true, cors: false },
     plugins: [
@@ -227,7 +306,10 @@ export async function startLiveChat({ port = 5198, model = 'gpt-6.3-astra' } = {
         name: 'aui-live-chat',
         enforce: 'pre',
         configurePreviewServer(server) {
-          server.middlewares.use(handler);
+          host.standby = standby(host);
+          server.httpServer.once('listening', host.standby.fill);
+          server.httpServer.once('close', () => host.standby.close());
+          server.middlewares.use(middleware(host));
         }
       }
     ]
@@ -237,7 +319,10 @@ export async function startLiveChat({ port = 5198, model = 'gpt-6.3-astra' } = {
 if (import.meta.main) {
   const server = await startLiveChat({
     port: Number(process.env.AUI_CHAT_PORT ?? 5198),
-    model: process.env.AUI_CHAT_MODEL
+    model: process.env.AUI_CHAT_MODEL,
+    prewarm: process.env.AUI_CHAT_PREWARM !== '0',
+    onTiming:
+      process.env.AUI_CHAT_TIMINGS === '1' ? (times) => console.log(JSON.stringify(times)) : undefined
   });
   console.log('AUI Chat · http://127.0.0.1:' + server.httpServer.address().port + '/chat');
 }

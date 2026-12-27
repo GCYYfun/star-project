@@ -151,6 +151,8 @@ import type { AnswerViewProps } from 'aui';
 import {
   AnswerRuntime,
   createChatHistory,
+  createChatInstructions,
+  hasAnswerContent,
   type AnswerExpression,
   type AnswerFrame,
   type AnswerInput,
@@ -160,6 +162,8 @@ export const visual: AnswerViewProps = {
   runtime: new AnswerRuntime('example'),
   onInput: (input: AnswerInput) => String(input.value)
 };
+export const prepared: string = createChatInstructions({ instructions: 'Be concise.' });
+export const readable: boolean = hasAnswerContent(visual.runtime.snapshot.items);
 export const followup: ChatQuestion = {
   question: 'What is the current value?',
   assistant: 'standard',

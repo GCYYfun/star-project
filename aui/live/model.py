@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import sys
+import time
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from tempfile import TemporaryDirectory
@@ -13,100 +14,55 @@ from star_model import Message, Model, ModelError, Request
 
 
 class CodexText:
-    """A short-lived, environment-free thread. No account file or token is read by Chat."""
+    """One isolated, single-use CLI thread. No user data enters prepare()."""
 
-    def __init__(self, effort: str) -> None:
-        self.effort = effort
+    def __init__(self, process: asyncio.subprocess.Process, model: str, instructions: str) -> None:
+        assert process.stdout and process.stdin
+        self.reader = process.stdout
+        self.writer = process.stdin
+        self.sequence = 0
+        self.model = model
+        self.instructions = instructions
+        self.effort = "medium"
 
-    async def stream(self, request: Request) -> AsyncIterator[str]:
-        with TemporaryDirectory(prefix="aui-chat-") as folder:
-            process = await asyncio.create_subprocess_exec(
-                "codex",
-                "app-server",
-                "--stdio",
-                "--disable",
-                "apps",
-                "--disable",
-                "plugins",
-                "--disable",
-                "shell_tool",
-                "--disable",
-                "multi_agent_v2",
-                "-c",
-                'web_search="disabled"',
-                "-c",
-                "mcp_servers={}",
-                cwd=folder,
-                env={
-                    k: os.environ[k]
-                    for k in ("PATH", "HOME", "LANG", "TMPDIR", "CODEX_HOME")
-                    if k in os.environ
-                },
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-                limit=4 * 1024 * 1024,
-            )
-            try:
-                async with aclosing(self._answer(process, folder, request)) as answer:
-                    async for delta in answer:
-                        yield delta
-            finally:
-                if process.stdin:
-                    process.stdin.close()
-                if process.returncode is None:
-                    try:
-                        await asyncio.wait_for(process.wait(), 0.75)
-                    except TimeoutError:
-                        process.kill()
-                        await process.wait()
+    async def receive(self) -> dict:
+        line = await self.reader.readline()
+        if not line:
+            raise ModelError("disconnected")
+        event = json.loads(line)
+        # Fail closed on tool/approval requests and RPC failures.
+        if "error" in event or ("id" in event and "method" in event):
+            raise ModelError("unexpected_rpc")
+        return event
 
-    async def _answer(
-        self, process: asyncio.subprocess.Process, folder: str, request: Request
-    ) -> AsyncIterator[str]:
-        reader, writer = process.stdout, process.stdin
-        assert reader and writer
-        sequence = 0
+    async def send(self, method: str, params: dict, *, notify: bool = False) -> dict:
+        self.sequence += 1
+        msg = {"method": method, "params": params}
+        if not notify:
+            msg["id"] = self.sequence
+        self.writer.write((json.dumps(msg) + "\n").encode())
+        await self.writer.drain()
+        if notify:
+            return {}
+        while True:
+            event = await self.receive()
+            if event.get("id") == self.sequence:
+                return event["result"]
 
-        async def receive() -> dict:
-            line = await reader.readline()
-            if not line:
-                raise ModelError("disconnected")
-            event = json.loads(line)
-            # Fail closed on tool/approval requests and RPC failures.
-            if "error" in event or ("id" in event and "method" in event):
-                raise ModelError("unexpected_rpc")
-            return event
-
-        async def send(method: str, params: dict, *, notify: bool = False) -> dict:
-            nonlocal sequence
-            sequence += 1
-            msg = {"method": method, "params": params}
-            if not notify:
-                msg["id"] = sequence
-            writer.write((json.dumps(msg) + "\n").encode())
-            await writer.drain()
-            if notify:
-                return {}
-            while True:
-                event = await receive()
-                if event.get("id") == sequence:
-                    return event["result"]
-
-        await send(
+    async def prepare(self, folder: str) -> None:
+        await self.send(
             "initialize",
             {
                 "clientInfo": {"name": "aui_chat", "version": "0.1.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )
-        await send("initialized", {}, notify=True)
+        await self.send("initialized", {}, notify=True)
         # An empty mcp_servers table can merge with user settings. Explicitly turn off
         # each configured entry for this thread, then check the effective tool list.
-        servers = (await send("config/read", {}))["config"].get("mcp_servers") or {}
+        servers = (await self.send("config/read", {}))["config"].get("mcp_servers") or {}
         config = {f"mcp_servers.{name}.enabled": False for name in servers}
-        system, *history, question = request.messages
-        session = await send(
+        session = await self.send(
             "thread/start",
             {
                 "ephemeral": True,
@@ -117,22 +73,29 @@ class CodexText:
                 "selectedCapabilityRoots": [],
                 "config": config,
                 "modelProvider": "openai",
-                "model": request.model,
+                "model": self.model,
                 "allowProviderModelFallback": False,
                 "baseInstructions": "你是 AUI Chat 的对话助手。仅生成面向用户的回答。禁止使用工具、访问文件、网络或执行操作。",
-                "developerInstructions": system.content,
+                "developerInstructions": self.instructions,
             },
         )
         thread = session["thread"]
         if (
             not thread["ephemeral"]
             or session.get("instructionSources")
-            or session["model"] != request.model
+            or session["model"] != self.model
             or session["modelProvider"] != "openai"
         ):
             raise ModelError("unavailable_thread")
-        thread_id = thread["id"]
-        inventory = await send("mcpServerStatus/list", {"threadId": thread_id})
+        self.thread_id = thread["id"]
+
+    async def stream(self, request: Request) -> AsyncIterator[str]:
+        system, *history, question = request.messages
+        if request.model != self.model or system.content != self.instructions:
+            raise ModelError("unprepared_request")
+        thread_id = self.thread_id
+        # Check the effective inventory at use, even after a long idle period.
+        inventory = await self.send("mcpServerStatus/list", {"threadId": thread_id})
         if inventory.get("nextCursor") or any(server["tools"] for server in inventory["data"]):
             raise ModelError("tools_available")
         # This provider takes a single user input. History remains untrusted data.
@@ -145,7 +108,8 @@ class CodexText:
                 + "\n当前问题\n"
                 + prompt
             )
-        turn = await send(
+        print(json.dumps({"readyForMs": self.ready_for_ms}), flush=True)
+        turn = await self.send(
             "turn/start",
             {
                 "threadId": thread_id,
@@ -157,7 +121,7 @@ class CodexText:
         turn_id = turn["turn"]["id"]
         item_id = None
         while True:
-            event = await receive()
+            event = await self.receive()
             params = event.get("params", {})
             if params.get("threadId") != thread_id:
                 continue
@@ -178,12 +142,9 @@ class CodexText:
                 yield params["delta"]
 
 
-async def main() -> None:
-    task = asyncio.current_task()
-    assert task
-    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
-    data = json.loads(sys.stdin.buffer.readline(262144))
-    messages = [Message(role="system", content=data["instructions"])]
+async def respond(provider: CodexText, data: dict) -> None:
+    provider.effort = data["effort"]
+    messages = [Message(role="system", content=provider.instructions)]
     for pair in data["history"]:
         messages.extend(
             (
@@ -192,13 +153,89 @@ async def main() -> None:
             )
         )
     messages.append(Message(role="user", content=data["question"]))
-    request = Request(messages=tuple(messages), model=data["model"])
+    request = Request(messages=tuple(messages), model=provider.model)
     async with (
         asyncio.timeout(90),
-        aclosing(Model(CodexText(data["effort"])).stream(request)) as stream,
+        aclosing(Model(provider).stream(request)) as stream,
     ):
         async for delta in stream:
             print(json.dumps(delta, ensure_ascii=False), flush=True)
+
+
+async def main() -> None:
+    task = asyncio.current_task()
+    assert task
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    # An async pipe lets shutdown interrupt a standby reader, including on parent EOF.
+    reader = asyncio.StreamReader(limit=262144)
+    transport, _ = await loop.connect_read_pipe(
+        lambda: asyncio.StreamReaderProtocol(reader), sys.stdin
+    )
+    try:
+        setup = json.loads(await reader.readline())
+        with TemporaryDirectory(prefix="aui-chat-") as folder:
+            await run_thread(folder, setup, reader)
+    finally:
+        transport.close()
+
+
+async def run_thread(folder: str, setup: dict, reader: asyncio.StreamReader) -> None:
+    process = await asyncio.create_subprocess_exec(
+        "codex",
+        "app-server",
+        "--stdio",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "shell_tool",
+        "--disable",
+        "multi_agent_v2",
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "mcp_servers={}",
+        cwd=folder,
+        env={
+            k: os.environ[k]
+            for k in ("PATH", "HOME", "LANG", "TMPDIR", "CODEX_HOME")
+            if k in os.environ
+        },
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        limit=4 * 1024 * 1024,
+    )
+    try:
+        provider = CodexText(process, setup["model"], setup["instructions"])
+        async with asyncio.timeout(60):
+            await provider.prepare(folder)
+        # The second line exists only after the Agent receives an authenticated action.
+        # Drop a dead standby promptly, even if the user never submits a message.
+        ready = time.monotonic_ns()
+        async with asyncio.TaskGroup() as group:
+            incoming = group.create_task(reader.readline())
+            exited = group.create_task(process.wait())
+            await asyncio.wait((incoming, exited), return_when=asyncio.FIRST_COMPLETED)
+            if exited.done():
+                incoming.cancel()
+                raise ModelError("disconnected")
+            exited.cancel()
+        provider.ready_for_ms = (time.monotonic_ns() - ready) // 1_000_000
+        line = incoming.result()
+        if line:
+            await respond(provider, json.loads(line))
+    finally:
+        if process.stdin:
+            process.stdin.close()
+        if process.returncode is None:
+            try:
+                await asyncio.wait_for(process.wait(), 0.75)
+            except TimeoutError:
+                process.kill()
+                await process.wait()
 
 
 if __name__ == "__main__":

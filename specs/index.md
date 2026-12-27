@@ -78,6 +78,7 @@
 | [P-0021 图文和交互回答](proposals/P-0021-aui-generative-ui.md) · accepted | [RFC-AUI-0014 生成与渲染](domains/aui/rfcs/RFC-0014.md) · accepted | [ADR-AUI-0014 回答 SDK](domains/aui/adrs/ADR-0014.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B18–B20、A34–A38 · [回答协议](../aui/ANSWER.md) |
 | [P-0022 星灵系列](proposals/P-0022-aui-xingling.md) · accepted | [RFC-AUI-0015 控件和迁移](domains/aui/rfcs/RFC-0015.md) · accepted | [ADR-AUI-0015 导出和选择器](domains/aui/adrs/ADR-0015.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，调整 B13、A24、A28 |
 | [P-0024 真实 Chat](proposals/P-0024-aui-live-chat.md) · accepted | [RFC-AUI-0017 模型与动效](domains/aui/rfcs/RFC-0017.md) · accepted | [ADR-AUI-0017 增量与模型连接](domains/aui/adrs/ADR-0017.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、B21–B23、A39–A42 · [运行说明](../aui/LIVE.md) |
+| [P-0025 Chat 首字](proposals/P-0025-aui-first-content.md) · accepted | [RFC-AUI-0018 首段等待](domains/aui/rfcs/RFC-0018.md) · accepted | [ADR-AUI-0018 一次性预热](domains/aui/adrs/ADR-0018.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B21、B24、A43 · [复测说明](../aui/LIVE.md) |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。
 

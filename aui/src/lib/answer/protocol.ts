@@ -96,6 +96,11 @@ export type AnswerItem =
     }
   | { type: 'detail'; label: string; text: string };
 
+/** A frame or snapshot can consist entirely of spacing and local diagnostics. */
+export function hasAnswerContent(items: readonly (AnswerItem | AnswerBlock)[]): boolean {
+  return items.some((item) => item.type !== 'notice' && (item.type !== 'text' || item.text.trim()));
+}
+
 export type AnswerSnapshot = {
   readonly answerId: string;
   readonly revision: number;

@@ -2,6 +2,7 @@ import {
   AnswerRuntime,
   chatAnswerVersion,
   createChatHistory,
+  hasAnswerContent,
   receiveAnswer,
   type ChatQuestion
 } from '#lib/answer/index.js';
@@ -64,6 +65,7 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
     turn.live = { receipts: 0 };
     const trace = turn.live;
     const answer = turn.answer;
+    const started = performance.now();
     const current = () => active.get(turn) === controller && turn.answer === answer;
     let failure = '连接中断，未收到最终结果。';
     try {
@@ -98,6 +100,8 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
               : '模型生成中断，请检查本机登录或重试。';
           throw new Error('Provider failed');
         }
+        if (trace.firstContentMs === undefined && hasAnswerContent(snapshot.items))
+          trace.firstContentMs = Math.round(performance.now() - started);
         answer.parts = [{ type: 'text', text: snapshot.text, status: snapshot.status }];
         const done = snapshot.status !== 'streaming';
         render(turn, done);

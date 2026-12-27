@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // An isolated stdio peer for CI. Scripted chunks are selected by the test,
 // never by user text. No installed model, account or network is used.
-const { readFileSync, writeFileSync, existsSync } = require('node:fs');
+const { readFileSync, writeFileSync, existsSync, appendFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createInterface } = require('node:readline');
 const { setTimeout: delay } = require('node:timers/promises');
 const file = (name) => join(__dirname, name);
-const plan = JSON.parse(readFileSync(file('plan.json'), 'utf8'));
+let plan, thread;
+const event = (phase) => appendFileSync(file('phases'), process.pid + ' ' + phase + '\n');
 const record = (name, value) => writeFileSync(file(plan.key + '.' + name), JSON.stringify(value));
 const lines = createInterface({ input: process.stdin });
 const send = (event) => process.stdout.write(JSON.stringify(event) + '\n');
@@ -14,7 +15,8 @@ const note = (method, params) =>
   send({ method, params: { threadId: 'test-thread', turnId: 'test-turn', ...params } });
 const notifyItem = (type, id, phase) => note('item/started', { item: { type, id, phase } });
 lines.once('close', () => {
-  record('closed', true);
+  event('closed');
+  if (plan) record('closed', true);
   process.exit(0);
 });
 lines.on('line', async (line) => {
@@ -28,15 +30,22 @@ lines.on('line', async (line) => {
     case 'config/read':
       return ok({ config: { mcp_servers: { extra: { enabled: true } } } });
     case 'thread/start':
-      record('thread', params);
+      if (existsSync(file('fail-start'))) process.exit(2);
+      event('prepared');
+      thread = params;
       return ok({
         thread: { id: 'test-thread', ephemeral: params.ephemeral },
         model: params.model,
         modelProvider: params.modelProvider
       });
     case 'mcpServerStatus/list':
+      // The plan can be written after startup. Bind it only at dispatch.
+      plan = JSON.parse(readFileSync(file('plan.json'), 'utf8'));
+      record('thread', thread);
+      record('pid', process.pid);
       return ok({ data: [{ tools: plan.tools ? { example: {} } : {} }] });
     case 'turn/start': {
+      event('turn');
       record('input', params);
       ok({ turn: { id: 'test-turn' } });
       notifyItem('userMessage', 'user');

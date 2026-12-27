@@ -51,7 +51,7 @@ export type CaptureMode = 'text' | 'note' | 'dictation' | 'voice';
 export const preparationMs: Record<ReasoningLevel, number> = { quick: 120, standard: 460, deep: 1200 };
 
 export type Turn = {
-  live?: { receipts: number; failure?: string };
+  live?: { receipts: number; firstContentMs?: number; failure?: string };
   visual?: import('#lib/answer/index.js').AnswerRuntime;
   voice?: boolean;
   text: string;

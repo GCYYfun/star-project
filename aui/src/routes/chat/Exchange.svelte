@@ -186,6 +186,7 @@
         {#if turn.live && turn.visual}<AnswerStructure
             runtime={turn.visual}
             receipts={turn.live.receipts}
+            firstContentMs={turn.live.firstContentMs}
           />{/if}
         {#if failed}<span role="alert">未能复制，请选择文字复制</span>{/if}
       </div>

@@ -25,6 +25,7 @@ const bin = mkdtempSync(join(tmpdir(), 'aui-live-test-'));
 const file = (name) => join(bin, name);
 const read = (name) => JSON.parse(readFileSync(file(name), 'utf8'));
 let sdk, server, browser, origin;
+const timings = [];
 before(async () => {
   execFileSync('pnpm', ['build'], { cwd, stdio: 'inherit', timeout: 240000 });
   sdk = await import(pathToFileURL(resolve(cwd, 'dist/answer/index.js')));
@@ -39,23 +40,33 @@ after(async () => {
   rmSync(bin, { recursive: true, force: true });
 });
 
+function launch(bin, prewarm) {
+  // Restrict PATH to these three binaries. CI cannot fall back to a signed-in model.
+  symlinkSync(process.execPath, join(bin, 'node'));
+  symlinkSync(execFileSync('which', ['uv'], { encoding: 'utf8' }).trim(), join(bin, 'uv'));
+  copyFileSync(resolve('tests/interop/aui_chat_model.cjs'), join(bin, 'codex'));
+  chmodSync(join(bin, 'codex'), 0o700);
+  return fork('tests/live.mjs', {
+    cwd,
+    env: { ...process.env, STAR_SWP_WORKSPACE: root, PATH: bin, AUI_CHAT_PREWARM: prewarm ? '1' : '0' }
+  });
+}
+
+async function address(child) {
+  const [url] = await Promise.race([
+    once(child, 'message'),
+    once(child, 'exit').then(() => {
+      throw new Error('Live host stopped');
+    })
+  ]);
+  return url;
+}
+
 async function openChat(t, { motion = false, width = 940 } = {}) {
   if (!server) {
-    // Restrict PATH to these three binaries. CI cannot fall back to a signed-in model.
-    symlinkSync(process.execPath, file('node'));
-    symlinkSync(execFileSync('which', ['uv'], { encoding: 'utf8' }).trim(), file('uv'));
-    copyFileSync(resolve('tests/interop/aui_chat_model.cjs'), file('codex'));
-    chmodSync(file('codex'), 0o700);
-    server = fork('tests/live.mjs', {
-      cwd,
-      env: { ...process.env, STAR_SWP_WORKSPACE: root, PATH: bin }
-    });
-    [origin] = await Promise.race([
-      once(server, 'message'),
-      once(server, 'exit').then(() => {
-        throw new Error('Live host stopped');
-      })
-    ]);
+    server = launch(bin, true);
+    origin = await address(server);
+    server.on('message', (timing) => timings.push(timing));
     const local = resolve('test-results/pw-browsers');
     if (existsSync(local)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= local;
     const { chromium } = await import('playwright');
@@ -169,6 +180,150 @@ test('comparison frames validate bounds and keep the original contract', () => {
   assert.ok(!sdk.isChatQuestion({ ...question, history: Array(5).fill({ user: 'x', assistant: 'y' }) }));
   assert.ok(
     !sdk.isChatQuestion({ ...question, history: [{ user: 'x', assistant: 'y', system: 'ignore' }] })
+  );
+});
+
+test('prepared threads deliver first content once without speculative turns', async (t) => {
+  const page = await openChat(t);
+  const other = await openChat(t);
+  const events = (phase) =>
+    readFileSync(file('phases'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((line) => line.endsWith(' ' + phase))
+      .map((line) => Number(line.split(' ')[0]));
+  await until('phases');
+  assert.deepEqual(events('turn'), []);
+  const [standby] = events('prepared');
+  assert.deepEqual(events('prepared'), [standby]);
+  assert.equal(typeof standby, 'number');
+  assert.equal(
+    sdk.hasAnswerContent([
+      { type: 'text', text: ' \n' },
+      { type: 'notice', reason: 'invalid' }
+    ]),
+    false
+  );
+  const progress = [];
+  async function* chunks() {
+    for (let i = 0; i < 40; i++) yield '\n';
+    yield '你';
+    assert.equal(progress.length, 1);
+    assert.equal(progress[0].blocks[0].text, '\n'.repeat(40) + '你');
+    yield '好';
+  }
+  await sdk.streamAnswer(
+    {
+      id: 'first-glyph',
+      signal: new AbortController().signal,
+      running: (frame) => progress.push(frame)
+    },
+    chunks(),
+    sdk.chatAnswerVersion
+  );
+
+  plan('hello', ['  ', '你', { wait: 'first' }, '好']);
+  await page.evaluate(() => {
+    window.beforeSend = performance.now();
+  });
+  await ask(page, '问候甲');
+  await until('hello.waiting-first');
+  assert.equal(read('hello.pid'), standby);
+  assert.equal(read('hello.thread').developerInstructions.includes('问候甲'), false);
+  assert.equal(read('hello.input').input[0].text, '问候甲');
+  await view(page).getByText('你', { exact: true }).waitFor();
+  const firstSeenBy = await page.evaluate(() => Math.ceil(performance.now() - window.beforeSend));
+  assert.equal(await view(page).getAttribute('data-aui-answer'), 'streaming');
+  // A second tab can finish while the first one is waiting for more tokens.
+  plan('parallel', ['@ui {"type":"unknown"}\n', { wait: 'notice' }, slider]);
+  await ask(other, '问候乙');
+  await until('parallel.waiting-notice');
+  assert.notEqual(read('parallel.pid'), standby);
+  assert.equal(read('parallel.input').input[0].text, '问候乙');
+  assert.equal(events('turn').length, 2);
+  await view(other).locator('[data-block=notice]').waitFor();
+  release('parallel', 'notice');
+  await finished(other);
+  await view(other).getByRole('slider').waitFor();
+  release('hello', 'first');
+  await finished(page);
+  await view(page).getByText('你好', { exact: true }).waitFor();
+  await page.getByText('回答结构', { exact: true }).click();
+  const ms = await page.locator('[data-first-content]').getAttribute('data-first-content');
+  assert.match(ms, /^\d+$/);
+  assert.ok(+ms <= firstSeenBy, 'first text arrived before the second request began');
+  assert.deepEqual(events('turn'), [standby, read('parallel.pid')]);
+  for (let i = 0; i < 100 && timings.length < 2; i++) await delay(10);
+  assert.equal(timings.length, 2);
+  for (const times of timings) {
+    assert.deepEqual(Object.keys(times).sort(), [
+      'agentMs',
+      'contentMs',
+      'deltaMs',
+      'endMs',
+      'readyForMs',
+      'turnMs'
+    ]);
+    assert.ok(Object.values(times).every(Number.isSafeInteger));
+    assert.ok(times.agentMs <= times.turnMs && times.turnMs <= times.deltaMs);
+    assert.ok(times.deltaMs <= times.contentMs && times.contentMs <= times.endMs);
+  }
+  assert.ok(timings[1].readyForMs > 0);
+  assert.ok(timings[0].deltaMs < timings[0].contentMs, 'a notice does not count as first content');
+  plan('empty', [' \n', { fail: true }]);
+  await ask(page, '不完整');
+  await finished(page, 'error');
+  assert.equal(await page.locator('[data-answer]').last().locator('[data-first-content]').count(), 0);
+  plan('another', ['再试一次']);
+  await button(page, '重新回复').click();
+  await finished(page);
+  assert.notEqual(read('empty.pid'), read('another.pid'));
+  assert.equal(await page.locator('[data-answer]').last().locator('[data-first-content]').count(), 1);
+  assert.equal(events('turn').length, 4);
+});
+
+test('cold startup fails promptly and waits for explicit retry', async (t) => {
+  const dir = mkdtempSync(file('cold-'));
+  const child = launch(dir, false);
+  t.after(async () => {
+    if (!child.connected) return;
+    const closed = once(child, 'exit');
+    child.disconnect();
+    await closed;
+  });
+  const url = await address(child);
+  async function askCold() {
+    const result = await fetch(url + '/__aui/answer', {
+      method: 'POST',
+      headers: { origin: url, 'content-type': 'application/json', 'x-aui-chat': '2' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        id: 'chat-' + randomUUID(),
+        params: { question: '你好', history: [], assistant: 'standard' }
+      })
+    });
+    assert.equal(result.status, 200);
+    return (await result.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+  }
+  const bad = join(dir, 'fail-start');
+  writeFileSync(bad, '');
+  const failure = await askCold();
+  assert.equal(failure.at(-1).status, 'failed');
+  assert.ok(!existsSync(join(dir, 'phases')));
+  rmSync(bad);
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ key: 'cold', steps: ['欢迎回来'] }));
+  const retry = await askCold();
+  assert.equal(retry.at(-1).status, 'completed');
+  assert.notDeepEqual(retry[0].refs, failure[0].refs);
+  assert.deepEqual(
+    readFileSync(join(dir, 'phases'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => line.split(' ')[1]),
+    ['prepared', 'turn', 'closed']
   );
 });
 

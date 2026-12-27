@@ -2,7 +2,15 @@
   import type { AnswerRuntime, AnswerItem } from '#lib/answer/index.js';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
-  let { runtime, receipts }: { runtime: AnswerRuntime; receipts: number } = $props();
+  let {
+    runtime,
+    receipts,
+    firstContentMs
+  }: {
+    runtime: AnswerRuntime;
+    receipts: number;
+    firstContentMs?: number;
+  } = $props();
   const names: Record<AnswerItem['type'], string> = {
     text: '正文',
     image: '配图',
@@ -20,7 +28,14 @@
 <details>
   <summary>回答结构 <ChevronDown size={14} /></summary>
   <div>
-    <p>SWP · {receipts} 条回执 · {$runtime.revision} 帧</p>
+    <p>
+      SWP · {receipts} 条回执 · {$runtime.revision} 帧{#if firstContentMs !== undefined}
+        · <span data-first-content={firstContentMs}>
+          首段到达 {firstContentMs < 1000
+            ? firstContentMs + ' 毫秒'
+            : (firstContentMs / 1000).toFixed(2) + ' 秒'}
+        </span>{/if}
+    </p>
     <ol>
       {#each blocks as item}
         <li>

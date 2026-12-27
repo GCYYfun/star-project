@@ -168,6 +168,10 @@ if (!receiveAnswer(runtime, result)) runtime.interrupt('error');
 
 `createAnswerPrompt(resources, chatAnswerVersion)` 生成编写规范。宿主说明资源语义，用户文字和历史不能充当宿主指令。`assistant` 为宿主认可的短标识，`question` 最长 8192。可带最近 0–4 对 `{user, assistant}` 文字，每段最长 2048。以上长度按 UTF-16 计。宿主应根据用户可见范围生成快照，禁止把历史当作授权。自定义 SWP 工具可复用 `chatAnswerContract`。
 
+`createChatInstructions({ resources, instructions })` 与 `createChatAnswerTool` 共用同一套指令拼装。宿主可以用固定的公开说明准备一个空线程。每次动作仍须检查实际指令与准备值一致，并且只使用一次。不要把历史、问题、个人数据或动态授权放进待命线程。
+
+用 `hasAnswerContent(frame.blocks)` 或 `hasAnswerContent(runtime.snapshot.items)` 判断是否到达首个可展示的正文或组件。函数接收已经校验的块或投影。单独的空白和提示不计入。第二版会合并前导空白，首段无需等待标点或下一批次。
+
 需要追问时，在用户发送的那一刻调用 `createChatHistory([{ user: previousQuestion, answer: runtime.snapshot }])`，可按时间顺序传入同一会话中可见的多轮快照。返回最近四对已完成的非空问答，短回答沿用原文字投影。长回答优先保留能完整放下的滑块读数、已选时段和计算值，再截取其余文字，以省略号标记节选。此过程不改变控件状态和复制结果。
 
 ```text

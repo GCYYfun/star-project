@@ -1143,6 +1143,13 @@ test('text first overlaps explanation and full generation in one SWP action', as
   await paused('character');
   const row = view(page);
   await row.getByText('横', { exact: true }).waitFor();
+  assert.equal(
+    await row
+      .locator('[data-block="text"] .text')
+      .evaluate((el) => getComputedStyle(el, '::after').content),
+    'none',
+    'Streaming AUI prose must stay free of a trailing cursor'
+  );
   assert.equal(await row.getAttribute('data-aui-answer'), 'streaming');
   assert.equal(requests(), 2);
   resume('character');

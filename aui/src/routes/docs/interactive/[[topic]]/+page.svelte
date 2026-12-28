@@ -3,7 +3,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { declarations } from '../reference.js';
-  import { interactiveModules, moduleHref } from '../catalog.js';
+  import { interactiveGuides, interactiveModules, moduleHref } from '../catalog.js';
   import { components } from '../../registry.js';
   import ReferenceHeader from '../../ReferenceHeader.svelte';
   import ExamplePanel from '../../ExamplePanel.svelte';
@@ -18,14 +18,17 @@
   const title = $derived(start ? 'Interactive UI' : entry.title);
   const renderer = components.find((c) => c.name === 'InteractiveRenderer')!;
   const scene = $derived(
-    entry.id === 'prompt'
-      ? { id: 'pictures', title: '比较配图' }
-      : entry.id === 'runtime'
-        ? { id: 'schedule', title: '邀请草稿' }
-        : { id: 'visual', title: '波形图解' }
+    entry.id === 'protocol'
+      ? { id: 'geometry', title: '分段几何' }
+      : entry.id === 'prompt'
+        ? { id: 'prism', title: '旋转棱柱' }
+        : entry.id === 'runtime'
+          ? { id: 'schedule', title: '邀请草稿' }
+          : { id: 'visual', title: '波形图解' }
   );
   const sections = $derived.by(() => {
     const items: [string, string][] = [['preview', '演示']];
+    if (entry.id === 'prompt') items.push(['generation', '模型如何选择']);
     if (start) items.push(['modules', '模块目录']);
     if (entry.id === 'protocol') items.push(['versions', '协议版本'], ['declarations', '声明与引用']);
     items.push(['usage', '用法'], ['api', entry.id === 'protocol' ? '帧字段' : 'API']);
@@ -43,6 +46,18 @@
       description={chapter.intro}
       {sections}
     />
+    {#if start}
+      <nav class="guides" aria-label="生成与扩展">
+        {#each interactiveGuides as guide}
+          <a href={guide.href}>
+            <strong>{guide.label}</strong>
+            <code>{guide.api}</code>
+            <span>{guide.description}</span>
+            <ChevronRight size={16} />
+          </a>
+        {/each}
+      </nav>
+    {/if}
     <div class="demo">
       <ExamplePanel entry={renderer} Example={data.Example}>
         {#snippet heading()}<h2>{chapter.demo}</h2>{/snippet}
@@ -71,6 +86,28 @@
             </a>
           {/each}
         </nav>
+      </section>
+    {:else if entry.id === 'prompt'}
+      <section id="generation">
+        <h2>模型如何选择</h2>
+        <p>
+          将本轮提示放在 Agent 指令中。普通换算可以直接回答，想调节参数时可用
+          <a href="/docs/interactive/protocol#declarations">
+            @ui 预制组件
+          </a>。例如用滑块改变频率，再用曲线和读数展示变化。
+        </p>
+        <p>
+          要让读者旋转一个立体图形，可以启用 <code>aui/3</code> 或 <code>aui/4</code>， 把模型输出的
+          <code>@app</code>
+          程序交给同版本的编译器。<a href="/chat?demo=prism">旋转棱柱</a>
+          在 <code>@end</code> 闭合后绘制。<a href="/chat?demo=geometry">分段几何</a>
+          在每次 <code>@show</code> 时扩展同一张图，后续内容到达前就能操作。
+        </p>
+        <p>
+          以上示例在本地重放增量。程序在隔离环境中运行，不能导入模块。要加载应用自己的组件，请使用
+          <a href="/docs/interactive/custom">自定义模块</a>。等待首帧和追加绘制时，渲染器自动显示
+          <a href="/docs/interactive-loading">InteractiveLoading</a>。
+        </p>
       </section>
     {:else if entry.id === 'protocol'}
       <section id="versions">
@@ -179,6 +216,32 @@
   article {
     max-width: 920px;
   }
+  .guides {
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .guides a {
+    display: grid;
+    grid-template-columns: 5em 7em 1fr auto;
+    align-items: center;
+    gap: 5px 16px;
+    padding: 13px 2px;
+    font-size: 14px;
+    line-height: 1.6;
+    border-top: 1px solid var(--line);
+  }
+  .guides strong {
+    font-weight: 550;
+  }
+  .guides code {
+    color: var(--muted);
+  }
+  .guides span {
+    color: var(--label);
+  }
+  .guides a:hover {
+    color: var(--ui-highlight);
+  }
   .demo h2 {
     font-size: 14px;
     font-weight: 550;
@@ -282,6 +345,15 @@
     margin-left: auto;
   }
   @media (max-width: 740px) {
+    .guides a {
+      grid-template-columns: auto 1fr auto;
+    }
+    .guides span {
+      grid-area: 2 / 1 / 3 / 3;
+    }
+    .guides a :global(svg) {
+      grid-area: 1 / 3 / 3 / 4;
+    }
     dl div {
       grid-template-columns: 1fr;
     }

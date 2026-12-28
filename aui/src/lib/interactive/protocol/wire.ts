@@ -68,6 +68,8 @@ export type SceneStep = { end: number; caption?: string };
 export type ProgramItem = UIProgram & {
   steps?: readonly SceneStep[];
   pending?: boolean;
+  /** Snapshot only. The stream closed an unfinished drawing with a notice. */
+  incomplete?: boolean;
   summary?: string;
 };
 type Building = { type: 'building'; label: string };

@@ -6,6 +6,8 @@
   import { usePreferences } from './preferences.svelte.js';
   import type { AgentEntry } from './catalog.js';
   import Choices from '#lib/internal/Choices.svelte';
+  import RelatedLinks from './ui/RelatedLinks.svelte';
+  import { interactiveGuides } from './docs/interactive/catalog.js';
   import StageFrame from './ui/StageFrame.svelte';
   let { entry, variants }: { entry: AgentEntry; variants: Variant[] } = $props();
   const prefs = usePreferences();
@@ -25,9 +27,10 @@
     streamSpeeds.find((value) => String(value) === currentUrl.searchParams.get('speed')) ?? 1
   );
   let replay = $state(0);
-  const sampleProps = $derived(
-    selected.doc.name === 'StreamingMessage' ? { initial, rate: speed } : { initial }
+  const adjustable = $derived(
+    selected.doc.name === 'StreamingMessage' || selected.doc.name === 'InteractiveLoading'
   );
+  const sampleProps = $derived(adjustable ? { initial, rate: speed } : { initial });
   const code = $derived(configuredExample(selected.source, sampleProps));
   // These parameters only change the running example. Preserve focus and
   // the existing stream when updating the playback rate.
@@ -57,6 +60,11 @@
       </div>
     {/key}
   {/snippet}
+  {#snippet below()}
+    {#if selected.doc.name === 'InteractiveRenderer'}
+      <RelatedLinks title="生成与扩展" links={interactiveGuides} />
+    {/if}
+  {/snippet}
   {#snippet panel()}
     <Choices title="交互方式" field="component" items={choices} value={selected.doc.slug} {select} />
     <Choices
@@ -66,7 +74,7 @@
       value={initial}
       select={(v) => configure(selected.doc.slug, v, speed)}
     />
-    {#if selected.doc.name === 'StreamingMessage'}
+    {#if adjustable}
       <Choices
         title="播放速度"
         field="rate"
@@ -79,7 +87,8 @@
       class="reference"
       href={'/docs/' +
         selected.doc.slug +
-        (selected.doc.name === 'InteractiveRenderer' && initial !== options.items[0][0]
+        ((selected.doc.name === 'InteractiveRenderer' || selected.doc.name === 'InteractiveLoading') &&
+        initial !== options.items[0][0]
           ? '?preset=' + initial
           : '')}
     >
@@ -96,6 +105,9 @@
     font-size: 15px;
     line-height: 1.65;
     overflow-wrap: anywhere;
+  }
+  .sample[data-variant='InteractiveLoading'] {
+    text-align: center;
   }
   .sample[data-variant='AgentActivity'],
   .sample[data-variant='TaskPlan'],

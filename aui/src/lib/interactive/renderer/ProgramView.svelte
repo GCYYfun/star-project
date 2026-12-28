@@ -1,10 +1,11 @@
 <script lang="ts">
+  import InteractiveLoading from './InteractiveLoading.svelte';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import { tick, untrack } from 'svelte';
   import type { InteractiveRuntime } from '../runtime/index.js';
-  import type { ProgramItem } from '../protocol/wire.js';
+  import type { ProgramItem, UIStatus } from '../protocol/wire.js';
   import { openProgram, localScene, resetProgram, type LiveScene } from '../runtime/controller.js';
   import type { ProgramEvent } from '../runtime/scene.js';
 
@@ -12,25 +13,39 @@
     runtime,
     label,
     program,
-    disabled,
+    outcome,
     still,
     intro
   }: {
     runtime: InteractiveRuntime;
     label: string;
-    program: ProgramItem;
-    disabled: boolean;
+    program: ProgramItem | undefined;
+    outcome: UIStatus;
     still: boolean;
     intro: boolean;
   } = $props();
 
+  // Retain the same loading surface from the title through worker startup.
+  // A title on its own must never start a worker.
+  const committed = $derived(!!program);
   let scene = $state.raw<LiveScene | null | undefined>(untrack(() => localScene(runtime)));
+  // A final frame can reach the main thread before the worker has drawn
+  // its last layer. Confirm the visible drawing, not just receipt of @end.
+  const disabled = $derived(outcome === 'stopped' || outcome === 'error');
+  const status = $derived.by(() => {
+    if (outcome === 'stopped') return 'stopped';
+    if (outcome === 'error' || program?.incomplete || scene === null || scene?.failed === 'stage')
+      return 'error';
+    if (!scene || program?.pending || scene.step < (program?.steps?.length ?? 1)) return 'loading';
+    return 'complete';
+  });
+  const fresh = untrack(() => intro || !program || program.pending);
   let control: ReturnType<typeof openProgram> | undefined;
   let container: HTMLDivElement;
   let popup: HTMLDialogElement;
   let expanded = $state(false);
   let reveal = untrack(() => intro && !scene);
-  let existingSteps = untrack(() => (intro ? 0 : (program.steps?.length ?? 0)));
+  let existingSteps = untrack(() => (intro ? 0 : (program?.steps?.length ?? 0)));
   const entries = new Set<Animation>();
   function cancelIntro() {
     for (const entry of entries) entry.cancel();
@@ -46,8 +61,9 @@
   async function revealLayers(previous: LiveScene, next: LiveScene) {
     await tick();
     if (still || disabled || !container?.isConnected || scene?.step !== next.step) return;
-    const root = expanded ? popup : container;
-    function reveal(selector: string, offset: number, count: number) {
+    const root = (expanded ? popup : container).querySelector(':scope > [data-interactive-region]');
+    if (!root) return;
+    const reveal = (selector: string, offset: number, count: number) => {
       const parts = Array.from(root.querySelectorAll(selector)).slice(
         offset,
         offset + Math.min(64, count)
@@ -78,7 +94,7 @@
           })
         );
       });
-    }
+    };
     reveal(
       ':scope > div > .stage svg > *',
       previous.shapes.length,
@@ -157,13 +173,13 @@
   });
 
   $effect(() => {
-    if (disabled) return;
+    if (disabled || !committed) return;
     // InteractiveRenderer keys this component by runtime and declaration position.
     // A new readout replaces the item object. It must not recreate this worker
     // or discard pointer events already queued behind an in-flight draw.
     void generation;
     control = untrack(() =>
-      openProgram(runtime, program, (next) => {
+      openProgram(runtime, program!, (next) => {
         const previous = scene;
         scene = next;
         if (previous && next && next.step > Math.max(previous.step, existingSteps) && !still) {
@@ -179,7 +195,7 @@
 
   $effect(() => {
     const next = program;
-    untrack(() => control?.update(next));
+    if (next) untrack(() => control?.update(next));
   });
 
   $effect(() => {
@@ -201,7 +217,7 @@
     control?.close();
     pointer = undefined;
     cursor = { x: 240, y: 150 };
-    existingSteps = program.steps?.length ?? 0;
+    existingSteps = program?.steps?.length ?? 0;
     resetProgram(runtime);
     scene = undefined;
     generation++;
@@ -270,10 +286,10 @@
 
 <div
   class={{ scene: true, still }}
-  data-program={scene ? 'ready' : scene === null ? 'failed' : 'loading'}
+  data-program={!committed ? undefined : scene ? 'ready' : scene === null ? 'failed' : 'loading'}
   data-scene-step={scene?.step}
-  data-scene-target={program.steps?.length}
-  data-scene-pending={!!program.pending && !disabled && scene !== null && scene?.failed !== 'stage'}
+  data-scene-target={program?.steps?.length}
+  data-scene-pending={committed ? status === 'loading' : undefined}
   data-scene-fault={scene?.failed ? true : undefined}
   bind:this={container}
 >
@@ -290,9 +306,13 @@
 </div>
 
 {#snippet content(big: boolean)}
-  <header>
-    <strong>{label}</strong>
-    <div class="actions">
+  <InteractiveLoading
+    heading={label}
+    {status}
+    label={status === 'loading' ? (scene ? '继续绘制中' : '正在绘制') : undefined}
+    paused={still || big !== expanded || (status === 'complete' && (!fresh || generation > 0))}
+  >
+    {#snippet actions()}
       {#if big}
         <button
           class="reset"
@@ -308,7 +328,7 @@
           <Maximize2 size={16} />
         </button>
       {/if}
-      {#if !disabled}
+      {#if !disabled && scene !== undefined}
         <button
           class="reset"
           type="button"
@@ -319,149 +339,150 @@
           <RotateCcw size={16} />
         </button>
       {/if}
-    </div>
-  </header>
-  {#if scene?.failed}
-    <p role="status">
-      {scene.failed === 'stage' ? '未能更新交互图' : '这次操作未生效'}，保留上一次可用的画面。
-    </p>
-  {/if}
-  {#if scene?.caption}
-    <p class="caption" role="status">{scene.caption}</p>
-  {/if}
-  {#if scene}
-    <div {@attach (node) => untrack(() => enter(node))}>
-      {#if scene.shapes.length}
-        <button
-          type="button"
-          class="stage"
-          aria-label={label + '，可拖动，方向键移动，回车点选'}
-          {disabled}
-          onpointerdown={down}
-          onpointermove={move}
-          onpointerup={up}
-          onpointercancel={up}
-          onlostpointercapture={() => {
-            pointer = undefined;
-          }}
-          onkeydown={keyboard}
-          onblur={() => {
-            keys = false;
-          }}
-          onclick={(e) => {
-            if (!e.detail) activate({ type: 'tap', ...cursor, dx: 0, dy: 0 });
-          }}
-        >
-          <svg viewBox="0 0 480 300" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-            {#each scene.shapes as shape, i (i)}
-              {#if shape.kind === 'path'}
-                <path d={shape.d} fill={shape.fill} stroke={shape.stroke} stroke-width={shape.width} />
-              {:else if shape.kind === 'oval'}
-                <ellipse
-                  cx={shape.x}
-                  cy={shape.y}
-                  rx={shape.rx}
-                  ry={shape.ry}
-                  fill={shape.fill}
-                  stroke={shape.stroke}
-                  stroke-width={shape.width}
+    {/snippet}
+    {#if scene?.failed}
+      <p role="status">
+        {scene.failed === 'stage' ? '未能更新交互图' : '这次操作未生效'}，保留上一次可用的画面。
+      </p>
+    {/if}
+    {#if scene?.caption}
+      <p class="caption" role="status">{scene.caption}</p>
+    {/if}
+    {#if scene}
+      <div {@attach (node) => untrack(() => enter(node))}>
+        {#if scene.shapes.length}
+          <button
+            type="button"
+            class="stage"
+            aria-label={label + '，可拖动，方向键移动，回车点选'}
+            {disabled}
+            onpointerdown={down}
+            onpointermove={move}
+            onpointerup={up}
+            onpointercancel={up}
+            onlostpointercapture={() => {
+              pointer = undefined;
+            }}
+            onkeydown={keyboard}
+            onblur={() => {
+              keys = false;
+            }}
+            onclick={(e) => {
+              if (!e.detail) activate({ type: 'tap', ...cursor, dx: 0, dy: 0 });
+            }}
+          >
+            <svg viewBox="0 0 480 300" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+              {#each scene.shapes as shape, i (i)}
+                {#if shape.kind === 'path'}
+                  <path d={shape.d} fill={shape.fill} stroke={shape.stroke} stroke-width={shape.width} />
+                {:else if shape.kind === 'oval'}
+                  <ellipse
+                    cx={shape.x}
+                    cy={shape.y}
+                    rx={shape.rx}
+                    ry={shape.ry}
+                    fill={shape.fill}
+                    stroke={shape.stroke}
+                    stroke-width={shape.width}
+                  />
+                {:else if shape.kind === 'rect'}
+                  <rect
+                    x={shape.x}
+                    y={shape.y}
+                    width={shape.w}
+                    height={shape.h}
+                    rx={shape.radius}
+                    fill={shape.fill}
+                    stroke={shape.stroke}
+                    stroke-width={shape.width}
+                  />
+                {:else}
+                  <text
+                    x={shape.x}
+                    y={shape.y}
+                    fill={shape.color}
+                    font-size={shape.size}
+                    dominant-baseline="central"
+                    text-anchor={shape.align}
+                  >
+                    {shape.label}
+                  </text>
+                {/if}
+              {/each}
+              {#if keys}
+                <circle
+                  cx={cursor.x}
+                  cy={cursor.y}
+                  r="7"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  fill="none"
+                  stroke-dasharray="3 2"
                 />
-              {:else if shape.kind === 'rect'}
-                <rect
-                  x={shape.x}
-                  y={shape.y}
-                  width={shape.w}
-                  height={shape.h}
-                  rx={shape.radius}
-                  fill={shape.fill}
-                  stroke={shape.stroke}
-                  stroke-width={shape.width}
-                />
-              {:else}
-                <text
-                  x={shape.x}
-                  y={shape.y}
-                  fill={shape.color}
-                  font-size={shape.size}
-                  dominant-baseline="central"
-                  text-anchor={shape.align}
+              {/if}
+            </svg>
+          </button>
+        {/if}
+        {#if scene.controls.length}
+          <div class="controls">
+            {#each scene.controls as c (c.id)}
+              {#if c.kind === 'button'}
+                <button
+                  type="button"
+                  class="action"
+                  aria-pressed={c.selected}
+                  {disabled}
+                  onclick={() => activate({ type: 'button', id: c.id })}
                 >
-                  {shape.label}
-                </text>
+                  {c.label}
+                </button>
+              {:else}
+                <label>
+                  <span>{c.label}</span>
+                  <input
+                    type="range"
+                    aria-label={c.label}
+                    min={c.min}
+                    max={c.max}
+                    step={c.step}
+                    value={c.value}
+                    {disabled}
+                    oninput={(event) =>
+                      activate({ type: 'slider', id: c.id, value: event.currentTarget.valueAsNumber })}
+                  />
+                  <span>{c.value}</span>
+                </label>
               {/if}
             {/each}
-            {#if keys}
-              <circle
-                cx={cursor.x}
-                cy={cursor.y}
-                r="7"
-                stroke="currentColor"
-                stroke-width="1.5"
-                fill="none"
-                stroke-dasharray="3 2"
-              />
-            {/if}
-          </svg>
-        </button>
-      {/if}
-      {#if scene.controls.length}
-        <div class="controls">
-          {#each scene.controls as c (c.id)}
-            {#if c.kind === 'button'}
-              <button
-                type="button"
-                class="action"
-                aria-pressed={c.selected}
-                {disabled}
-                onclick={() => activate({ type: 'button', id: c.id })}
-              >
-                {c.label}
-              </button>
-            {:else}
-              <label>
-                <span>{c.label}</span>
-                <input
-                  type="range"
-                  aria-label={c.label}
-                  min={c.min}
-                  max={c.max}
-                  step={c.step}
-                  value={c.value}
-                  {disabled}
-                  oninput={(event) =>
-                    activate({ type: 'slider', id: c.id, value: event.currentTarget.valueAsNumber })}
-                />
-                <span>{c.value}</span>
-              </label>
-            {/if}
-          {/each}
-        </div>
-      {/if}
-      {#if scene.metrics.length}
-        <dl>
-          {#each scene.metrics as m}
-            <div class={{ meter: m.ratio !== undefined }}>
-              <dt>{m.label}</dt>
-              <dd>
-                {m.value}
-                {#if m.ratio !== undefined}
-                  <span aria-hidden="true" class="track">
-                    <span style:background={m.color} style:transform={'scaleX(' + m.ratio + ')'}></span>
-                  </span>
-                {/if}
-              </dd>
-            </div>
-          {/each}
-        </dl>
-      {/if}
-    </div>
-  {:else if scene === null}
-    <p role="status">交互图无法运行。可重新运行或请助手简化图形。</p>
-  {:else if disabled}
-    <p>交互已停止</p>
-  {:else}
-    <p role="status">正在绘制…</p>
-  {/if}
+          </div>
+        {/if}
+        {#if scene.metrics.length}
+          <dl>
+            {#each scene.metrics as m}
+              <div class={{ meter: m.ratio !== undefined }}>
+                <dt>{m.label}</dt>
+                <dd>
+                  {m.value}
+                  {#if m.ratio !== undefined}
+                    <span aria-hidden="true" class="track">
+                      <span style:background={m.color} style:transform={'scaleX(' + m.ratio + ')'}
+                      ></span>
+                    </span>
+                  {/if}
+                </dd>
+              </div>
+            {/each}
+          </dl>
+        {/if}
+      </div>
+    {:else if scene === null}
+      <p role="status">交互图无法运行。可重新运行或请助手简化图形。</p>
+    {:else if disabled}
+      <p>交互已停止</p>
+    {:else}
+      <div class="reserve" data-interactive-placeholder="" aria-hidden="true"></div>
+    {/if}
+  </InteractiveLoading>
 {/snippet}
 
 <style>
@@ -483,25 +504,13 @@
     margin: 2px 0 6px;
     text-wrap: pretty;
   }
-  .scene[data-scene-pending='true'] strong::after {
-    content: '';
-    display: inline-block;
-    vertical-align: middle;
-    margin-inline-start: 9px;
-    width: 28px;
-    height: 2px;
-    border-radius: 4px;
-    background: var(--scene-grid);
-  }
-  .scene:not(.still)[data-scene-pending='true'] strong::after {
-    background: linear-gradient(90deg, var(--scene-grid) 20%, var(--scene-blue), var(--scene-grid) 80%)
-      100% center/240% 100%;
-    animation: developing 1.6s ease-in-out infinite;
-  }
-  @keyframes developing {
-    to {
-      background-position: -70% center;
-    }
+  .reserve {
+    width: 100%;
+    max-width: var(--aui-interactive-stage-width, 536px);
+    margin: 4px auto;
+    aspect-ratio: 8 / 5;
+    background: radial-gradient(circle, var(--scene-grid) 0.9px, transparent 1.2px) center / 16px 16px;
+    mask-image: radial-gradient(ellipse, #0009 0%, transparent 75%);
   }
   /* Removing a duration alone leaves transition-property: all, which
      lets an in-flight meter keep moving after playback has been paused. */
@@ -509,17 +518,17 @@
   .still button {
     transition: none;
   }
-  header,
   button,
   .controls,
-  .actions,
   dl,
   label {
     display: flex;
     align-items: center;
   }
   dialog {
-    padding: 20px 24px;
+    --aui-interactive-stage-width: min(100%, 78dvh);
+    padding: 14px;
+    --aui-interactive-surface: transparent;
     border: 0;
     color: inherit;
     background: var(--scene-surface);
@@ -534,17 +543,6 @@
   }
   dialog::backdrop {
     background: #0009;
-  }
-  dialog .stage {
-    max-width: min(100%, 78dvh);
-  }
-  header {
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 15px;
-  }
-  strong {
-    font-weight: 600;
   }
   button {
     font: inherit;
@@ -578,7 +576,7 @@
   .stage {
     margin: 4px auto;
     width: 100%;
-    max-width: 536px;
+    max-width: var(--aui-interactive-stage-width, 536px);
     cursor: grab;
     touch-action: none;
     user-select: none;

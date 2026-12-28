@@ -42,8 +42,8 @@ type Chapter = {
 export const chapters: Record<Topic, Chapter> = {
   start: {
     intro:
-      '当一段回答需要读者改参数、比较数据或选择时段时，用 Interactive UI 把文字和控件放在一起。调高频率，观察两秒内的波形和周期数。',
-    demo: '频率与波形',
+      '模型根据问题选择纯文字、预制组件或交互程序，也可以在一条回答中混合使用。应用决定可用的协议版本、数据和渲染方式。',
+    demo: '预制组件 · 频率与波形',
     terms: [
       [
         'createInteractiveStream(answerId, resources?, version?)',
@@ -79,8 +79,8 @@ export const chapters: Record<Topic, Chapter> = {
   },
   prompt: {
     intro:
-      '由宿主为每轮回答准备资源。切换可用图片，比较实际生成的编写说明，确认模型只看到本轮允许引用的资源名。',
-    demo: '本轮资源',
+      '选择这一轮允许使用的能力，查看实际交给模型的编写说明。启用交互程序后，模型仍可使用预制组件，也可以只用文字回答。',
+    demo: '模型可用的能力',
     terms: [
       [
         'createInteractivePrompt(resources?, version?)',

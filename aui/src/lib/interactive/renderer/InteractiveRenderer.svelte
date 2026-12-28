@@ -92,17 +92,12 @@
             paused={still}
             status={last === i ? $runtime.status : 'complete'}
           />
-        {:else if item.type === 'building'}
-          <div class={{ building: true, still }} role="status">
-            <strong>{item.label}</strong>
-            <span>正在生成交互图…</span>
-          </div>
-        {:else if item.type === 'app'}
+        {:else if item.type === 'building' || item.type === 'app'}
           <ProgramView
             {runtime}
             label={item.label}
-            program={item}
-            {disabled}
+            program={item.type === 'app' ? item : undefined}
+            outcome={$runtime.status}
             {still}
             intro={i >= instance.existing}
           />
@@ -145,7 +140,7 @@
       <div
         {@attach (node) => untrack(() => enter(node, i))}
         data-block={item.type}
-        class={{ panel: item.type !== 'text' && item.type !== 'image' && item.type !== 'notice' }}
+        class={{ panel: !['text', 'image', 'notice', 'building', 'app'].includes(item.type) }}
       >
         {#if renderItem}
           {@render renderItem(item, content)}
@@ -197,36 +192,6 @@
     padding-top: 2px;
     border-start-start-radius: 0;
     border-start-end-radius: 0;
-  }
-  .building {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-    padding-block: 4px 12px;
-    overflow: hidden;
-  }
-  .building span {
-    color: var(--interactive-muted);
-    font-size: 14px;
-  }
-  .building:not(.still)::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    width: 50%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--interactive-ink), transparent);
-    animation: sketch 1.65s ease-in-out infinite;
-  }
-  @keyframes sketch {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(200%);
-    }
   }
   .slider {
     display: block;

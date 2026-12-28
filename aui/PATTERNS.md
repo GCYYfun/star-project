@@ -106,9 +106,18 @@
 | 输入或调整消息 | `ChatComposer` | `ThinkingLevel` 位于右下角，与听写和主操作对齐。听写与语音对话使用独占的 `panel` 插槽。 |
 | 等待执行 | 短暂等待用 `AgentActivity`，单次调用用 `ToolCall`，多步骤用 `TaskPlan` | 展开计划查步骤和调用，展开单个调用看输入和结果。 |
 | 补充信息或决定是否继续 | 追问用 `ChoiceRequest`，读取授权用 `PermissionRequest`，涉及具体修改或发送用 `ActionRequest` | 将文件差异或字段放在确认按钮上方。选择一个选项不能代替授权。 |
+| 等待或操作交互图 | `InteractiveRenderer` 自带 `InteractiveLoading` | 沿整个绘图区域显示等待状态。已有内容保持可操作，绘制完成时轮廓向外扩散一次。 |
 | 阅读和使用结果 | `StreamingMessage` | 引用紧跟回答，代码独立复制。重试只用于允许重新执行的操作。 |
 
 [Claude Code 的交互模式](https://code.claude.com/docs/en/interactive-mode)展示了如何将重复工具调用折叠到一行。[Codex 的审阅流程](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)把变更核对和授权放在执行边界。[Grok 引用文档](https://docs.grok.com/developers/tools/citations)区分回答中的引用与全部检索来源。AUI 的示例用本地数据演示相同的使用环节，具体分组、渲染和动效由 AUI 定义。
+
+### 交互图的等待反馈
+
+收到 `@app` 标题后，先为图形预留位置。[生成等待](http://127.0.0.1:5190/docs/interactive-loading) 复用 [Distortion waves](http://127.0.0.1:5190/distortion-waves) 的边缘光带算法，以较低的亮度沿圆角边界移动。画布仅承载边缘，图形和文字不变形。内容增加时，边界跟随实际高度。第一段就绪即开放操作，后续段继续绘制时保留流光。不要推测完成百分比。
+
+程序闭合且最后一段绘制成功，光圈向外扩散一次，随后只留下静态边界。读数更新、复位和回看不重播。取消、截断和绘制失败会结束流光并给出相应文字。
+
+组件使用与图形相同的强调色。暂停或减少动态时保留静态图形和可读提示。加载[自定义图表](http://127.0.0.1:5190/docs/interactive/custom)时可用行内模式，传入与实际任务对应的 `label`。模块就绪或加载失败后撤下提示。
 
 ## 从权限请求到流式回复
 

@@ -569,10 +569,27 @@ test('offline SDK example replays frames and preserves input without a server', 
   assert.match(await page.locator('pre').innerText(), /3 Hz[\s\S]*6 个/);
   await fits(page);
 
+  // The offline example receives the entire program in one operation. Observe
+  // the worker startup surface before clicking so a fast first paint can't race us.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const area = document.querySelector(
+        '[data-interactive-loading=region] [data-interactive-placeholder]'
+      );
+      if (!area) return;
+      window.loadingHeight = area.getBoundingClientRect().height;
+      observer.disconnect();
+    });
+    observer.observe(document.querySelector('article'), { childList: true, subtree: true });
+  });
   await button(page, '旋转棱柱').click();
   const app = view.locator('[data-program="ready"]');
   const drawing = app.locator('.stage');
   await drawing.waitFor();
+  const height = await page.evaluate(() => window.loadingHeight);
+  assert.ok(height > 100, 'Expected an offline loading surface');
+  assert.equal(await view.locator('[data-interactive-loading]').count(), 0);
+  assert.ok(Math.abs(height - (await drawing.boundingBox()).height) < 2);
   const edge = drawing.locator('path').first();
   const path = await edge.getAttribute('d');
   await drawing.press('ArrowRight');
@@ -735,6 +752,10 @@ test('chat streams a rotatable prism before the explanation finishes', async (t)
   await advanceTo(page, page.getByRole('log'));
   const view = reading(page);
   await advanceTo(page, view.locator('[data-block=building]'));
+  const waiting = view.locator('[data-interactive-loading=region]');
+  assert.equal(await waiting.getByRole('status').innerText(), '正在绘制');
+  const area = await waiting.locator('[data-interactive-placeholder]').boundingBox();
+  assert.ok(area.height > 100);
   assert.equal(await view.locator('[data-program]').count(), 0);
   assert.doesNotMatch(await view.innerText(), /@app|s\.n|orbit/);
 
@@ -743,6 +764,8 @@ test('chat streams a rotatable prism before the explanation finishes', async (t)
   const drawing = app.locator('button.stage');
   const edge = drawing.locator('path').first();
   await drawing.waitFor();
+  assert.equal(await view.locator('[data-interactive-loading]').count(), 0);
+  assert.ok(Math.abs(area.height - (await drawing.boundingBox()).height) < 2);
   const before = await edge.getAttribute('d');
   assert.deepEqual(await app.locator('dd').allInnerTexts(), ['15']);
   await drawing.press('ArrowRight');
@@ -765,9 +788,62 @@ test('chat streams a rotatable prism before the explanation finishes', async (t)
   const copy = await clipboard(page);
   assert.match(copy, /正棱柱[\s\S]*棱数\s+18[\s\S]*每增加/);
   assert.doesNotMatch(copy, /@app|@end|s\.n|orbit/);
+  await button(page, '重新回复').click();
+  await advanceTo(page, waiting);
+  await button(page, '停止回复').click();
+  await page.clock.runFor(10000);
+  assert.equal(await waiting.count(), 0);
+  assert.equal(await view.locator('[data-program]').count(), 0);
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'stopped');
   assert.deepEqual(requests, []);
   await page.setViewportSize(narrow.viewport);
   await fits(page);
+});
+
+test('interactive region tracks drawing commits and confirms only once', async (t) => {
+  const page = await visit(t, { reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    window.pulses = [];
+    document.addEventListener('animationstart', ({ target }) => {
+      if (!target.hasAttribute('data-interactive-ripple')) return;
+      const drawing = target.closest('[data-program]');
+      window.pulses.push([drawing.dataset.sceneStep, drawing.querySelectorAll('dd').length]);
+    });
+  });
+  await page.goto('/chat?demo=geometry');
+  const view = reading(page);
+  const active = view.locator('[data-interactive-region=loading]');
+  const complete = view.locator('[data-interactive-region=complete]');
+  const slider = view.getByRole('slider', { name: '宽度' });
+  await active.getByRole('slider').waitFor();
+  const frame = await active.elementHandle();
+  const rim = active.locator('canvas');
+  const box = await rim.boundingBox();
+  const area = await active.boundingBox();
+  assert.ok(Math.abs(box.width - area.width) < 2 && Math.abs(box.height - area.height) < 2);
+  await slider.press('End');
+  await active.getByText('2', { exact: true }).waitFor();
+  await view.locator('[data-scene-step="2"]').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pulses), []);
+  await complete.locator('dd').getByText('2.40', { exact: true }).waitFor();
+  await page.waitForFunction(() => window.pulses.length === 1);
+  assert.ok(await complete.evaluate((el, previous) => el === previous, frame));
+  assert.ok((await complete.boundingBox()).height > area.height);
+  assert.equal(await view.locator('canvas').count(), 0);
+  await view.locator('[data-interactive-ripple]').waitFor({ state: 'detached' });
+  await slider.press('Home');
+  await button(view, '重置交互图').click();
+  await complete.locator('dd').getByText('1.92', { exact: true }).waitFor();
+  await button(page, '新对话').click();
+  await button(page, '历史对话').click();
+  await page.getByRole('button', { name: /改变长方体/ }).click();
+  await complete.getByRole('slider').waitFor();
+  await button(page, '重新回复').click();
+  await active.getByRole('slider').waitFor();
+  await button(page, '停止回复').click();
+  await view.locator('[data-interactive-region=stopped]').waitFor();
+  assert.equal(await view.locator('canvas, [data-interactive-ripple]').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.pulses), [['3', 3]]);
 });
 
 test('chat extends one geometry scene and isolates stops and retries', async (t) => {
@@ -783,6 +859,9 @@ test('chat extends one geometry scene and isolates stops and retries', async (t)
     await view.locator('[data-program=ready][data-scene-step="' + n + '"]').waitFor();
   };
   await step(1);
+  const loading = app.locator('[data-interactive-loading]');
+  assert.equal(await loading.getAttribute('data-interactive-loading'), 'region');
+  assert.match(await loading.textContent(), /继续绘制中/);
   const paths = stage.locator('path');
   const box = await paths.count();
   assert.ok(box > 0);
@@ -810,6 +889,7 @@ test('chat extends one geometry scene and isolates stops and retries', async (t)
   await step(3);
   assert.equal(await view.getAttribute('data-aui-interactive'), 'streaming');
   assert.equal(await app.getAttribute('data-scene-pending'), 'false');
+  assert.equal(await loading.count(), 0);
   assert.deepEqual(await app.locator('dd').allInnerTexts(), ['2.04', '1.07', '52.36%']);
   assert.equal(await paths.first().getAttribute('d'), rotated);
   assert.ok(await width.evaluate((el) => document.activeElement === el));
@@ -827,6 +907,8 @@ test('chat extends one geometry scene and isolates stops and retries', async (t)
   await app.getByText('2', { exact: true }).waitFor();
   await button(page, '停止回复').click();
   assert.ok(await width.isDisabled());
+  assert.equal(await app.locator('[data-interactive-region=stopped]').count(), 1);
+  assert.equal(await loading.count(), 0);
   const frozen = await view.innerText();
   await page.clock.runFor(13000);
   assert.equal(await view.innerText(), frozen);

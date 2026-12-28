@@ -67,6 +67,8 @@ pnpm --dir aui dev --host 127.0.0.1 --port 5190
 
 #### [Interactive UI](http://127.0.0.1:5190/docs/interactive)
 
+按[预制组件](http://127.0.0.1:5190/docs/interactive/protocol#declarations)、[模型生成](http://127.0.0.1:5190/docs/interactive/prompt)、[自定义模块](http://127.0.0.1:5190/docs/interactive/custom)查找用法。前两项决定模型可以输出什么，第三项决定应用如何展示。自定义模块示例中的采样图只在首次选用时加载，滑块和读数保留默认渲染。复制时保留两个文件的相对位置。
+
 在[回复内容](http://127.0.0.1:5190/agent-messages?component=interactive-renderer)或[渲染器文档](http://127.0.0.1:5190/docs/interactive-renderer)切换时长换算、正方形面积、波形图解、条形比较、比较配图、邀请草稿、旋转棱柱和分段几何。展开“编辑回答内容”可改动本轮声明。搜索 Interactive UI、Intelligent UI 或模块路径可找到同一个渲染器。
 
 从文档点击“在 Chat 中体验”可直接启动所选预设。也可在离线 Chat 的“更多提问 → 交互回答”中选择，或在[交互示例](http://127.0.0.1:5190/examples?demo=geometry)里切换和重新开始。示例链接使用本地消息源，始终加载该预设的初始内容。页脚可调文字速度。
@@ -181,6 +183,7 @@ pnpm add aui@file:../../../aui
 | [PermissionRequest](src/lib/PermissionRequest.svelte) | 传入 `title`、`scope`、`status` 和 `onDecision`。宿主校验 `allow` 或 `deny` 后更新状态。 |
 | [ActionRequest](src/lib/ActionRequest.svelte) | `state` 表示待确认、已提交或已收到回执。通过 `onEdit`、`onDecision` 和 `onCheck` 传回原动作标识。 |
 | [InteractiveRenderer](src/lib/interactive/renderer/InteractiveRenderer.svelte) | 传入本轮 `runtime`，用 `textOptions` 调整正文，用 `onInput` 接收有效选择，`renderItem` 可替换特定展示项。参见 [Interactive UI SDK](INTERACTIVE.md)。 |
+| [InteractiveLoading](src/lib/interactive/renderer/InteractiveLoading.svelte) | 默认包裹交互区域，用 `status` 切换流光与完成反馈。局部导入可用 `variant="inline"`。支持 `heading`、`label`、`actions`、`children`、`speed` 与 `paused`。在[回复内容](http://127.0.0.1:5190/agent-messages?component=interactive-loading)调整外观与播放速度。 |
 | [StreamingMessage](src/lib/StreamingMessage.svelte) | 用 `text` 传入已接收的全部纯文本。`status` 控制回复状态，`speed` 调整新文字的入场速度，`effect` 支持 typewriter、fade、scale、rise、wave。 |
 | [SourceList](src/lib/SourceList.svelte) | `compact` 以行内链接显示引用，`limit` 限制初始条数。 |
 | [CodeResult](src/lib/CodeResult.svelte) | 用 `diff` 区分添加和删除的行，`bind:wrap` 切换自动换行。复制保留原文。 |

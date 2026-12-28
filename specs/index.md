@@ -92,6 +92,8 @@
 | [P-0034 Interactive UI](proposals/P-0034-aui-interactive.md) · accepted | [RFC-AUI-0028 模块边界](domains/aui/rfcs/RFC-0028.md) · accepted | [ADR-AUI-0028 独立入口](domains/aui/adrs/ADR-0028.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B30、A65 · [Interactive UI](../aui/INTERACTIVE.md) |
 | [P-0035 Interactive UI 文档](proposals/P-0035-aui-interactive-docs.md) · accepted | [RFC-AUI-0029 文档分层](domains/aui/rfcs/RFC-0029.md) · accepted | [ADR-AUI-0029 模块目录](domains/aui/adrs/ADR-0029.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B10、B15、B30、A66–A67 |
 | [P-0036 Chat 几何示例](proposals/P-0036-aui-chat-geometry.md) · accepted | [RFC-AUI-0030 程序增量](domains/aui/rfcs/RFC-0030.md) · accepted | [ADR-AUI-0030 本地交互图](domains/aui/adrs/ADR-0030.md) · accepted | [AD-AUI](domains/aui/AD.md) |
+| [P-0037 生成与等待](proposals/P-0037-aui-interactive-loading.md) · accepted | [RFC-AUI-0031 扩展与等待](domains/aui/rfcs/RFC-0031.md) · accepted | [ADR-AUI-0031 宿主视图与等待组件](domains/aui/adrs/ADR-0031.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B20、B23、B30、A70–A71 |
+| [P-0038 交互区域反馈](proposals/P-0038-aui-interactive-region.md) · accepted | [RFC-AUI-0032 区域边界](domains/aui/rfcs/RFC-0032.md) · accepted | [ADR-AUI-0032 等待与完成](domains/aui/adrs/ADR-0032.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B23、B29、A71–A72 |
 | [P-0041 通用 SDD Skill](proposals/P-0041-sdd-workflow.md) · accepted | [RFC-TESTING-0002 工作流复用](domains/testing/rfcs/RFC-0002.md) · accepted | [ADR-TESTING-0002 模式与适配](domains/testing/adrs/ADR-0002.md) · accepted | [AD-TESTING](domains/testing/AD.md) · active，B7–B8、A7–A9 · [项目适配](../devtools/verification/sdd-adapter.md) |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。

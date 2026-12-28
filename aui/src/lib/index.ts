@@ -8,6 +8,10 @@ export {
   default as InteractiveRenderer,
   type InteractiveRendererProps
 } from './interactive/renderer/InteractiveRenderer.svelte';
+export {
+  default as InteractiveLoading,
+  type InteractiveLoadingProps
+} from './interactive/renderer/InteractiveLoading.svelte';
 export { default as ChatComposer, type ChatComposerProps } from './ChatComposer.svelte';
 export { default as CodeResult, type CodeResultProps } from './CodeResult.svelte';
 export { default as SourceList, type SourceItem, type SourceListProps } from './SourceList.svelte';

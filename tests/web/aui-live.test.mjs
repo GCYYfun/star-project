@@ -1402,6 +1402,13 @@ test('scene stages are bounded append-only deltas across arbitrary splits', asyn
     ['app', 'notice']
   );
   assert.equal(partial.items[0].pending, false);
+  assert.equal(partial.items[0].incomplete, true);
+  const interrupted = compile(['@app 蓝点\n' + firstLayer + '@say 稍后补充读数。\n']);
+  assert.deepEqual(
+    interrupted.items.map((b) => b.type),
+    ['app', 'text', 'notice']
+  );
+  assert.equal(interrupted.items[0].incomplete, true);
   assert.equal(partial.items[0].source, firstLayer.split('@show')[0]);
   for (const tail of ['@show 空段\n', 'x'.repeat(16384) + '\n@show 过长\n', 'x();\n@show\n'.repeat(7)]) {
     const result = compile(['@app 蓝点\n' + firstLayer + tail + '@end\n后文']);
@@ -1536,6 +1543,8 @@ test('live scene upgrades preserve manual input, motion and the last good frame'
   await dialog.getByText(/保留上一次/).waitFor();
   assert.equal(await ready.getAttribute('data-scene-step'), '2');
   assert.equal(await ready.getAttribute('data-scene-fault'), 'true');
+  assert.equal(await dialog.locator('[data-interactive-region=error]').count(), 1);
+  assert.equal(await ready.locator('[data-interactive-loading], [data-interactive-ripple]').count(), 0);
   await button(dialog, '右移').click();
   await dialog.getByText('120', { exact: true }).waitFor();
   await button(dialog, '退出放大').click();

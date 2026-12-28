@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { interactivePresets } from '../interactive/catalog.js';
+  import { interactivePresets, loadingVariants } from '../interactive/catalog.js';
   import { configuredExample } from '../../agentOptions.js';
   import ReferenceHeader from '../ReferenceHeader.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -31,6 +31,12 @@
           interactivePresets[0][0])
       : undefined
   );
+  const loading = $derived(
+    entry.name === 'InteractiveLoading'
+      ? (loadingVariants.find(([id]) => id === url.searchParams.get('preset'))?.[0] ?? 'region')
+      : undefined
+  );
+  const initial = $derived(preset ?? loading);
   function selectPreset(value: string) {
     const next = new URL(url.href);
     next.searchParams.set('preset', value);
@@ -47,15 +53,15 @@
     parent={category && { href: '/docs?group=' + entry.group, label: category.title }}
     {sections}
   />
-  {#if preset}
-    <ExamplePanel {entry} Example={data.Example} initial={preset}>
+  {#if initial}
+    <ExamplePanel {entry} Example={data.Example} {initial}>
       {#snippet heading()}
         <select
-          aria-label="回答示例"
-          value={preset}
+          aria-label={loading ? '展示位置' : '回答示例'}
+          value={initial}
           onchange={(e) => selectPreset(e.currentTarget.value)}
         >
-          {#each interactivePresets as [id, label]}
+          {#each loading ? loadingVariants : interactivePresets as [id, label]}
             <option value={id}>{label}</option>
           {/each}
         </select>
@@ -64,7 +70,7 @@
   {:else}
     <ExamplePanel {entry} Example={data.Example} />
   {/if}
-  <RelatedLinks title="相关示例" links={relatedExamples(entry, preset)} />
+  <RelatedLinks title="相关示例" links={relatedExamples(entry, preset, loading)} />
   {#if entry.name === 'XingLingAvatar'}<XingLingDesign />{/if}
   <section id="usage">
     <h2>用法</h2>
@@ -78,7 +84,13 @@
       <p class="note">
         用 <code>textOptions</code> 设置<a href="/docs/streaming-message">正文动效</a>，用
         <code>--aui-interactive-accent</code>
-        和 <code>--aui-interactive-surface</code> 调整强调色与底色。通过 <code>renderItem</code> 替换特定类型的展示，其他类型调用默认片段。
+        和 <code>--aui-interactive-surface</code> 调整强调色与底色。通过 <code>renderItem</code>
+        <a href="/docs/interactive/custom">按需加载自定义模块</a>，其他类型沿用默认视图。
+      </p>
+      <p class="note">
+        模型可使用 <a href="/docs/interactive/protocol#declarations">预制组件</a> 或
+        <a href="/docs/interactive/prompt">生成交互程序</a>。收到程序标题后，
+        <a href="/docs/interactive-loading">InteractiveLoading</a> 会自动提示绘制状态。
       </p>
       <p class="note">
         <code>onInput</code> 通知用户的本地选择。要在其他组件里显示计算结果，可<a
@@ -100,6 +112,18 @@
           请将 <code>/dunes.svg</code> 和 <code>/mountains.svg</code> 换为应用已授权的图片地址。
         </p>
       {/if}
+    {/if}
+    {#if loading}
+      <p class="note">
+        <a href="/docs/interactive-renderer?preset=geometry">InteractiveRenderer</a>
+        会预留首帧位置，流光沿整个区域移动，已画出的内容可以直接操作。
+        <a href="/distortion-waves">Distortion waves</a> 的边缘光带会跟随区域大小变化。 最后一段绘制成功后，光圈向外扩散一次。停止或失败时只更新文字。
+      </p>
+      <p class="note">
+        自行接入时，保持组件挂载，用 <code>status</code> 更新状态。可用
+        <code>--aui-interactive-accent</code> 设置强调色。按需加载
+        <a href="/docs/interactive/custom">自定义模块</a> 时，也可以用行内模式。
+      </p>
     {/if}
     {#if entry.name === 'ChatComposer'}
       <h3>附件预览</h3>
@@ -141,7 +165,7 @@
         示例链接指向本站，接入时请替换为应用核准的来源地址。
       </p>{/if}
     <CodeBlock
-      code={preset ? configuredExample(data.code, { initial: preset }) : data.code}
+      code={initial ? configuredExample(data.code, { initial }) : data.code}
       title={entry.name + '.svelte'}
     />
   </section>

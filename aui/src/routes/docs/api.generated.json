@@ -6,6 +6,16 @@
     "onInput?": "(event: UIInput) => void",
     "renderItem?": "Snippet<[Readonly<UIItem>, Snippet]>"
   },
+  "InteractiveLoading": {
+    "variant?": "'region' | 'inline'",
+    "status?": "'loading' | 'complete' | 'stopped' | 'error'",
+    "heading?": "string",
+    "label?": "string",
+    "actions?": "Snippet",
+    "children?": "Snippet",
+    "paused?": "boolean",
+    "speed?": "number"
+  },
   "ChatComposer": {
     "value?": "string",
     "reasoning?": "ReasoningLevel",
@@ -155,8 +165,8 @@
     "children?": "Snippet<[AgentPhase]>"
   },
   "BorderBeamDemo": {
-    "size?": "BorderBeamSize",
     "style?": "string",
+    "size?": "BorderBeamSize",
     "look?": "BorderBeamLook",
     "colorVariant?": "BorderBeamColorVariant",
     "strength?": "number",
@@ -193,9 +203,9 @@
     "onDeactivate?": "() => void"
   },
   "ThinkingOrbLabel": {
+    "color?": "string",
     "speed?": "number",
     "state?": "OrbState",
-    "color?": "string",
     "paused?": "boolean",
     "gravity?": "boolean | GravityOptions",
     "dots?": "number",
@@ -398,11 +408,11 @@
     "stream?": "MediaStream | null"
   },
   "VoiceRing": {
+    "style?": "string",
+    "color?": "string",
     "speed?": "number",
     "size?": "number",
     "state?": "VoiceOrbState",
-    "style?": "string",
-    "color?": "string",
     "paused?": "boolean",
     "dots?": "number",
     "dotSize?": "number",

@@ -83,7 +83,8 @@ export class SessionState {
           label: block.type === 'stage' ? block.label : prior!.label,
           source,
           steps,
-          pending: block.type === 'stage'
+          pending: block.type === 'stage',
+          ...(block.type === 'notice' ? { incomplete: true } : {})
         };
         const position = prior ? slot : this.#blocks.length;
         this.#blocks[position] = app;

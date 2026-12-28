@@ -1,7 +1,7 @@
 import { avatarSeriesLabels, families } from '../catalog.js';
 import { familyHref, type DocName, type Doc } from './registry.js';
 import { scenes } from '../chat/scenes.js';
-import type { InteractivePreset } from './interactive/catalog.js';
+import type { InteractivePreset, loadingVariants } from './interactive/catalog.js';
 import api from './api.generated.json';
 
 type API = typeof api;
@@ -136,6 +136,16 @@ const notes = {
     textOptions: '传给正文的 StreamingMessage 配置，默认使用 fade。正文、状态和暂停由渲染器管理',
     onInput: '滑块或时段的值有效改变后通知宿主，携带 answerId、revision、id、value。重放时不触发',
     renderItem: '接收只读展示项和默认渲染片段。可按 item.type 替换部分视图，其他项调用默认片段'
+  },
+  InteractiveLoading: {
+    variant: 'region 让流光贴合内容边界（默认）。inline 适用于局部模块加载',
+    status: 'loading、complete、stopped 或 error。仅从 loading 进入 complete 时向外扩散一次',
+    heading: '区域标题，跟随内容显示',
+    children: '区域中已可用的内容。尺寸改变时轮廓自动跟随，控件始终可操作',
+    actions: '标题右侧的操作，如放大或重置',
+    label: '覆盖当前状态的文字，供用户和屏幕阅读器识别',
+    paused: '暂停流光并关闭完成光圈。省略时跟随系统减少动态偏好',
+    speed: '动效速度倍率，默认 1。设为 0 时静止，不影响内容到达时间'
   },
   StreamingMessage: {
     text: '已经收到的全部文本，保留换行和空格',
@@ -715,13 +725,20 @@ export function fieldsFor(name: DocName) {
   }));
 }
 
-export function relatedExamples(entry: Doc, preset?: InteractivePreset) {
+export function relatedExamples(
+  entry: Doc,
+  preset?: InteractivePreset,
+  loading?: (typeof loadingVariants)[number][0]
+) {
   const scene = families.find((item) => item.slug === entry.demo);
+  const initial = preset ?? loading;
   const links: { href: string; label: string }[] = [];
   if (scene)
     links.push({
       label: scene.name + (entry.series ? ' · ' + avatarSeriesLabels[entry.series] : ''),
-      href: familyHref(scene, entry) + (preset && preset !== 'minutes' ? '&preset=' + preset : '')
+      href:
+        familyHref(scene, entry) +
+        (initial && initial !== 'minutes' && initial !== 'region' ? '&preset=' + initial : '')
     });
   if (entry.name === 'ChatComposer')
     links.push(
@@ -731,7 +748,13 @@ export function relatedExamples(entry: Doc, preset?: InteractivePreset) {
   if (preset)
     links.push(
       { label: 'Interactive UI SDK', href: '/docs/interactive' },
+      { label: '自定义模块', href: '/docs/interactive/custom' },
       { label: scenes[preset].title, href: '/examples?demo=' + preset }
+    );
+  if (entry.name === 'InteractiveLoading')
+    links.push(
+      { label: '交互回答', href: '/docs/interactive-renderer?preset=prism' },
+      { label: '分段几何', href: '/chat?demo=geometry' }
     );
   const chat = preset ?? entry.chat;
   if (chat)

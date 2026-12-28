@@ -7,6 +7,7 @@
   import RelatedLinks from '../ui/RelatedLinks.svelte';
   import ExamplePanel from './ExamplePanel.svelte';
   import Preview from './Preview.svelte';
+  import { interactiveGuides } from './interactive/catalog.js';
   import { categories, searchComponents, normalize } from './registry.js';
 
   const group = $derived(categories.find((g) => g.id === page.url.searchParams.get('group')));
@@ -70,11 +71,7 @@
       {#if section.items.some((c) => c.name === 'InteractiveRenderer')}
         <RelatedLinks
           title="交互回答"
-          links={[
-            { href: '/docs/interactive', label: 'Interactive UI SDK' },
-            { href: '/examples?demo=visual', label: '波形图解' },
-            { href: '/examples?demo=schedule', label: '邀请草稿' }
-          ]}
+          links={[{ href: '/docs/interactive', label: 'Interactive UI SDK' }, ...interactiveGuides]}
         />
       {/if}
     </section>

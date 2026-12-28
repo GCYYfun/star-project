@@ -4,7 +4,7 @@
 
   import { onMount, type Snippet } from 'svelte';
   import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
-  import { interactiveModules, moduleHref } from '../docs/interactive/catalog.js';
+  import { interactiveNav, moduleHref } from '../docs/interactive/catalog.js';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -102,11 +102,8 @@
         </a>
         {#if sdk}
           <div class="items">
-            {#each interactiveModules as item}
-              <a
-                href={moduleHref(item.id)}
-                aria-current={selected === moduleHref(item.id) ? 'page' : undefined}
-              >
+            {#each interactiveNav as item}
+              <a href={item.href} aria-current={selected === item.href ? 'page' : undefined}>
                 {item.title}
               </a>
             {/each}
@@ -149,8 +146,8 @@
         {:else}
           <option value="/docs">组件总览 · {components.length}</option>
           <optgroup label="Interactive UI">
-            {#each interactiveModules as item}
-              <option value={moduleHref(item.id)}>{item.title}</option>
+            {#each interactiveNav as item}
+              <option value={item.href}>{item.title}</option>
             {/each}
           </optgroup>
           {#each sections as section}

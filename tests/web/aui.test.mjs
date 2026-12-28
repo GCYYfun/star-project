@@ -2183,6 +2183,163 @@ test('interactive documentation maps package exports to reachable examples', asy
   }
 });
 
+test('interactive guides distinguish model output and lazy host views', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce', viewport: { width: 360, height: 820 } });
+  const ready = () => page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  const preview = page.locator('#preview');
+  await page.goto('/docs/interactive');
+  await ready();
+  const guides = page.getByRole('navigation', { name: '生成与扩展' });
+  const link = (name) => guides.getByRole('link', { name });
+  assert.equal(await link(/预制组件/).getAttribute('href'), '/docs/interactive/protocol#declarations');
+  assert.equal(await link(/自定义模块/).getAttribute('href'), '/docs/interactive/custom');
+  await link(/模型生成/).click();
+  const version = preview.getByRole('combobox', { name: '协议版本' });
+  const instructions = preview.getByLabel('生成的模型提示');
+  for (const value of ['aui/1', 'aui/2', 'aui/3', 'aui/4']) {
+    await version.selectOption(value);
+    const prompt = await instructions.textContent();
+    assert.match(prompt, /@ui /);
+    assert.equal(prompt.includes('@app '), value === 'aui/3' || value === 'aui/4');
+    assert.equal(prompt.includes('@show'), value === 'aui/4');
+  }
+  await page.getByRole('combobox', { name: '组件分类' }).selectOption('/docs/interactive/custom');
+  await page.getByRole('heading', { name: '自定义模块', level: 1 }).waitFor();
+  const source = page.locator('article pre code');
+  const code = await source.allInnerTexts();
+  assert.equal(code.length, 2);
+  for (const snippet of code) {
+    compile(snippet, { filename: 'View.svelte' });
+    assert.doesNotMatch(snippet, /#lib/);
+  }
+  assert.match(code[0], /import\('\.\/SamplePlot\.svelte'\)/);
+  const slider = preview.getByRole('slider', { name: '频率' });
+  const choice = preview.getByRole('combobox', { name: '图表样式' });
+  const curve = preview.locator('path.curve');
+  const chart = preview.getByRole('img', { name: /采样图/ });
+  const sample = () => choice.selectOption({ label: '自定义模块 · 采样图' });
+  await slider.press('ArrowRight');
+  const original = await curve.getAttribute('d');
+  const reading = preview.locator('output');
+  const top = (await reading.boundingBox()).y;
+  // Hold the first module request until we have operated the existing slider.
+  const gate = Promise.withResolvers();
+  let imports = 0;
+  await page.route('**/*.js', async (route) => {
+    imports++;
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await sample();
+    await preview.locator('[data-interactive-loading=inline]').waitFor();
+    assert.ok(Math.abs((await reading.boundingBox()).y - top) < 2);
+    await slider.press('ArrowRight');
+    assert.equal(await preview.locator('output').innerText(), '8 个');
+  } finally {
+    gate.resolve();
+  }
+  await chart.waitFor();
+  assert.ok(imports > 0);
+  const count = imports;
+  assert.ok(Math.abs((await reading.boundingBox()).y - top) < 2);
+  const drawing = await chart.innerHTML();
+  await slider.press('ArrowLeft');
+  assert.notEqual(await chart.innerHTML(), drawing);
+  assert.equal(await preview.locator('output').innerText(), '6 个');
+  assert.ok(await slider.evaluate((node) => node === document.activeElement));
+  await choice.selectOption({ index: 0 });
+  assert.equal(await curve.getAttribute('d'), original);
+  await sample();
+  await chart.waitFor();
+  assert.equal(imports, count);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.unroute('**/*.js');
+
+  // A failed local module must leave a functional default plot.
+  await page.reload();
+  await ready();
+  await page.route('**/*.js', (route) => route.abort());
+  await sample();
+  await preview.getByText(/采样图加载失败/).waitFor();
+  assert.equal(await chart.count(), 0);
+  assert.equal(await preview.locator('[data-interactive-loading]').count(), 0);
+  await slider.press('ArrowRight');
+  assert.equal(await curve.getAttribute('d'), original);
+  assert.equal(await preview.locator('output').innerText(), '6 个');
+});
+
+test('interactive loading follows motion preferences and presentation', async (t) => {
+  const page = await visit(t, { reducedMotion: 'reduce' });
+  await page.goto('/docs/interactive-loading');
+  await button(page, '播放动效').waitFor();
+  const preview = page.locator('#preview');
+  const canvas = preview.locator('canvas');
+  const sample = () => canvas.evaluate((c) => c.toDataURL());
+  const ready = () =>
+    page.waitForFunction(() => {
+      const c = document.querySelector('#preview canvas');
+      const pixels = c?.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+      return pixels?.some((channel, i) => i % 4 === 3 && channel > 72 && pixels[i - 2] > 60);
+    });
+  await ready();
+  const paused = await sample();
+  await wait(130);
+  assert.equal(await sample(), paused);
+  assert.equal(await preview.getByRole('status', { name: '', exact: true }).innerText(), '正在生成');
+  const region = preview.locator('[data-interactive-region]');
+  const before = (await region.boundingBox()).height;
+  await button(preview, '补充图表').click();
+  await page.waitForFunction((h) => {
+    const c = document.querySelector('#preview canvas');
+    const box = c.parentElement.getBoundingClientRect();
+    return (
+      box.height > h + 80 && Math.abs(c.height - box.height) < 2 && Math.abs(c.width - box.width) < 2
+    );
+  }, before);
+  await preview.getByRole('slider', { name: '每天阅读' }).press('End');
+  assert.equal(await preview.locator('output').innerText(), '60 页');
+  await button(preview, '完成绘制').click();
+  assert.equal(await preview.getByRole('status', { name: '', exact: true }).innerText(), '已完成');
+  assert.equal(await preview.locator('canvas, [data-interactive-ripple]').count(), 0);
+  await button(preview, '重新生成').click();
+  await ready();
+  await button(page, '播放动效').click();
+  await page.waitForFunction(
+    (last) => document.querySelector('#preview canvas').toDataURL() !== last,
+    paused
+  );
+  await button(page, '暂停动效').click();
+  const still = await sample();
+  await wait(130);
+  assert.equal(await sample(), still);
+  await button(page, '切换到浅色').click();
+  await page.waitForFunction(
+    (last) => document.querySelector('#preview canvas').toDataURL() !== last,
+    still
+  );
+  await ready();
+  await page.setViewportSize({ width: 320, height: 730 });
+  for (const [mode, text] of [
+    ['inline', '正在加载图表'],
+    ['region', '正在生成']
+  ]) {
+    await preview.getByRole('combobox', { name: '展示位置' }).selectOption(mode);
+    await preview.locator('[data-interactive-loading=' + mode + ']').waitFor();
+    if (mode === 'region') await ready();
+    else assert.equal(await canvas.count(), 0);
+    assert.equal(
+      await preview
+        .getByRole('status', { name: '', exact: true })
+        .textContent()
+        .then((s) => s.trim()),
+      text
+    );
+    assert.ok((await page.locator('#usage pre code').innerText()).includes("initial = '" + mode + "'"));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+});
+
 test('interactive documentation runs local streams and state examples', async (t) => {
   const page = await visit(t, { reducedMotion: 'reduce' });
   const requests = [];
@@ -4204,7 +4361,10 @@ test('agent catalog follows conversation roles and composer intent', async (t) =
       ['对话输入', ['ChatComposer', 'Dictation', 'VoiceMode']],
       ['执行进度', ['AgentActivity', 'TaskPlan', 'ToolCall']],
       ['提问与确认', ['ChoiceRequest', 'PermissionRequest', 'ActionRequest']],
-      ['回复内容', ['InteractiveRenderer', 'StreamingMessage', 'SourceList', 'CodeResult']]
+      [
+        '回复内容',
+        ['InteractiveRenderer', 'InteractiveLoading', 'StreamingMessage', 'SourceList', 'CodeResult']
+      ]
     ]
   );
   assert.ok(

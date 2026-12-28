@@ -113,13 +113,23 @@ const entries = {
     ...role('results'),
     label: '交互回答',
     description:
-      'Interactive UI 将文字、图表和控件放在同一条回答中。调节参数或改选时段，相关读数和详情会同步更新。',
+      'Interactive UI 支持预制组件、模型生成的绘图程序和应用自定义的 Svelte 视图。切换示例可查看对应的声明或程序。',
     keywords: [
       'Interactive UI',
       'Intelligent UI',
       '交互式回答',
       '图文回答',
+      '自定义模块',
+      '模块加载',
+      '按需加载',
+      'renderItem',
+      '预制组件',
+      '模型生成',
+      '@app',
+      '@ui',
       ...interactivePresets.map(([, label]) => label),
+      '模型提示',
+      '回答协议',
       'StreamingCompiler',
       'InteractiveRuntime',
       'createInteractiveStream',
@@ -135,6 +145,14 @@ const entries = {
       ...interactiveModules.flatMap((item) => [item.path, item.title])
     ],
     chat: 'visual'
+  },
+  InteractiveLoading: {
+    ...role('results'),
+    label: '生成等待',
+    description:
+      '流光沿正在生成的区域移动，内容增长时边界随之扩展。点“补充图表”再点“完成绘制”，观察向外淡出的光圈。',
+    keywords: ['等待动效', '加载动效', '交互图等待', 'loading'],
+    chat: 'prism'
   },
   StreamingMessage: {
     ...role('results'),

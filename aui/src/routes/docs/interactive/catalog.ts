@@ -9,15 +9,15 @@ export const interactiveModules = [
   },
   {
     id: 'protocol',
-    title: '回答协议',
+    title: '预制组件与协议',
     path: 'aui/interactive/protocol',
     description: '选定版本，约定控件、资源引用和增量帧的格式。'
   },
   {
     id: 'prompt',
-    title: '模型提示',
+    title: '模型生成与提示',
     path: 'aui/interactive/prompt',
-    description: '根据本轮可用的资源生成模型编写说明。'
+    description: '对比各版本的模型提示，选用预制组件或生成绘图程序。'
   },
   {
     id: 'compiler',
@@ -60,6 +60,11 @@ export const interactivePresets = [
   ['prism', '旋转棱柱'],
   ['geometry', '分段几何']
 ] as const;
+export const loadingVariants = [
+  ['region', '交互区域'],
+  ['inline', '行内']
+] as const;
+
 export type InteractivePreset = (typeof interactivePresets)[number][0];
 
 export type InteractiveModule = (typeof interactiveModules)[number];
@@ -68,3 +73,31 @@ export function moduleHref(id: InteractiveModule['id']) {
   if (id === 'renderer') return '/docs/interactive-renderer';
   return id === 'start' ? '/docs/interactive' : '/docs/interactive/' + id;
 }
+
+// Recipes and component references are navigation destinations, not new SDK exports.
+export const interactiveNav = [
+  ...interactiveModules.map(({ id, title }) => ({ href: moduleHref(id), title })),
+  { href: '/docs/interactive/custom', title: '自定义模块' },
+  { href: '/docs/interactive-loading', title: '生成等待' }
+];
+
+export const interactiveGuides = [
+  {
+    label: '预制组件',
+    href: moduleHref('protocol') + '#declarations',
+    api: '@ui',
+    description: '用滑块、图表、读数等已有控件组合回答。'
+  },
+  {
+    label: '模型生成',
+    href: moduleHref('prompt'),
+    api: '@app',
+    description: '让模型按问题编写可拖动、可分段绘制的交互图。'
+  },
+  {
+    label: '自定义模块',
+    href: '/docs/interactive/custom',
+    api: 'renderItem',
+    description: '由应用按需加载自己的 Svelte 组件，替换指定视图。'
+  }
+];

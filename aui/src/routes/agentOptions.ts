@@ -1,4 +1,4 @@
-import { interactivePresets } from './docs/interactive/catalog.js';
+import { interactivePresets, loadingVariants } from './docs/interactive/catalog.js';
 import type { ComponentProps } from 'svelte';
 import type { AgentName, Doc } from './docs/registry.js';
 import { loadExample, exampleCode } from './docs/examples.js';
@@ -7,6 +7,7 @@ import { loadExample, exampleCode } from './docs/examples.js';
 // importing any Svelte module on the home page.
 type Examples = {
   InteractiveRenderer: typeof import('./docs/examples/InteractiveRenderer.svelte').default;
+  InteractiveLoading: typeof import('./docs/examples/InteractiveLoading.svelte').default;
   ChatComposer: typeof import('./docs/examples/ChatComposer.svelte').default;
   Dictation: typeof import('./docs/examples/Dictation.svelte').default;
   VoiceMode: typeof import('./docs/examples/VoiceMode.svelte').default;
@@ -36,6 +37,10 @@ const controls: Controls = {
   InteractiveRenderer: {
     label: '示例',
     items: interactivePresets.map(([id, label]) => [id, label])
+  },
+  InteractiveLoading: {
+    label: '展示位置',
+    items: loadingVariants.map(([id, label]) => [id, label])
   },
   ChatComposer: {
     label: '输入状态',

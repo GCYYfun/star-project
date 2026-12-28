@@ -345,3 +345,18 @@ tests = ["tests/web/aui-interactive.test.mjs::interactive chat shortcuts match t
 method = "从更多提问和交互示例进入分段几何。逐段检查控件、投影视角、读数、停止、切回与重试。"
 requirements = ["P-0036/R1", "P-0036/R2"]
 tests = ["tests/web/aui-interactive.test.mjs::chat extends one geometry scene and isolates stops and retries"]
+
+[A70]
+method = "依次浏览生成方式，切换提示版本，拦截自定义图表的动态导入，验证加载前后同一控件生效、失败回退和复制的模块。"
+requirements = ["P-0037/R1"]
+tests = ["tests/web/aui.test.mjs::interactive guides distinguish model output and lazy host views"]
+
+[A71]
+method = "检查区域和行内等待的呈现、减弱动态与恢复，分段操作图形并验证停止、完成时等待反馈消失。"
+requirements = ["P-0037/R2"]
+tests = ["tests/web/aui.test.mjs::interactive loading follows motion preferences and presentation", "tests/web/aui-interactive.test.mjs::chat streams a rotatable prism before the explanation finishes", "tests/web/aui-interactive.test.mjs::chat extends one geometry scene and isolates stops and retries"]
+
+[A72]
+method = "在实际逐段绘制和独立组件中对比边界与区域尺寸，观察已交付图形、活动轮廓、单次波纹、手动输入和异常结束。"
+requirements = ["P-0038/R1", "P-0038/R2"]
+tests = ["tests/web/aui-interactive.test.mjs::interactive region tracks drawing commits and confirms only once", "tests/web/aui.test.mjs::interactive loading follows motion preferences and presentation", "tests/web/aui-live.test.mjs::live scene upgrades preserve manual input, motion and the last good frame"]

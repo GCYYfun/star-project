@@ -21,6 +21,41 @@ Chat 中的[旋转棱柱](http://127.0.0.1:5190/chat?demo=prism)在 `aui/3` 的 
 
 **升级须同步改动使用方。** 已移除 `aui/answer`、`aui/answer/view` 和包根的旧 SDK 导出。编译器、运行时、渲染器以及工具函数请直接按表更新。开发宿主与 Chat 一起升级到 `/__aui/interactive`，主题色变量使用 `--aui-interactive-accent` 和 `--aui-interactive-surface`。SWP 工具仍名为 `assistant.answer`，线上帧沿用 `answerId` 和原有四个版本。更新后刷新页面，未保存的内存选择不会跨刷新恢复。
 
+## 选择回答内容和展示方式
+
+在真实问答中，应用先约定本轮版本和资源，用 `createInteractivePrompt(resources, version)` 提供编写规范。模型根据问题选择正文、预制声明或交互程序，版本允许时可以混合使用。文档中的本地演示使用固定输入。
+
+| 目的 | 入口 | 什么时候可见 |
+| --- | --- | --- |
+| [组合预制组件](http://127.0.0.1:5190/docs/interactive/protocol#declarations) | `@ui` | 每条完整声明通过校验后显示。滑块、读数、曲线、图片、候选时段和详情从第一版开始提供，第二版加入条形图。 |
+| [让模型编写交互图](http://127.0.0.1:5190/docs/interactive/prompt) | `@app` | 第三版在 `@end` 后运行，第四版还可以在 `@show` 处逐段交付。 |
+| [按需加载自定义模块](http://127.0.0.1:5190/docs/interactive/custom) | `renderItem(item, fallback)` | 应用为已校验的类型选择本地模块。例如仅为 `plot` 使用采样图，其他项及加载失败的项调用 `fallback()`。 |
+
+自定义模块属于应用的 Svelte 渲染层。应用固定 `import()` 的路径，按需加载后把当前展示项交给组件。输入和文字投影仍由本轮运行时维护。不要根据模型内容导入文件。隔离程序没有模块加载能力。
+
+### 等待首帧和后续段
+
+收到 `@app` 标题后，`InteractiveRenderer` 在原位预留首帧。图形、控件和读数逐段出现，流光沿整个区域移动，已绘制的内容可以立即操作。等待提示不计入首段正文。用 `--aui-interactive-accent` 设置强调色，`--aui-interactive-surface` 设置背景，`--aui-interactive-stage-width` 限制图形和占位的最大宽度。
+
+只有程序正常闭合且最后一段画面已绘制，区域才显示“已完成”并向外扩散一圈柔光。后续讲解可继续到达。复位、回到历史或恢复播放时都不会再次扩散。停止或失败时保留相应提示。若 `@show` 后的程序被截断，快照中已交付的 `ProgramItem` 会标记 `incomplete: true`，即使有 `@say` 讲解穿插也能识别。该标记只用于本地快照。
+
+从包根导入 [InteractiveLoading](http://127.0.0.1:5190/docs/interactive-loading) 和 `InteractiveLoadingProps`，可以为自己的交互内容使用同样的边界。默认的 `region` 模式以 `children` 决定高度，右侧操作通过 `actions` 插入。保持组件挂载，在内容真正可用时将 `status` 从 `loading` 改为 `complete`。取消或失败时传入 `stopped` 或 `error`。
+
+```svelte
+<script lang="ts">
+  import { InteractiveLoading, type InteractiveLoadingProps } from 'aui';
+  import type { Snippet } from 'svelte';
+
+  let { status, children }: { status: InteractiveLoadingProps['status']; children: Snippet } = $props();
+</script>
+
+<InteractiveLoading heading="本周阅读计划" {status}>
+  {@render children()}
+</InteractiveLoading>
+```
+
+局部导入可用 `<InteractiveLoading variant="inline" label="正在加载图表" />`，就绪或失败后撤下。两种模式都支持 `speed` 和 `paused`。暂停及系统减少动态时仍显示文字和静态边界。
+
 ## 最小接入
 
 ```svelte

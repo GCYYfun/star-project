@@ -103,7 +103,14 @@
         <a href="/docs/interactive-renderer">
           InteractiveRenderer
         </a>。从接收文字增量到展示可操作的图表，参见
-        <a href="/docs/interactive">Interactive UI 接入指南</a>。
+        <a href="/docs/interactive">Interactive UI 接入指南</a>。 模型可以组合<a
+          href="/docs/interactive/protocol#declarations"
+        >
+          预制组件
+        </a>或
+        <a href="/docs/interactive/prompt">生成交互程序</a>。应用可<a href="/docs/interactive/custom">
+          按需加载自定义模块
+        </a>。 绘图过程中，<a href="/docs/interactive-loading">InteractiveLoading</a> 会提示当前状态。
       </dd>
     </dl>
     <p>

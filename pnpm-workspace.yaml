@@ -1,0 +1,8 @@
+packages:
+  - packages/star-world-protocol/typescript
+  - apps/star-game/web
+  - apps/star-link/web
+  - apps/star-link/typescript
+
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,72 @@
+[project]
+name = "star-space"
+version = "0.1.0"
+description = "Star Space development workspace"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "star-model>=0.1,<0.2",
+    "star-world-protocol>=0.1,<0.2",
+    "star-agent>=0.1,<0.2",
+    "star-gateway>=0.1,<0.2",
+    "star-game[harbor,node]>=0.1,<0.2",
+    "star-launcher>=0.1,<0.2",
+    "star-link>=0.1,<0.2",
+    "aiohttp>=3.12,<4",
+    "pydantic>=2.12,<3",
+    "yarl>=1.17,<2",
+]
+
+[dependency-groups]
+dev = [
+    "star-world>=0.1,<0.2",
+    "star-observability>=0.1,<0.2",
+    "star-verification>=0.1,<0.2",
+    "star-benchmarks>=0.1,<0.2",
+    "pytest>=8.4,<10",
+    "pytest-asyncio>=1,<2",
+    "ruff>=0.15,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "packages/star-model",
+    "packages/star-world-protocol",
+    "packages/star-world",
+    "packages/star-agent",
+    "apps/star-gateway",
+    "apps/star-game",
+    "apps/star-link",
+    "devtools/launcher",
+    "devtools/observability",
+    "devtools/verification",
+    "benchmarks",
+]
+
+[tool.uv.sources]
+star-model = { workspace = true }
+star-world-protocol = { workspace = true }
+star-world = { workspace = true }
+star-agent = { workspace = true }
+star-gateway = { workspace = true }
+star-game = { workspace = true }
+star-link = { workspace = true }
+star-launcher = { workspace = true }
+star-observability = { workspace = true }
+star-verification = { workspace = true }
+star-benchmarks = { workspace = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "--import-mode=importlib"
+testpaths = ["tests", "packages/*/tests", "apps/*/tests", "devtools/*/tests", "benchmarks/tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "ASYNC"]

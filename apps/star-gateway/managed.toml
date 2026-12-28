@@ -1,0 +1,30 @@
+# Standalone loopback example. Each secret comes from the launcher.
+http = 8721
+websocket = 8720
+interaction = 8722
+interaction_encoding = "pb1"
+
+[control]
+port = 8723
+limit = 128
+max_ttl = 3600
+ticket_ttl = 30
+
+[[model]]
+name = "local"
+provider = "echo"
+
+# A service publishes its own SWP contracts after connecting on each binding.
+[[peer]]
+identity = "station"
+binding = "ws"
+token_env = "STAR_STATION_WS_TOKEN"
+targets = []
+accepts_dynamic = true
+
+[[peer]]
+identity = "station"
+binding = "quic"
+token_env = "STAR_STATION_QUIC_TOKEN"
+targets = []
+accepts_dynamic = true

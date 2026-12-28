@@ -1,0 +1,87 @@
+id = "TD-GATEWAY"
+verifies = "AD-GATEWAY"
+
+[A1]
+method = "在无密钥临时目录预检，保留一个已占用端口并观察已启动监听器的清理。"
+tests = [
+    "apps/star-gateway/tests/test_configuration.py::test_reject_invalid_topology",
+    "apps/star-gateway/tests/test_configuration.py::test_preflight_without_secrets_or_tls",
+    "apps/star-gateway/tests/test_configuration.py::test_recheck_topology_on_serve",
+    "apps/star-gateway/tests/test_hosting.py::test_standalone_gateway_all_bindings",
+    "apps/star-gateway/tests/test_hosting.py::test_failed_bind_releases_earlier_listeners",
+]
+
+[A2]
+method = "模拟上游计数与请求体，比较合法路由、无效认证和被拒输入是否到达提供者。"
+tests = [
+    "apps/star-gateway/tests/test_publication.py::test_models_list_retrieve_and_route_are_bound_to_one_catalog",
+    "apps/star-gateway/tests/test_publication.py::test_standalone_gateway_accepts_responses_request_for_chat_provider",
+    "apps/star-gateway/tests/test_publication.py::test_invalid_remote_endpoints",
+    "apps/star-gateway/tests/test_clients.py::test_model_routes_reject_ambiguous_credentials",
+    "apps/star-gateway/tests/test_http.py::test_native_and_stream",
+    "apps/star-gateway/tests/test_http.py::test_format_specific_mappings",
+    "apps/star-gateway/tests/test_http.py::test_unsupported_options_are_explicit",
+    "apps/star-gateway/tests/test_http.py::test_gemini_text",
+    "apps/star-gateway/tests/test_http.py::test_bad_requests",
+    "apps/star-gateway/tests/test_http.py::test_vendor_requests_normalize_to_one_model_contract",
+    "apps/star-gateway/tests/test_resources.py::test_duplicate_json_and_large_bodies_have_dialect_errors_and_no_model_call",
+]
+
+[A3]
+method = "给首段和后续片段设置独立屏障。取消客户端，检查生成器关闭、容量恢复及各编码终止序列。"
+tests = [
+    "apps/star-gateway/tests/test_resources.py::test_disconnect_releases_in_flight_provider_and_slot",
+    "apps/star-gateway/tests/test_providers.py::test_metered_round_trip",
+    "apps/star-gateway/tests/test_providers.py::test_capacity_and_recovery",
+    "apps/star-gateway/tests/test_streams.py::test_provider_diagnostics_never_include_untrusted_error_text",
+    "apps/star-gateway/tests/test_streams.py::test_sdk_to_gateway",
+    "apps/star-gateway/tests/test_streams.py::test_responses_sdk_text_to_gateway",
+    "apps/star-gateway/tests/test_streams.py::test_chat_first_delta_before_model_finishes",
+    "apps/star-gateway/tests/test_streams.py::test_sdk_failure_is_never_partial_success",
+    "apps/star-gateway/tests/test_streams.py::test_chat_chunks",
+    "apps/star-gateway/tests/test_streams.py::test_native_partial_failure_preserves_legacy_error",
+    "apps/star-gateway/tests/test_streams.py::test_partial_failure_has_error_without_success_terminator",
+    "apps/star-gateway/tests/test_streams.py::test_responses_sequence",
+    "apps/star-gateway/tests/test_streams.py::test_messages_sequence",
+    "apps/star-gateway/tests/test_streams.py::test_messages_usage_is_cumulative_and_available_before_first_text",
+    "apps/star-gateway/tests/test_streams.py::test_gemini_chunks",
+]
+
+[A4]
+method = "在两段 HTTP 请求之间还原工具历史，故意改写编号、混用别名。用独立决策提供者核对返回项。"
+tests = [
+    "apps/star-gateway/tests/test_functions.py::test_two_hop_streaming_and_correlated_follow_up",
+    "apps/star-gateway/tests/test_functions.py::test_nonstreaming_has_exactly_two_calls_and_no_invented_message",
+    "apps/star-gateway/tests/test_functions.py::test_missing_duplicate_and_ambiguous_history_is_rejected_before_upstream",
+    "apps/star-gateway/tests/test_functions.py::test_gemini_parameter_aliases_preserve_validation_and_reject_duplicates",
+    "apps/star-gateway/tests/test_providers.py::test_decision_uses_its_own_http_contract",
+    "apps/star-gateway/tests/test_clients.py::test_star_api_native_generation_and_decision",
+]
+
+[A5]
+method = "在独立解释器用锁定版本的四种官方客户端接口连接临时 Gateway。每种分别核对文本、流式、工具调用 ID 和测量结果，逐项记录结论。"
+tests = [
+    "tests/interop/vendors.py::chat",
+    "tests/interop/vendors.py::responses",
+    "tests/interop/vendors.py::messages",
+    "tests/interop/vendors.py::gemini",
+]
+
+[A6]
+method = "同一票据并发竞争，核对授权目标、租约计时和旧连接断开，再从控制接口观察状态。"
+tests = [
+    "apps/star-gateway/tests/test_admission.py::test_websocket_reader_failure_releases_session",
+    "apps/star-gateway/tests/test_admission.py::test_expired_lease_disconnects_idle_peer",
+    "apps/star-gateway/tests/test_admission.py::test_admission_validation_permissions_and_limits",
+    "apps/star-gateway/tests/test_admission.py::test_ticket_timeout_is_distinct_from_lease_and_restart",
+    "apps/star-gateway/tests/test_admission.py::test_control_is_opt_in_and_uses_a_dedicated_secret",
+    "apps/star-gateway/tests/test_admission.py::test_browser_origin_and_concurrent_ticket_use",
+    "apps/star-gateway/tests/test_clients.py::test_session_sdk_reissue_permissions_and_live_revocation",
+]
+
+[A7]
+method = "用独立进程换票重放，比较实际读取到的世界版本、终态编号和状态事件。"
+tests = [
+    "apps/star-gateway/tests/test_admission.py::test_dynamic_round_trip_and_recovery",
+    "tests/test_swp_clients.py::test_human_agent_world_receipts_and_effects",
+]

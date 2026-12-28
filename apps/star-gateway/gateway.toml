@@ -1,0 +1,16 @@
+# All listeners are optional. This default runs only a local model API.
+http = 8711
+provider = "echo"
+concurrency = 32
+
+# websocket = 8710
+# [[peer]]
+# identity = "reader"
+# binding = "ws"
+# token_env = "READER_TOKEN"
+# targets = ["station"]
+# [[peer]]
+# identity = "station"
+# binding = "ws"
+# token_env = "STATION_TOKEN"
+# targets = ["reader"]

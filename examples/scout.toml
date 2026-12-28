@@ -1,0 +1,6 @@
+[[peer]]
+identity = "scout"
+role = "agent"
+binding = "quic"
+targets = ["world"]
+token_env = "STAR_SCOUT_TOKEN"

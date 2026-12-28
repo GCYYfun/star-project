@@ -1,0 +1,14 @@
+# Store separate tokens in the launching processes, never in this file.
+[[peer]]
+identity = "guest.ws"
+role = "human"
+binding = "ws"
+targets = ["world", "inbox", "keeper", "ferryman"]
+token_env = "STAR_GUEST_WS"
+
+[[peer]]
+identity = "guest.quic"
+role = "agent"
+binding = "quic"
+targets = ["world", "inbox", "keeper", "ferryman"]
+token_env = "STAR_GUEST_QUIC"

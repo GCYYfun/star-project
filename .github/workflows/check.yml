@@ -1,0 +1,62 @@
+name: Workspace checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.6.12'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install locked workspaces
+        run: |
+          uv python install 3.13
+          uv sync --locked
+          pnpm install --frozen-lockfile
+          pnpm --dir aui install --frozen-lockfile
+      - name: Check specification graph and source
+        run: |
+          uv run --frozen star-verify check
+          uv run --frozen ruff check
+          uv run --frozen ruff format --check
+          pnpm check
+          pnpm --dir aui check
+      - name: Verify workspace scenarios and unbound regressions
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          # Includes pnpm build, pytest -W error, SDK and web node:test, and HTTP clients.
+          # Only the separately installed reference SWP implementation is outside CI.
+          uv run --frozen star-verify run --workspace
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-verification
+          path: |
+            test-results/verification/*/report.json
+            test-results/verification/*/report.md
+          if-no-files-found: warn
+      - name: Test the SDK in an empty project
+        run: |
+          uv build --all-packages --wheel
+          uv run --frozen python -m examples.package_sdk --ac-only
+          uv run --frozen python -I tests/interop/release.py dist/star-ac-sdk-0.1.0.zip --ac-only
+          uv run --frozen python -m examples.package_sdk --gateway-only
+          uv run --frozen python -I tests/interop/release.py dist/star-gateway-sdk-0.1.0.zip --gateway-only
+          pnpm --filter @star/swp pack --pack-destination "$PWD/dist"
+          uv run --frozen python -m examples.package_sdk
+          uv run --frozen python -I tests/interop/release.py dist/star-space-sdk-0.1.0.zip

@@ -2,14 +2,15 @@
 
 ## 启动
 
-在完整 Star Space 工作区使用项目声明的 Node 和 pnpm、uv。下列命令从仓库根运行。默认模型路径使用已登录的 Codex CLI。普通 `pnpm --dir aui dev`、`preview` 和各类演示链接仍保留离线示例。
+在完整 Star Space 工作区使用项目声明的 Node 和 pnpm、uv。下列命令从仓库根运行。真实入口统一由项目 Star Model 的 `OpenAIResponses` 适配器调用 `gpt-6-luna`。本机打开 Chat 只做连接准备。只有发送和重新回复会使用 API 额度。
+
+先在本机 `aui/live/.env.local` 配置 `OPENAI_API_KEY`。该文件由 Git 忽略，已有同名进程环境变量时优先使用它。密钥不要放在前端环境变量、命令行参数、网址或提交中。原直连配置仍然有效。原先使用 Codex 的环境需移除 `AUI_CHAT_PROVIDER=codex` 并配置直连密钥。显式指定不支持的提供方会报错。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter @star/swp build
 uv sync --frozen
 pnpm --dir aui install --frozen-lockfile
-codex login status
 pnpm --dir aui chat:live
 ```
 
@@ -19,23 +20,17 @@ pnpm --dir aui chat:live
 STAR_SWP_WORKSPACE=/absolute/path/to/star-space pnpm --dir aui chat:live
 ```
 
-打开 [AUI Chat](http://127.0.0.1:5198/chat)。页脚显示模型名和 SWP。可用 `AUI_CHAT_PORT` 和 `AUI_CHAT_MODEL` 指定其他端口和本机登录可用的模型。首次验证环境为 Codex CLI 0.169.0、`gpt-6.3-astra`。使用 [Codex App Server](https://developers.openai.com/codex/app-server/) 临时线程的实验字段，旧版 CLI 可能不支持。模型访问沿用该登录的额度。停止宿主按 Ctrl+C。此服务限个人本机验证，不应对局域网开放或公网转发。
+独立宿主默认打开 [AUI Chat](http://127.0.0.1:5198/chat)。页脚显示模型名和 SWP。可用 `AUI_CHAT_PORT` 和 `AUI_CHAT_MODEL` 指定其他端口和项目有权使用的模型。停止宿主按 Ctrl+C。此服务限个人本机验证，不应对局域网开放或公网转发。
 
-### 通过 Star Model 直连 OpenAI Responses
+### Star Model 直连
 
-从上述安装步骤完成到 `pnpm --dir aui install --frozen-lockfile` 即可使用此入口，无需 Codex 登录。在本机 `aui/live/.env.local` 设置一行 `OPENAI_API_KEY=`，在等号后填写有效的项目密钥。该文件由 Git 忽略。已有同名进程环境变量时优先使用它。密钥不要放在前端环境变量、命令行参数、网址或提交中。
+页脚显示模型名、Responses 和 SWP。每次发送会重新读取服务端配置，文件密钥替换后可再次手动提交。独立宿主缺少密钥时拒绝启动。请求失败不切换提供方，不自动重试。若计时中有 `apiStatus=401`，检查密钥是否过期、失效或存在环境变量覆盖。
 
-```sh
-AUI_CHAT_PROVIDER=responses AUI_CHAT_TIMINGS=1 pnpm --dir aui chat:live
-```
-
-页脚会标明模型、Responses 和 SWP。只有显式选择此路径才使用 API 额度。每次发送会重新读取配置，文件密钥替换后可再次手动提交。启动时缺少密钥会报错。上游失败不切回 Codex。若计时中有 `apiStatus=401`，检查密钥是否过期、失效或存在环境变量覆盖。模型名称和思考程度须受当前 API 项目支持。
-
-两条路径使用相同的 SWP 动作，完整生成使用同一份 AUI 编写指令。直连用 `OpenAIResponses` 的流式请求，`store=false`，角色独立，不声明工具。Star Model 的通用请求没有思考档位，宿主在各 HTTP 会话的 JSON 序列化阶段设置 `reasoning.effort`。开启预热时待命进程可向官方站点根路径发送一次不带密钥的 HEAD，发送时不会等待尚未完成的预连接。只有收到本轮动作才把密钥交给独立的模型进程。适配器的生成请求超时为 45 秒。
+直连沿用 SWP 动作，完整生成使用 AUI 编写规范。上游请求设置 `store=false`，角色独立，不声明工具。宿主在各 HTTP 会话的 JSON 序列化阶段设置 `reasoning.effort`。开启预热时，待命进程只向上游建立 TCP 与 TLS 连接，不发送 HTTP 请求、凭据或问题。发送时不会等待尚未完成的预连接。只有收到经 SWP 验证的本轮动作才把密钥交给独立的模型进程。适配器的生成请求超时为 45 秒。
 
 ### Luna 文字先行
 
-Responses 直连 `gpt-6-luna` 的修订 3 和 4 默认启用。页脚显示「文字先行 · 每轮最多两次推理」。可在启动时设置 `AUI_CHAT_TEXT_FIRST=0` 做单次生成对照。其他支持 [无推理档](https://developers.openai.com/api/docs/models/gpt-6-luna)的 Responses 模型可显式设置 `AUI_CHAT_TEXT_FIRST=1`。Codex 和旧修订仍为单次生成。
+Responses 直连 `gpt-6-luna` 的修订 3 和 4 默认启用。页脚显示「文字先行 · 每轮最多两次推理」。可在启动时设置 `AUI_CHAT_TEXT_FIRST=0` 做单次生成对照。其他支持 [无推理档](https://developers.openai.com/api/docs/models/gpt-6-luna)的 Responses 模型可显式设置 `AUI_CHAT_TEXT_FIRST=1`。修订 2 仍为单次生成。
 
 - 同一个模型以 `reasoning.effort=none` 输出简短正文。内部标志、空白和等待动效不计作首字。简单问候可直接结束，严格格式或不适于提前回答的问题可以跳过开头。
 - 普通文字开头需要续写时，首行结束即可发起第二次请求。它使用当前选择的思考程度、完整 AUI 规范、同一段历史和本轮问题，首句作为普通数据供衔接。两次请求分别计费。后续增量等前段写完才进入同一条 SWP 回答。模型仍可选择仅写正文、使用现成组件或编写交互程序。
@@ -74,26 +69,28 @@ AUI_CHAT_PROVIDER=responses AUI_CHAT_MODEL=gpt-6-luna AUI_CHAT_PORT=5213 pnpm --
 ## 传输和权限
 
 1. [Chat](src/routes/chat/live.ts) 在用户发送或重新回复时创建新动作。页面只保留内存会话。仅提交文字、个人助手的思考程度和本对话最近至多四轮成功问答的文字投影。每段历史至多 2048 个 UTF-16 单位，当前问题至多 8192。较长的历史回答会优先保留发送时的读数、已选时段和计算值。单独调节控件没有网络操作。没有附件和录音上传入口。
-2. [回环宿主](live/server.mjs) 检查 Host、Origin、请求标记、结构和大小。最多同时处理四次请求。SWP 进程可先加载依赖。在本机创建 [Gateway 和 Python 调用方](live/gateway.py)，使用一次性票据和 WebSocket。开启预热的文字先行模式提前完成连接、认证和能力发现，其他情况在本轮请求到达后连接。只有用户提交后才绑定该轮并调用 TypeScript Agent 的 `assistant.answer` 修订 4。显式发送旧标记 2 或 3 的客户端仍使用相应修订和编写指令。浏览器只接收 SWP 校验后的 NDJSON 回执。网关票据、模型登录信息以及工具配置不进入页面。
+2. [回环入口](live/http.mjs) 检查 Host、Origin、请求标记、结构和大小。最多同时处理四次请求。SWP 进程可先加载依赖。[宿主](live/server.mjs)在本机创建 [Gateway 和 Python 调用方](live/gateway.py)，使用一次性票据和 WebSocket。修订 4 开启预热时，提前完成连接、认证和能力发现。旧客户端不复用修订 4 的待命资源。只有用户提交后才绑定该轮并调用 TypeScript Agent 的 `assistant.answer` 修订 4。显式发送旧标记 2 或 3 的客户端仍使用相应修订和编写指令。浏览器只接收 SWP 校验后的 NDJSON 回执。网关票据、模型登录信息以及工具配置不进入页面。
 3. Agent 由 [createChatTool](src/lib/interactive/adapters/chat.ts) 装配。描述语法、助手职责和本轮可用资源说明放进独立指令，历史与问题留在用户输入里。模型不直接选择文件或 URL。图片限两张预置插画，日程限一组标明的示例。输入没有被路由到离线关键字示例。
-4. [Star Model 适配器](live/model.py) 只接收当前轮最终回答的增量。遇到工具、审批请求或不完整的上游终态会失败。Codex 路径使用空目录和无环境访问的临时线程，禁用工具并复查工具清单，初始化最长 60 秒，实际推理最长 90 秒。两条路径的 SWP 动作均最长 100 秒。关闭或停止会中断本地推理进程，已提交的请求可能已消耗额度。刷新仅清空本页内存，不改变服务方的数据政策。
+4. [Star Model 适配器](live/model.py) 只接收当前轮最终回答的增量。遇到工具、审批请求或不完整的上游终态会失败。整轮推理最长 90 秒，SWP 动作最长 100 秒。关闭或停止会中断本地推理进程，已提交的请求可能已消耗额度。刷新仅清空本页内存，不改变服务方的数据政策。
 5. [编译器](src/lib/interactive/compiler.ts) 把普通正文和完整的声明编译成 `aui/4` 帧。回执最多一次接受、30 次进度和一个终态。拒绝、失败和丢失终态分别提示，保留已交付文字，不自动重试。流式视图只对新增内容应用短动效，暂停和减少动态时仍可操作。
 6. 程序每次 `@show` 和最终 `@end` 由本地 Worker 内的独立 QuickJS 虚拟机计算。程序段按顺序追加，输入与段更新共用一个队列。错误段保留最后一个有效画面和用户状态。界面只渲染经过校验的几何图形与原生控件。普通回答不载入该 Worker。放大和复位均只作用于当前图形，系统减少动态和手动暂停均保留操作。跨轮只带可见读数与标题，不包含程序源码或内部状态。
 
 ## 首段等待与计时
 
-真实服务启动时并行加载 SWP 依赖和一个待命模型进程。待命阶段可以建连，只有固定角色、公开资源说明和 AUI 编写指令。在 Codex 路径中，收到经 SWP 验证的本轮动作，复核指令和可用工具后才调用 `turn/start`。思考程度在该时刻传入。收到本轮确认或发出首个 Responses 请求头后即补充待命资源，避免阻塞本轮提交，也为紧随简答的追问预留建连时间。若此前中断，在清理时补位。每个进程最多接收一个问题。浏览器间不共用线程、历史、用户选择或生成结果。停止服务会释放待命资源。
+真实服务启动时并行加载 SWP 依赖和一个待命模型进程。服务端并行加载 SWP 和定位 Python 解释器，模型与网关各自只加载一次依赖。真实请求和预热共用同一次初始化。页面渲染无需等它完成。
 
-展开「回答结构」可见本轮的「首段到达」。从提交开始，计至通过校验的第一段非空正文或可展示组件。进度、空白和声明错误提示均不计入。中止或失败前没有收到内容时省略此项，重试重新计时。页面指标不包含最后的浏览器绘制时间。
+每个宿主最多保留一组待命进程。准备时只使用固定角色、公开资源说明和编写指令。发出首个 Responses 请求头后即补充下一组资源，为追问预留建连时间。若此前中断，在清理时补位。每个进程最多接收一个问题。浏览器间不共用历史、用户选择或生成结果。停止服务会释放待命资源。
 
 在启动命令前添加 `AUI_CHAT_TIMINGS=1` 即可按轮在本机打印耗时。默认关闭。仅输出毫秒数和直连的 HTTP 状态码。未到达的阶段省略。除 `readyForMs` 和 `swpReadyForMs` 外，计时起点均为宿主收到本次请求。
+在启动命令前添加 `AUI_CHAT_TIMINGS=1` 即可按轮在本机打印耗时。默认关闭。仅输出毫秒数、待命命中标记和 HTTP 状态码。未到达的阶段省略。除 `readyForMs` 和 `swpReadyForMs` 外，计时起点均为宿主收到本次请求。
 
 | 字段 | 测量点 |
 | --- | --- |
+| `backendMs` | 适配器、Python 路径和 SWP SDK 准备完毕 |
+| `standbyHit` | 是否接手待命进程，可能仍在启动。结合 `agentMs` 判断实际剩余等待 |
+| `connectionReused` | 本轮首个生成请求是否确实复用了已建好的上游连接 |
 | `agentMs` | 网关与双方连接已就绪，Agent 收到动作 |
 | `turnMs` | 模型适配器即将提交本轮输入，宿主收到标志 |
-| `ackMs` | Codex App Server 返回 `turn/start` 的本轮标识 |
-| `userItemMs` | Codex 首次报告本轮 `item/started` 且类型为 `userMessage` |
 | `sentMs` | Responses 客户端触发本轮 POST 请求头发送事件 |
 | `apiHeadersMs`、`apiStatus` | 收到 Responses 上游响应头的时刻和 HTTP 状态码 |
 | `swpReadyForMs` | SWP 预连接就绪至绑定本轮的时间，不计入等待 |
@@ -105,13 +102,11 @@ AUI_CHAT_PROVIDER=responses AUI_CHAT_MODEL=gpt-6-luna AUI_CHAT_PORT=5213 pnpm --
 | `endMs` | 本轮请求结束，包括中断 |
 | `readyForMs` | 线程初始化完成到得到本轮参数的间隔。它可能发生在发送前，不能加到总用时里 |
 
-排查时先看 `ackMs - turnMs`，它只表示本地客户端确认这一轮所需的时间。若有 `userItemMs`，可以继续分段。Codex CLI 0.169.0 的预热短问实测中，`userItemMs - ackMs` 主要落在客户端构造本轮上下文的阶段。`deltaMs - userItemMs` 包括后续客户端工作、网络、上游排队和推理。该事件不能精确标记请求发出或上游开始推理的时刻。缺少事件时仍可比较 `deltaMs - turnMs`。
-
-`contentMs - deltaMs` 还可能包含等待后续声明或正文的时间。检查纯文字首字时，使用空历史、同一模型、标准档和同一个短问。
+先比较 `agentMs` 和 `backendMs`，判断网关与 SWP 等待。再看 `sentMs - turnMs`，包括尚未完成的 DNS、TCP 和 TLS 建连。`deltaMs - sentMs` 包含上行、模型服务等待、首段生成、下行和内部标志过滤，无法从响应头单独推算服务端排队时间。`contentMs - deltaMs` 还可能包含等待后续声明或正文的时间。浏览器与宿主计时起点不同，两者差值只能估算剩余传输与绘制开销。
 
 设置 `AUI_CHAT_PREWARM=0` 可关闭提前准备。此时每次发送才并行启动两端，可与预热对照。首次刚启动、并发请求和待命进程已退出时也可能走冷启动。两个模式都保留 SWP 和完整的模型选择能力。
 
-以下为可选在线计时。在两台本机服务分别运行时，脚本会按轮交替顺序访问，默认每个地址发送一次「你好」，消耗对应的登录或 API 额度。只给一个地址即可单测。每次使用新页面、空历史，默认标准档。脚本只打印测量条件和结果。浏览器用回车事件到首个有可见正文的动画帧近似用户看到首字的时间（`visibleMs`）。`headersMs` 仅表示已收到宿主响应头。成功且 `visibleMs < 1000` 才记为一秒内可见。失败会报告并停止，不自动重试。下文多轮模式中，若仅本地程序运行失败，脚本保留失败记录并继续剩余问题，最终返回非零退出码。
+以下为可选在线计时。在两台本机服务分别运行时，脚本会按轮交替顺序访问，默认每个地址发送一次「你好」，消耗 API 额度。只给一个地址即可单测。每次使用新页面、空历史，默认 Release 和标准档。脚本只打印测量条件和结果。浏览器用回车事件到首个有可见正文的动画帧近似用户看到首字的时间（`visibleMs`）。`requestMs` 是回车至浏览器发起请求的时间，`headersMs` 仅表示已收到宿主响应头。成功且 `visibleMs < 1000` 才记为一秒内可见。失败会报告并停止，不自动重试。下文多轮模式中，若仅本地程序运行失败，脚本保留失败记录并继续剩余问题，最终返回非零退出码。
 
 ```sh
 # 在两个独立终端启动已经构建的真实 Chat
@@ -137,7 +132,7 @@ printf '%s\n' '["你好","怎样理解频率？","能让我动手试试吗？"]'
 
 ## 复验
 
-在装好 Playwright、Chromium 和以上依赖的完整工作区运行。自动回归只替换模型进程，用独立的可控分片验证真实 SWP、组件和浏览器。不会调用在线模型。
+在装好 Playwright、Chromium 和以上依赖的完整工作区运行。自动回归将模型的 HTTP 上游替换成隔离的 SSE 服务，用可控分片验证 Star Model 适配器、真实 SWP、组件和浏览器。不会调用在线模型。
 
 ```sh
 node --test tests/web/aui-live.test.mjs

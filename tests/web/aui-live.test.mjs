@@ -3,16 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -40,23 +31,23 @@ after(async () => {
   rmSync(bin, { recursive: true, force: true });
 });
 
-function launch(bin, prewarm, direct = false, textFirst = false) {
-  // Restrict PATH to these three binaries. CI cannot fall back to a signed-in model.
+function launch(bin, prewarm, textFirst = false, entry = 'tests/live.mjs') {
+  // No CLI is installed in this test path. The model endpoint is an isolated SSE peer.
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync(execFileSync('which', ['uv'], { encoding: 'utf8' }).trim(), join(bin, 'uv'));
-  copyFileSync(resolve('tests/interop/aui_chat_model.cjs'), join(bin, 'codex'));
-  chmodSync(join(bin, 'codex'), 0o700);
-  return fork('tests/live.mjs', {
+  return fork(entry, {
     cwd,
     env: {
       ...process.env,
       STAR_SWP_WORKSPACE: root,
       PATH: bin,
-      AUI_CHAT_PREWARM: prewarm ? '1' : '0',
-      AUI_TEST_RESPONSES: direct ? '1' : '0',
-      AUI_TEST_TEXT_FIRST: textFirst ? '1' : '0',
+      AUI_CHAT_PROVIDER: undefined,
+      AUI_CHAT_MODEL: prewarm === undefined ? undefined : 'aui-offline-test',
+      AUI_CHAT_OFFLINE: '0',
+      AUI_CHAT_PREWARM: prewarm === undefined ? undefined : prewarm ? '1' : '0',
+      AUI_CHAT_TEXT_FIRST: prewarm === undefined ? undefined : textFirst ? '1' : '0',
       OPENAI_API_KEY: 'offline-only-test-value',
-      ...(direct ? { TMPDIR: bin } : {})
+      TMPDIR: bin
     }
   });
 }
@@ -238,20 +229,20 @@ test('prepared threads deliver first content once without speculative turns', as
     sdk.chatVersion
   );
 
-  plan('hello', ['  ', '你', { wait: 'first' }, '好'], { holdAck: true });
+  plan('hello', ['  ', '你', { wait: 'first' }, '好'], { holdHeaders: true });
   await page.evaluate(() => {
     window.beforeSend = performance.now();
   });
   await ask(page, '问候甲');
-  await until('hello.waiting-ack');
-  assert.deepEqual(events('prepared'), [standby]);
+  await until('hello.waiting-headers');
+  assert.deepEqual(events('turn'), [standby]);
   assert.equal(await view(page).locator('[data-first-content]').count(), 0);
-  release('hello', 'ack');
+  release('hello', 'headers');
   await until('hello.waiting-first');
   assert.equal(read('hello.pid'), standby);
-  assert.match(read('hello.thread').developerInstructions, /@ui .*slider/);
-  assert.equal(read('hello.thread').developerInstructions.includes('问候甲'), false);
-  assert.equal(read('hello.input').input[0].text, '问候甲');
+  assert.match(read('hello.body').input[0].content, /@ui .*slider/);
+  assert.equal(read('hello.body').input[0].content.includes('问候甲'), false);
+  assert.equal(read('hello.body').input.at(-1).content, '问候甲');
   await view(page).getByText('你', { exact: true }).waitFor();
   const firstSeenBy = await page.evaluate(() => Math.ceil(performance.now() - window.beforeSend));
   assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
@@ -264,7 +255,7 @@ test('prepared threads deliver first content once without speculative turns', as
   await until('parallel.waiting-notice');
   assert.equal(read('parallel.pid'), prepared[1]);
   assert.notEqual(read('parallel.pid'), standby);
-  assert.equal(read('parallel.input').input[0].text, '问候乙');
+  assert.equal(read('parallel.body').input.at(-1).content, '问候乙');
   assert.equal(events('turn').length, 2);
   await view(other).locator('[data-block=notice]').waitFor();
   release('parallel', 'notice');
@@ -282,18 +273,27 @@ test('prepared threads deliver first content once without speculative turns', as
   assert.equal(timings.length, 2);
   for (const times of timings) {
     assert.deepEqual(Object.keys(times).sort(), [
-      'ackMs',
       'agentMs',
+      'apiHeadersMs',
+      'apiStatus',
+      'backendMs',
+      'connectionReused',
       'contentMs',
       'deltaMs',
       'endMs',
       'readyForMs',
-      'turnMs',
-      'userItemMs'
+      'sentMs',
+      'standbyHit',
+      'swpReadyForMs',
+      'turnMs'
     ]);
-    assert.ok(Object.values(times).every(Number.isSafeInteger));
-    assert.ok(times.agentMs <= times.turnMs && times.turnMs <= times.ackMs);
-    assert.ok(times.ackMs <= times.userItemMs && times.userItemMs <= times.deltaMs);
+    const { standbyHit, connectionReused, ...stages } = times;
+    assert.equal(typeof connectionReused, 'boolean');
+    assert.equal(standbyHit, true);
+    assert.ok(Object.values(stages).every(Number.isSafeInteger));
+    assert.ok(times.backendMs <= times.agentMs && times.agentMs <= times.turnMs);
+    assert.ok(times.turnMs <= times.sentMs && times.sentMs <= times.apiHeadersMs);
+    assert.ok(times.apiHeadersMs <= times.deltaMs);
     assert.ok(times.deltaMs <= times.contentMs && times.contentMs <= times.endMs);
   }
   assert.ok(timings[1].readyForMs > 0);
@@ -316,7 +316,7 @@ test('Responses streams through SWP with the full grammar and no credential or s
   const script = (key, steps, option) =>
     writeFileSync(state('plan.json'), JSON.stringify({ key, steps, ...option }));
   const body = (key) => JSON.parse(readFileSync(state(key + '.body'), 'utf8'));
-  const child = launch(dir, true, true);
+  const child = launch(dir, true);
   const stats = [];
   child.on('message', (value) => {
     if (typeof value === 'object') stats.push(value);
@@ -400,7 +400,7 @@ test('Responses streams through SWP with the full grammar and no credential or s
   assert.ok(stats[0].turnMs <= stats[0].sentMs && stats[0].sentMs <= stats[0].apiHeadersMs);
   assert.ok(stats[0].apiHeadersMs <= stats[0].deltaMs && stats[0].deltaMs <= stats[0].contentMs);
   assert.equal(readFileSync(state('requests'), 'utf8'), 'POST\n'.repeat(4));
-  assert.ok(!existsSync(state('phases')));
+  assert.equal(readFileSync(state('phases'), 'utf8').match(/ turn\n/g).length, 4);
   assert.equal(browserRequests.length, 4);
   assert.doesNotMatch(
     JSON.stringify([first, second, stats, browserRequests]),
@@ -496,17 +496,18 @@ test('live chat streams model choices through SWP and scopes followups', async (
   await until('numeric.waiting-partial');
   await view(page).getByText('一共 600 元。', { exact: true }).waitFor();
   assert.equal(await view(page).getByRole('slider').count(), 0);
-  const thread = read('numeric.thread');
-  assert.equal(thread.ephemeral, true);
-  assert.equal(thread.approvalPolicy, 'never');
-  assert.deepEqual(thread.environments, []);
-  assert.equal(thread.config['mcp_servers.extra.enabled'], false);
-  assert.match(thread.developerInstructions, /@ui .*slider/);
-  assert.match(thread.developerInstructions, /bars/);
-  assert.match(thread.developerInstructions, /dunes/);
-  assert.ok(!thread.developerInstructions.includes(question));
-  assert.equal(read('numeric.input').input[0].text, question);
-  assert.equal(read('numeric.input').effort, 'medium');
+  const request = read('numeric.body');
+  assert.equal(request.store, false);
+  assert.equal(request.tools, undefined);
+  assert.equal(request.previous_response_id, undefined);
+  assert.equal(request.conversation, undefined);
+  const instructions = request.input[0].content;
+  assert.match(instructions, /@ui .*slider/);
+  assert.match(instructions, /bars/);
+  assert.match(instructions, /dunes/);
+  assert.ok(!instructions.includes(question));
+  assert.equal(read('numeric.body').input.at(-1).content, question);
+  assert.equal(read('numeric.body').reasoning.effort, 'medium');
   release('numeric', 'partial');
   const range = view(page).getByRole('slider');
   await range.press('ArrowRight');
@@ -558,21 +559,21 @@ test('live chat streams model choices through SWP and scopes followups', async (
   await button(page, '思考程度，标准').click();
   await page.getByRole('menuitemradio', { name: '快速' }).click();
   await ask(page, '总价有变化吗？');
-  await until('follow.input');
+  await until('follow.body');
   await finished(page);
   assert.deepEqual(sent[1].params.history, [{ user: question, assistant: copied }]);
-  assert.ok(read('follow.input').input[0].text.includes('150 元'));
-  assert.equal(read('follow.input').effort, 'low');
+  assert.ok(read('follow.body').input.at(-2).content.includes('150 元'));
+  assert.equal(read('follow.body').reasoning.effort, 'low');
   assert.equal(await view(page).locator('[data-block]').count(), 1);
   await button(page, '新对话').click();
   plan('other', ['新对话。']);
   await button(page, '思考程度，标准').click();
   await page.getByRole('menuitemradio', { name: '深入' }).click();
   await ask(page, '查看示例日历');
-  await until('other.input');
+  await until('other.body');
   await finished(page);
-  assert.equal(read('other.input').input[0].text, '查看示例日历');
-  assert.equal(read('other.input').effort, 'high');
+  assert.equal(read('other.body').input.at(-1).content, '查看示例日历');
+  assert.equal(read('other.body').reasoning.effort, 'high');
   assert.deepEqual(sent[2].params.history, []);
   assert.equal(await page.locator('[data-permission],[data-tool]').count(), 0);
   await page.goto('/chat?demo=visual');
@@ -658,7 +659,7 @@ test('followups retain late controls when a long answer needs an excerpt', async
   assert.equal(sent.length, 1);
   plan('after-long', ['按你的选择。']);
   await ask(page, '我选的是什么？');
-  await until('after-long.input');
+  await until('after-long.body');
   await finished(page);
   const pair = sent[1].params.history[0];
   assert.ok(sdk.isChatQuestion(sent[1].params));
@@ -668,7 +669,7 @@ test('followups retain late controls when a long answer needs an excerpt', async
   assert.match(pair.assistant, /人数  4 人/);
   assert.match(pair.assistant, /每人  150 元/);
   assert.match(pair.assistant, /已选 周三 10:00–11:00/);
-  assert.ok(read('after-long.input').input[0].text.includes('150 元'));
+  assert.ok(read('after-long.body').input.at(-2).content.includes('150 元'));
 });
 
 test('live chat rejects foreign requests and isolates failed or stopped actions', async (t) => {
@@ -705,18 +706,19 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
   assert.match(await view(page).innerText(), /先收到的文字/);
   plan('fail', ['保留这个片段。', { fail: true }]);
   await button(page, '重新回复').click();
-  await until('fail.input');
+  await until('fail.body');
   await finished(page, 'error');
   assert.match(await view(page).innerText(), /保留这个片段[\s\S]+模型生成中断/);
   assert.doesNotMatch(await page.locator('main').innerText(), /PRIVATE|取消后的文字/);
-  plan('tools', [], { tools: true });
+  plan('tools', [{ tool: 'function_call' }]);
   await button(page, '重新回复').click();
   await until('tools.closed');
   await finished(page, 'error');
-  assert.equal(existsSync(file('tools.input')), false);
-  plan('approval', [{ tool: true }]);
+  assert.equal(read('tools.body').tools, undefined);
+  assert.equal(await page.locator('[data-permission]').count(), 0);
+  plan('approval', [{ tool: 'mcp_approval_request' }]);
   await button(page, '重新回复').click();
-  await until('approval.input');
+  await until('approval.body');
   await finished(page, 'error');
   assert.equal(await page.locator('[data-permission]').count(), 0);
   await page.route(
@@ -731,7 +733,7 @@ test('live chat rejects foreign requests and isolates failed or stopped actions'
   assert.equal(calls.length, 5);
   plan('retry', ['恢复成功。']);
   await button(page, '重新回复').click();
-  await until('retry.input');
+  await until('retry.body');
   await finished(page);
   assert.match(await view(page).innerText(), /恢复成功/);
   assert.equal(calls.length, 6);
@@ -1051,7 +1053,7 @@ test('programs stream over SWP and report only visible readings on followup', as
   );
   assert.equal(blocks[3].source, drawing + '\n');
   assert.ok(frames.slice(1).every((o, i) => o.data.version === 'aui/4' && o.data.revision === i + 1));
-  assert.match(read('sketch.thread').developerInstructions, /@app /);
+  assert.match(read('sketch.body').input[0].content, /@app /);
   assert.equal(sent.length, 1);
   await button(page, '新对话').click();
   await button(page, '历史对话').click();
@@ -1115,7 +1117,7 @@ test('program errors stay local and stop freezes controls and animated time', as
   assert.ok(await button(app, '推进').isDisabled());
   plan('new-app', [program(drawing)]);
   await button(page, '重新回复').click();
-  await until('new-app.input');
+  await until('new-app.body');
   await finished(page);
   await app.getByText('100', { exact: true }).waitFor();
   await button(app, '加十').click();
@@ -1127,7 +1129,7 @@ test('program errors stay local and stop freezes controls and animated time', as
 async function textFirstHost(t) {
   const dir = mkdtempSync(file('text-first-'));
   const state = (name) => join(dir, name);
-  const child = launch(dir, true, true, true);
+  const child = launch(dir, true, true);
   const stats = [];
   child.on('message', (value) => {
     if (typeof value === 'object') stats.push(value);

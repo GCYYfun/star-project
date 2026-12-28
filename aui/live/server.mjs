@@ -1,11 +1,12 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { parseEnv } from 'node:util';
+import { parseEnv, promisify } from 'node:util';
 import { preview } from 'vite';
+import { chatSettings, mountChat } from './http.mjs';
 import { chatVersion, programVersion, sceneVersion, hasUIContent } from 'aui/interactive/protocol';
 import { createChatInstructions } from 'aui/interactive/prompt';
 import { createChatTool, isChatQuestion } from 'aui/interactive/adapters/swp';
@@ -71,14 +72,13 @@ function worker(host, file) {
   };
 }
 
-// One spare pair per explicitly started host. No thread, socket or ticket is
+// One spare pair per local Chat host. No thread, socket or ticket is
 // shared across actions, including concurrent submissions and retries.
 function prepare(host, version = sceneVersion) {
   const hub = worker(host, 'gateway.py');
   const model = worker(host, host.modelScript);
   model.prepare(
     JSON.stringify({
-      provider: host.provider,
       model: host.model,
       instructions: authoring[version],
       textFirst: host.textFirst && version !== chatVersion,
@@ -86,7 +86,7 @@ function prepare(host, version = sceneVersion) {
       prewarm: host.prewarm
     })
   );
-  const warmLink = host.prewarm && host.textFirst && version !== chatVersion;
+  const warmLink = host.prewarm && version !== chatVersion;
   let writer, active;
   let closed = false;
   function stop() {
@@ -180,9 +180,10 @@ function standby(host) {
     });
   }
   return {
-    take(version) {
+    take(version, timing) {
       // Older clients never borrow a thread with program authoring instructions.
       if (version !== sceneVersion) return prepare(host, version);
+      timing.standbyHit = !!spare;
       const pair = spare ?? prepare(host);
       spare = undefined;
       return pair;
@@ -203,7 +204,7 @@ async function* modelStream(model, request, timing, host, version) {
   signal.addEventListener('abort', model.stop, { once: true });
   try {
     // Only this private model pipe receives the key. It is never part of an SWP action.
-    const apiKey = host.provider === 'responses' ? responsesKey() : undefined;
+    const apiKey = responsesKey();
     model.send({ question, history, effort: efforts[assistant], apiKey });
     for await (const line of model.lines) {
       const value = JSON.parse(line);
@@ -212,14 +213,11 @@ async function* modelStream(model, request, timing, host, version) {
         yield value;
       } else if (value?.stage === 'scene' && version === sceneVersion) {
         timing.sceneSelectedMs ??= timing.now();
-      } else if (value?.stage === 'ack' && timing.ackMs === undefined) {
-        timing.ackMs = timing.now();
-        // Dispatch the current turn before spawning workers for a future one.
-        host.standby.fill();
       } else if (value?.stage === 'sent' && value.continuation) {
         timing.continuationSentMs = timing.now();
       } else if (value?.stage === 'sent' && timing.sentMs === undefined) {
         timing.sentMs = timing.now();
+        timing.connectionReused = value.reused === true;
         // Start after dispatch. Even a short greeting should leave the next
         // action enough time to authenticate its own SWP connection.
         host.standby.fill();
@@ -231,8 +229,6 @@ async function* modelStream(model, request, timing, host, version) {
           timing.apiHeadersMs = timing.now();
           timing.apiStatus = value.status;
         }
-      } else if (value?.stage === 'userItem') {
-        timing.userItemMs ??= timing.now();
       } else if (Number.isSafeInteger(value?.readyForMs) && timing.turnMs === undefined) {
         timing.turnMs = timing.now();
         timing.readyForMs = value.readyForMs;
@@ -249,7 +245,7 @@ async function* modelStream(model, request, timing, host, version) {
 // can wait for a long inference without changing the browser SDK's timeout.
 async function exchange(host, input, signal, emit, timing, version) {
   signal.throwIfAborted();
-  const pair = host.standby.take(version);
+  const pair = host.standby.take(version, timing);
   signal.addEventListener('abort', pair.stop, { once: true });
   try {
     const lines = pair.hub.lines;
@@ -296,71 +292,6 @@ async function readInput(req) {
   return input;
 }
 
-function middleware(host) {
-  const pending = new Map();
-  return async (req, res, next) => {
-    const address = '127.0.0.1:' + req.socket.localPort;
-    if (req.headers.host !== address) return res.writeHead(403).end();
-    res.setHeader('X-Frame-Options', 'DENY');
-    req.headers['x-aui-live-model'] = host.model;
-    req.headers['x-aui-live-provider'] = host.provider;
-    req.headers['x-aui-text-first'] = host.textFirst ? '1' : '0';
-    if (req.url !== '/__aui/interactive') return next();
-    res.setHeader('Cache-Control', 'no-store');
-    if (
-      req.method !== 'POST' ||
-      req.headers.origin !== 'http://' + address ||
-      req.headers['content-type'] !== 'application/json' ||
-      !['2', '3', '4'].includes(req.headers['x-aui-chat'])
-    )
-      return res.writeHead(403).end();
-    const start = performance.now();
-    const timing = { now: () => Math.round(performance.now() - start) };
-    let input;
-    try {
-      input = await readInput(req);
-    } catch {
-      return res.writeHead(400).end();
-    }
-    if (pending.size >= 4 || pending.has(input.id)) return res.writeHead(429).end();
-    const controller = new AbortController();
-    const close = () => controller.abort();
-    const timeout = setTimeout(close, 105000);
-    pending.set(input.id, controller);
-    res.on('close', close);
-    if (res.destroyed) close();
-    res.writeHead(200, {
-      'content-type': 'application/x-ndjson; charset=utf-8',
-      'x-content-type-options': 'nosniff'
-    });
-    try {
-      await exchange(
-        host,
-        input,
-        controller.signal,
-        (outcome) => res.write(JSON.stringify(outcome) + '\n'),
-        timing,
-        req.headers['x-aui-chat'] === '4'
-          ? sceneVersion
-          : req.headers['x-aui-chat'] === '3'
-            ? programVersion
-            : chatVersion
-      );
-    } catch {
-      // EOF without a terminal is explicitly "unknown" on the client, never success.
-    } finally {
-      clearTimeout(timeout);
-      pending.delete(input.id);
-      close();
-      res.end();
-      if (host.onTiming) {
-        const { now, ...stages } = timing;
-        host.onTiming({ ...stages, endMs: now() });
-      }
-    }
-  };
-}
-
 function swpWorkspace() {
   if (process.env.STAR_SWP_WORKSPACE) return resolve(process.env.STAR_SWP_WORKSPACE);
   const root = resolve(import.meta.dirname, '../..');
@@ -376,47 +307,51 @@ function swpWorkspace() {
   throw new Error('请将 STAR_SWP_WORKSPACE 指向已安装依赖的 Star Space 工作区。');
 }
 
-export async function startLiveChat({
-  port = 5198,
-  model = 'gpt-6.3-astra',
-  provider = 'codex',
-  modelScript = 'model.py',
-  textFirst = model === 'gpt-6-luna',
-  prewarm = true,
-  onTiming
-} = {}) {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model)) throw new Error('Invalid model name');
-  if (!['codex', 'responses'].includes(provider)) throw new Error('Invalid AUI_CHAT_PROVIDER');
-  if (provider === 'responses') responsesKey();
+export async function createBackend({ model, modelScript = 'model.py', textFirst, prewarm }) {
+  responsesKey();
   const workspace = swpWorkspace();
   const sdk = resolve(workspace, 'packages/star-world-protocol/typescript/dist/index.js');
   if (!existsSync(sdk))
     throw new Error(
       '请在完整 Star Space 工作区运行 pnpm --filter @star/swp build 并检查 STAR_SWP_WORKSPACE。'
     );
-  const python = execFileSync(
-    'uv',
-    ['run', '--frozen', 'python', '-c', 'import sys, star_model, star_gateway; print(sys.executable)'],
-    { cwd: workspace, encoding: 'utf8' }
-  ).trim();
-  const { Connection } = await import(pathToFileURL(sdk));
+  // The workers load their own packages. Avoid a third Python import pass
+  // and let Vite serve the page while uv locates the workspace interpreter.
+  const [{ stdout }, { Connection }] = await Promise.all([
+    promisify(execFile)('uv', ['run', '--frozen', 'python', '-c', 'import sys; print(sys.executable)'], {
+      cwd: workspace,
+      encoding: 'utf8',
+      timeout: 15000
+    }),
+    import(pathToFileURL(sdk))
+  ]);
   const env = Object.fromEntries(
-    ['PATH', 'HOME', 'TMPDIR', 'LANG', 'CODEX_HOME']
-      .filter((k) => process.env[k])
-      .map((k) => [k, process.env[k]])
+    ['PATH', 'HOME', 'TMPDIR', 'LANG'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])
   );
   const host = {
     workspace,
-    python,
+    python: stdout.trim(),
     model,
-    provider,
     modelScript,
     Connection,
     env,
     prewarm,
-    onTiming,
-    textFirst: provider === 'responses' && textFirst
+    textFirst
   };
+  host.standby = standby(host);
+  return {
+    ...host.standby,
+    readInput,
+    run(input, signal, emit, timing, revision) {
+      const version = revision === '4' ? sceneVersion : revision === '3' ? programVersion : chatVersion;
+      return exchange(host, input, signal, emit, timing, version);
+    }
+  };
+}
+
+export async function startLiveChat({ port = 5198, ...options } = {}) {
+  const settings = chatSettings(options);
+  const backend = await createBackend(settings);
   return preview({
     preview: { host: '127.0.0.1', port, strictPort: true, cors: false },
     plugins: [
@@ -424,10 +359,8 @@ export async function startLiveChat({
         name: 'aui-live-chat',
         enforce: 'pre',
         configurePreviewServer(server) {
-          host.standby = standby(host);
-          server.httpServer.once('listening', host.standby.fill);
-          server.httpServer.once('close', () => host.standby.close());
-          server.middlewares.use(middleware(host));
+          mountChat(server, settings, backend);
+          server.httpServer.once('listening', backend.fill);
         }
       }
     ]
@@ -435,17 +368,6 @@ export async function startLiveChat({
 }
 
 if (import.meta.main) {
-  const server = await startLiveChat({
-    port: Number(process.env.AUI_CHAT_PORT ?? 5198),
-    model: process.env.AUI_CHAT_MODEL,
-    provider: process.env.AUI_CHAT_PROVIDER,
-    prewarm: process.env.AUI_CHAT_PREWARM !== '0',
-    textFirst:
-      process.env.AUI_CHAT_TEXT_FIRST === undefined
-        ? undefined
-        : process.env.AUI_CHAT_TEXT_FIRST === '1',
-    onTiming:
-      process.env.AUI_CHAT_TIMINGS === '1' ? (times) => console.log(JSON.stringify(times)) : undefined
-  });
+  const server = await startLiveChat({ port: Number(process.env.AUI_CHAT_PORT ?? 5198) });
   console.log('AUI Chat · http://127.0.0.1:' + server.httpServer.address().port + '/chat');
 }

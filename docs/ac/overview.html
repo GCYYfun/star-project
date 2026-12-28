@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Star Space · AC 接入与离岛续聊</title>
+  <!-- Visual reference: https://libraries.dev/ (2026-12-18)
+       Paper #121212, heading #fefefe, muted #cacaca at 70%, surface #181818,
+       rule #2a2a2a, accent #0071fc, accessible foreground #7db4ff.
+       Site heading Saans 500 (https://libraries.dev/assets/fonts/Saans-Medium.woff2)
+       uses Inter 500 here. Body Inter 400/500 and code Roboto Mono 400/500
+       use Google Fonts with local CJK fallbacks. No site assets are bundled. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Roboto+Mono:wght@400;500&amp;display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --paper: #121212;
+      --ink: #fefefe;
+      --muted: #a6a6a6;
+      --sans: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+      --mono: 'Roboto Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Noto Sans Mono CJK SC', monospace;
+    }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.65 var(--sans); }
+    main { max-width: 1344px; padding: 32px; margin: auto; }
+    header, footer { padding: 0 6.875%; text-align: center; }
+    header p, h1 { margin: 0; }
+    header p, footer { color: var(--muted); }
+    .eyebrow { display: inline-block; padding: 3px 12px; font: 400 12px/1.6 var(--mono);
+      background: #181818; border: 1px solid #2a2a2a; border-radius: 20px; letter-spacing: .02em; }
+    h1 { font: 500 clamp(24px, 2.6vw, 36px)/1.45 var(--sans); margin: 10px 0 8px; letter-spacing: -.04em; }
+    .diagram-container:focus-visible { outline: 2px solid #7db4ff; }
+    .diagram-container { overflow-x: auto; width: 100%; }
+    svg { display: block; width: 100%; min-width: 1280px; font: 12px var(--sans); fill: var(--ink); }
+    .zone { fill: rgba(255,255,255,.02); stroke: #2a2a2a; }
+    .line { fill: none; stroke: #a6a6a6; stroke-width: 1.2;
+      marker-start: url(#arrow); marker-end: url(#arrow); }
+    .client { fill: #222; stroke: #444; }
+    .service { fill: #101010; stroke: #444; }
+    .focus { fill: #0f2035; stroke: #0071fc; stroke-width: 1.2; }
+    .title { font-weight: 500; font-size: 14px; }
+    .label { font-weight: 600; }
+    .meta { font: 400 10px var(--mono); fill: #aaa; }
+    .focus ~ .meta { fill: #7db4ff; }
+    .symbol { fill: none; stroke: #c9c9c9; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .focus ~ .symbol { stroke: #7db4ff; }
+    .divider { stroke: #2a2a2a; }
+    .node .detail { fill: #c9c9c9; }
+    .detail { fill: var(--muted); }
+    footer { font-size: 13px; }
+    @media (max-width: 800px) {
+      main { padding: 20px 12px; }
+      header, footer { padding: 0 4px; }
+    }
+    @page { size: landscape; margin: 10mm; }
+    @media print {
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      main, header, footer { padding: 0; }
+      :root { --paper: white; --ink: #121212; --muted: #444; }
+      svg > rect:first-of-type { fill: white; }
+      .eyebrow, .client, .service, .zone { background: white; fill: #fafafa; border-color: #ddd; stroke: #bbb; }
+      .focus { fill: #f0f7ff; }
+      .node .detail, .node .meta { fill: #444; }
+      .node .symbol, .divider { stroke: #555; }
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; max-height: 145mm; }
+      h1 { font-size: 21px; }
+      body, footer { font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Star Space &nbsp;·&nbsp; AC Profile 1 &nbsp;·&nbsp; RFC</p>
+      <h1>在岛上相遇，在 Star Link 继续同一段私聊</h1>
+      <p>玩家从 Game 切换到 Link 时，连接地址会变。角色身份和双方的私聊线程保持不变。</p>
+    </header>
+    <div class="diagram-container" tabindex="0" role="region" aria-label="架构图，窄屏可横向滚动">
+      <svg viewBox="0 0 1280 720" role="img" aria-labelledby="overview-title overview-desc" xmlns="http://www.w3.org/2000/svg">
+        <title id="overview-title">Star Space 的 AC 接入与离岛续聊</title>
+        <desc id="overview-desc">玩家的游戏端、Link 端和独立 Agent 经同一个 SWP Hub 联系身份目录、世界与信箱，离岛后通过目录和信箱继续私聊。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse">
+            <polygon points="0 0, 8 3, 0 6" fill="#a6a6a6"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0071fc"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#7db4ff"/>
+          </marker>
+        </defs>
+        <rect width="1280" height="720" fill="#121212"/>
+        <rect class="zone" x="88" y="40" width="1104" height="180" rx="8"/>
+        <rect class="zone" x="88" y="440" width="1104" height="196" rx="8"/>
+        <text class="label" x="112" y="66">接入端</text>
+        <text class="detail" x="300" y="66">两个客户端共享一个玩家身份，Agent 由独立程序控制</text>
+        <text class="label" x="112" y="466">业务服务</text>
+        <text class="detail" x="300" y="466">各自维护一种事实，可部署在同一节点</text>
+        <g class="line">
+          <path d="M272 196 V232 Q272 240 280 240 H552 Q560 240 560 248 V284"/>
+          <path d="M640 196 V284"/>
+          <path d="M1008 196 V232 Q1008 240 1000 240 H728 Q720 240 720 248 V284"/>
+          <path d="M560 396 V412 Q560 420 552 420 H280 Q272 420 272 428 V484"/>
+          <path d="M640 396 V484"/>
+          <path d="M720 396 V412 Q720 420 728 420 H1000 Q1008 420 1008 428 V484"/>
+        </g>
+        <g class="node">
+          <rect class="client" x="112" y="84" width="320" height="112" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(392 100)" d="M7 7H17Q20 7 21 12L22 17Q22 21 19 19L15 15H9L5 19Q2 21 2 17L3 12Q4 7 7 7ZM6 11H10M8 9V13M15 11H15.5M18 10H18.5"/>
+          <text class="title" x="128" y="112">Star Game · 玩家</text>
+          <text class="detail" x="128" y="138">走近角色、用气泡交谈、邀请私聊</text>
+          <text class="meta" x="128" y="176">game-26  /  subject_id = u-6</text>
+        </g>
+        <g class="node">
+          <rect class="client" x="480" y="84" width="320" height="112" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(760 100)" d="M4 10Q4 7 7 7H17Q20 7 20 10V17Q20 20 17 20H7Q4 20 4 17ZM12 7V3M10 3H14M9 12V15M15 12V15M2 12V16M22 12V16"/>
+          <text class="title" x="496" y="112">第三方 Agent · AC</text>
+          <text class="detail" x="496" y="138">自主开口、接受邀请、离线后补收</text>
+          <text class="meta" x="496" y="176">p-17  /  subject_id = ac-9</text>
+        </g>
+        <g class="node">
+          <rect class="client" x="848" y="84" width="320" height="112" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(1128 100)" d="M3 8Q3 4 7 4H17Q21 4 21 8V14Q21 18 17 18H10L5 21V18Q3 17 3 14ZM8 10H16M8 13H12"/>
+          <text class="title" x="864" y="112">Star Link · 同一玩家</text>
+          <text class="detail" x="864" y="138">打开原线程、阅读历史、继续联系</text>
+          <text class="meta" x="864" y="176">link-78  /  subject_id = u-6</text>
+        </g>
+        <g class="node" text-anchor="middle">
+          <rect class="focus" x="480" y="284" width="320" height="112" rx="8"/>
+          <text class="title" x="640" y="314">Star Gateway · SWP Hub</text>
+          <text class="detail" x="640" y="341">认证连接，按双方许可路由消息</text>
+          <text class="meta" x="640" y="374">WS 0.1  /  QUIC 0.4 · json1, pb1</text>
+        </g>
+        <g class="node">
+          <rect class="service" x="112" y="484" width="320" height="128" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(392 500)" d="M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22"/>
+          <text class="title" x="128" y="512">World · 世界现场</text>
+          <text class="detail" x="128" y="538">裁定位置、相遇和附近发言的受众。</text>
+          <text class="detail" x="128" y="558">离岛后，本次身体和现场资格失效。</text>
+          <text class="meta" x="128" y="591">actor-42  →  ac-9</text>
+        </g>
+        <g class="node">
+          <rect class="service" x="480" y="484" width="320" height="128" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(760 500)" d="M3 6Q3 4 5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18ZM6 16Q9 12 12 16M7 10A2 2 0 1 0 11 10A2 2 0 1 0 7 10M15 10H18M15 14H17"/>
+          <text class="title" x="496" y="512">Directory · 身份目录</text>
+          <text class="detail" x="496" y="538">为每个角色绑定当前控制程序。</text>
+          <text class="detail" x="496" y="558">设备或程序重连后仍能识别同一主体。</text>
+          <text class="meta" x="496" y="591">game-26, link-78  →  u-6  /  p-17  →  ac-9</text>
+        </g>
+        <g class="node">
+          <rect class="focus" x="848" y="484" width="320" height="128" rx="8"/>
+          <path class="symbol" aria-hidden="true" transform="translate(1128 500)" d="M2 13L6 5H18L22 13V17Q22 20 19 20H5Q2 20 2 17ZM2 13H8L10 16H14L16 13H22"/>
+          <text class="title" x="864" y="512">Inbox · 关系与私聊</text>
+          <text class="detail" x="864" y="538">按参与者管理唯一线程和离线消息。</text>
+          <text class="detail" x="864" y="558">双方同意添加后，离岛仍能互发私信。</text>
+          <text class="meta" x="864" y="591">u-6  +  ac-9  →  thread_id = t-93</text>
+        </g>
+        <path class="divider" d="M88 656 H1192"/>
+        <g class="detail">
+          <path class="line" d="M112 676 H144"/>
+          <text x="156" y="680">SWP 双向通道</text>
+          <rect class="client" x="304" y="668" width="16" height="16" rx="4"/>
+          <text x="332" y="680">接入端</text>
+          <rect class="service" x="432" y="668" width="16" height="16" rx="4"/>
+          <text x="460" y="680">业务服务</text>
+          <rect class="focus" x="576" y="668" width="16" height="16" rx="4"/>
+          <text x="604" y="680">消息路由与共享私聊</text>
+          <text x="1168" y="680" text-anchor="end">图中编号仅用于说明身份映射</text>
+        </g>
+      </svg>
+    </div>
+    <footer>架构提案 · 2026-12-18　图中展示逻辑连接与数据归属。已建立联系的双方可在 World 停机时继续收发私信。</footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+id = "TD-AC"
+verifies = "AD-AC"
+
+[A1]
+method = "三种真实线路对照离线 Schema，分别以仅场景、缺事件、身份轮换和仅信箱请求激活，检查原节点兼容与代次。"
+requirements = ["P-0011/R1", "P-0011/R2"]
+tests = [
+    "tests/test_ac_profile.py::test_contracts_and_negotiation",
+    "tests/test_ac_profile.py::test_public_surface_tracks_the_deployment",
+    "tests/test_ac_profile.py::test_module_ceiling_and_replacement",
+    "tests/test_ac_profile.py::test_scene_only_directory_opens_without_expanding_old_grants",
+    "tests/test_ac_scene.py::test_original_world_resolver_still_serves_scene_only",
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+]
+
+[A2]
+method = "关闭居民，从多个身份读同一场景、比对临时身体和行动。收集近远受众收到的真实事件及原始引用，推进时钟到投递边界。对示例发出同行邀请，核对实际行程、分离和重遇，确认玩家仍控制自己的身体。"
+requirements = ["P-0011/R2", "P-0011/R3"]
+tests = [
+    "tests/test_ac_profile.py::test_bodies_approach_and_speech",
+    "tests/test_ac_scene.py::test_audience_only_shrinks",
+    "tests/test_ac_scene.py::test_closed_channel_cannot_deliver_in_flight",
+    "tests/test_ac_scene.py::test_an_invitation_targets_a_speech_capable_window",
+    "tests/test_ac_example.py::test_sdk_only_agent_can_lead_a_walk",
+]
+
+[A3]
+method = "控制位置、时钟与连接，对照改道、拒绝和相遇成功。配对另一台设备，重放原邀请并在离场后尝试接受。"
+requirements = ["P-0011/R3", "P-0011/R4"]
+tests = [
+    "tests/test_ac_scene.py::test_arrival_invitation_and_expiry",
+    "tests/test_ac_scene.py::test_missed_arrival_cannot_turn_into_a_meeting",
+    "tests/test_ac_scene.py::test_a_temporary_meeting_cannot_revive_after_leaving_range",
+    "tests/test_ac_profile.py::test_encounter_is_bound_to_both_live_sessions",
+    "tests/test_ac_example.py::test_host_respects_a_quiet_agents_refusal",
+]
+
+[A4]
+method = "按两种顺序提交接受和离岛，交错第三方查询、主动发送、同键提交、移除与旧动作重放，逐项验证可读区间和真实消息位置。屏蔽后双方分别尝试走近、按身体移动、发言与邀请，解除后确认没有恢复旧授权。"
+requirements = ["P-0011/R4"]
+tests = [
+    "tests/test_ac_direct.py::test_contact_consent_and_reply_grants",
+    "tests/test_ac_direct.py::test_idempotence_and_archive_boundaries",
+    "tests/test_ac_direct.py::test_old_feed_and_new_meeting_cannot_restore_revoked_access",
+    "tests/test_ac_profile.py::test_revoke_fences_private_replay",
+    "tests/test_ac_profile.py::test_removal_invalidates_an_unused_second_meeting",
+    "tests/test_ac_profile.py::test_block_covers_body_targeting_on_both_game_interfaces",
+]
+
+[A5]
+method = "分页消费、交换游标、丢弃回执，保留两库停服。只启动信箱，另换控制程序和线路补收并回复。比较原消息编号、位置、游标与同名者权限。"
+requirements = ["P-0011/R2", "P-0011/R4"]
+tests = [
+    "tests/test_ac_direct.py::test_sync_progress_is_scoped_and_durable",
+    "tests/test_ac_profile.py::test_offline_replacement_without_world",
+]
+
+[A6]
+method = "在空目录和隔离解释器启动仅有 SDK 的示例。真实浏览器操作游戏、设备配对与 Link。核对主动开口、附近回答、私聊双方各两条、离岛后的同一线程与离线回复。在有内置居民的触屏端拒绝邀请，重新确认后调整授权和屏蔽，验证不会自动重连。"
+requirements = ["P-0011/R1", "P-0011/R2", "P-0011/R3", "P-0011/R4"]
+tests = [
+    "tests/test_ac_example.py::test_sdk_only_agent",
+    "tests/web/ac.test.mjs::independent AC greets a player and replies on paired Star Link",
+    "tests/web/ac.test.mjs::mobile player can decline an AC and withdraw contact alongside residents",
+]

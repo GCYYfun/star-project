@@ -1,0 +1,51 @@
+id = "TD-CONVERSATION"
+verifies = "AD-CONVERSATION"
+
+[A1]
+method = "通过真实会话分别模拟改道、到达、两个用户离场再联络，核对公共和本人读取结果。"
+tests = [
+    "tests/test_meetings.py::test_world_delivers_the_greeting_even_if_the_client_does_no_more_work",
+    "tests/test_meetings.py::test_changing_destination_or_leaving_does_not_grant_a_meeting",
+    "tests/test_meeting_delivery.py::test_arrival_is_bound_to_the_originating_trip",
+    "tests/test_residents.py::test_two_visitors_leave_revoke_and_restart",
+    "tests/web/visit.test.mjs::two players share a harbor, then continue private AC conversations in Star Link",
+    "tests/test_residents.py::test_two_owners_resume_separate_threads_with_one_resident",
+]
+
+[A2]
+method = "用可释放的模型回调延长等待，读取历史和待回复状态，再比较另一玩家与世界的进展。"
+tests = [
+    "tests/test_residents.py::test_dialogue_wait_does_not_block_lighting_or_other_players",
+]
+
+[A3]
+method = "在星港改变授权与在线状态，交叉核对代理间载荷、World 事实和本人时间线。旧邮箱示例补查最小意图和撤销语义。"
+tests = [
+    "tests/test_harbor_integration.py::test_real_socket_restart_offline_reminder_and_followup",
+    "tests/test_harbor_integration.py::test_revoke_cancels_pending_and_player_cannot_consent",
+    "tests/test_harbor_integration.py::test_assistant_only_passes_an_intent_and_can_cancel",
+    "tests/test_residents.py::test_assistant_forwards_only_intent_and_checks_current_grant",
+    "tests/test_residents.py::test_two_visitors_leave_revoke_and_restart",
+    "tests/test_queries.py::test_assistant_asks_keeper_for_public_facts_and_cannot_start_work",
+    "tests/web/harbor.test.mjs::link → assistant → keeper → world → link",
+]
+
+[A4]
+method = "在星港注入旧关联回信并重启，检查等待项和已提交回复数量。另用旧邮箱示例模拟送达与确认之间的崩溃。"
+tests = [
+    "tests/test_harbor_migration.py::test_late_assistant_response_cannot_complete_a_new_request",
+    "tests/test_harbor_migration.py::test_committed_reply_cannot_be_appended_again_after_restart",
+    "packages/star-agent/tests/test_agenda.py::test_unconfirmed_receive_and_send_reuse_effect_on_restart",
+    "tests/test_harbor_integration.py::test_crash_after_sending_but_before_ack",
+]
+
+[A5]
+method = "比较现场临时视图、提交回执与持久历史。尝试跨主体访问、伪造回复、重复写入和撤权后重放。"
+requirements = ["P-0011/R3", "P-0011/R4"]
+tests = [
+    "tests/test_ac_scene.py::test_arrival_invitation_and_expiry",
+    "tests/test_ac_profile.py::test_encounter_is_bound_to_both_live_sessions",
+    "tests/test_ac_direct.py::test_contact_consent_and_reply_grants",
+    "tests/test_ac_direct.py::test_idempotence_and_archive_boundaries",
+    "tests/test_ac_profile.py::test_revoke_fences_private_replay",
+]

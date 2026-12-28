@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Star World Protocol · 架构图</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --paper: #121212;
+        --ink: #f5f6f8;
+        --muted: #b5bcc7;
+        --line: #34373b;
+        --accent: #7db4ff;
+        --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font:
+          15px/1.65 'Inter',
+          -apple-system,
+          'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      main {
+        width: min(1120px, 93%);
+        margin: auto;
+        padding: 26px 0 36px;
+      }
+      header,
+      nav,
+      .caption,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        flex-wrap: wrap;
+      }
+      header,
+      .caption,
+      footer {
+        justify-content: space-between;
+      }
+      header {
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font: 500 12px var(--mono);
+        letter-spacing: 0.1em;
+      }
+      .brand::before {
+        content: '✳';
+        font: 20px/1 sans-serif;
+        margin-right: 10px;
+        color: var(--accent);
+        vertical-align: middle;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      a:focus-visible,
+      .scroll:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      header a,
+      footer,
+      footer a {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      h1 {
+        font-size: clamp(26px, 4vw, 39px);
+        letter-spacing: -0.04em;
+        line-height: 1.18;
+        margin: 25px 0 8px;
+        font-weight: 580;
+      }
+      p {
+        margin: 0;
+      }
+      .intro {
+        color: var(--muted);
+      }
+      nav {
+        margin: 20px 0 14px;
+        border-bottom: 1px solid var(--line);
+        gap: 32px;
+      }
+      nav a {
+        color: var(--muted);
+        font-size: 15px;
+        display: block;
+        padding: 6px 0 10px;
+        border-bottom: 2px solid transparent;
+      }
+      nav small {
+        font: 12px var(--mono);
+        margin-right: 9px;
+      }
+      nav a:hover {
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .view {
+        display: none;
+      }
+      body:not(:has(article:target)) #interaction,
+      .view:has(article:target) {
+        display: block;
+      }
+      body:not(:has(article:target)) nav a:first-child,
+      body:has(#interaction article:target) nav a:nth-child(1),
+      body:has(#observation article:target) nav a:nth-child(2),
+      body:has(#recovery article:target) nav a:nth-child(3) {
+        color: var(--accent);
+        border-color: currentColor;
+      }
+      .caption {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 13px;
+        gap: 8px;
+      }
+      .caption strong {
+        color: var(--ink);
+        font-weight: 550;
+      }
+      .scroll {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #161719;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        min-width: 1080px;
+        fill: var(--ink);
+      }
+      .zone {
+        fill: #191b1e;
+        stroke: #363a40;
+        stroke-dasharray: 5 4;
+      }
+      .zone-text {
+        font-size: 14px;
+        fill: var(--muted);
+        font-weight: 550;
+      }
+      .port {
+        fill: #9fa9b7;
+        font: 11px var(--mono);
+        text-anchor: end;
+        letter-spacing: 0.06em;
+      }
+      .edge {
+        stroke: #aab5c2;
+        fill: none;
+        stroke-width: 1.5;
+      }
+      .return {
+        stroke-dasharray: 5 4;
+      }
+      .wire-label {
+        fill: #c5cbd3;
+        font-size: 13px;
+        text-anchor: middle;
+      }
+      .node rect.box {
+        fill: #212429;
+        stroke: #555e69;
+      }
+      .node {
+        cursor: pointer;
+      }
+      .node:hover,
+      .node:focus {
+        text-decoration: none;
+        outline: none;
+      }
+      .node:hover rect.box,
+      .node:focus-visible rect.box {
+        stroke: #c7dfff;
+        stroke-width: 2;
+      }
+      .node-name {
+        font-size: 17px;
+        font-weight: 560;
+      }
+      .node-sub {
+        font-size: 12px;
+        fill: #b9c1cd;
+      }
+      .icon {
+        stroke: #bfc9d6;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+      .key {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px 24px;
+        color: var(--muted);
+        font-size: 12px;
+        padding: 7px 24px 14px;
+      }
+      .key i {
+        display: inline-block;
+        vertical-align: middle;
+        width: 25px;
+        border-top: 1.5px solid #b0b7c1;
+        margin-right: 9px;
+      }
+      .key .dashed {
+        border-top-style: dashed;
+      }
+      .key .focus {
+        width: 11px;
+        height: 11px;
+        border: 1px solid var(--accent);
+        background: #102643;
+        border-radius: 2px;
+      }
+      .notes {
+        margin: 20px 0 24px;
+      }
+      article {
+        display: none;
+        scroll-margin-top: 90vh;
+        grid-template-columns: 24% 1fr;
+        gap: 4px 28px;
+        align-items: start;
+      }
+      article:target,
+      .view:not(:has(:target)) article:first-child {
+        display: grid;
+      }
+      h2 {
+        margin: 0;
+        font-weight: 550;
+        font-size: 21px;
+        line-height: 1.35;
+        letter-spacing: -0.02em;
+      }
+      .ref {
+        font: 12px var(--mono);
+        color: var(--accent);
+        margin-top: 6px;
+      }
+      .body-copy {
+        color: #dbe0e7;
+        line-height: 1.8;
+      }
+      .sources {
+        display: flex;
+        gap: 6px 20px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .sources a {
+        font: 12px/1.6 var(--mono);
+        overflow-wrap: anywhere;
+      }
+      .sources a::after {
+        content: ' ↗';
+        font-family: sans-serif;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        gap: 12px;
+      }
+      footer span {
+        font: 11px var(--mono);
+        letter-spacing: 0.06em;
+      }
+      .life {
+        stroke: #5c636d;
+        stroke-width: 1;
+        stroke-dasharray: 4 4;
+      }
+      .note {
+        fill: #192739;
+        stroke: #314e72;
+      }
+      .note-text {
+        fill: #aacfff;
+        font-size: 13px;
+        text-anchor: middle;
+      }
+      .phase {
+        font: 12px var(--mono);
+        fill: var(--accent);
+      }
+      @media (max-width: 760px) {
+        main {
+          width: 92%;
+          padding-top: 16px;
+        }
+        header {
+          gap: 8px;
+        }
+        nav {
+          justify-content: space-between;
+          gap: 6px;
+        }
+        nav a {
+          font-size: 14px;
+        }
+        nav small {
+          margin-right: 4px;
+          font-size: 10px;
+        }
+        article:target,
+        .view:not(:has(:target)) article:first-child {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .key {
+          padding-left: 16px;
+          gap: 8px 14px;
+        }
+        .caption span::before {
+          content: '横滑看全图 · ';
+        }
+        .caption span {
+          display: block;
+        }
+        .caption {
+          display: block;
+        }
+        .intro {
+          font-size: 14px;
+        }
+      }
+      @media print {
+        @page {
+          size: landscape;
+          margin: 8mm;
+        }
+        body {
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        main {
+          width: 100%;
+          padding: 0;
+        }
+        .view {
+          display: block !important;
+          break-before: page;
+        }
+        #interaction {
+          break-before: auto;
+        }
+        nav,
+        footer,
+        .caption span {
+          display: none;
+        }
+        .caption {
+          margin: 12px 0;
+        }
+        svg {
+          min-width: 0;
+        }
+        .scroll {
+          overflow: visible;
+        }
+      }
+      :is(
+        #interaction:not(:has(:target)) .n-router,
+        #interaction:has(#router:target) .n-router,
+        #interaction:has(#roles:target) .n-roles,
+        #interaction:has(#peer:target) .n-peer,
+        #interaction:has(#gateway:target) .n-gateway,
+        #interaction:has(#tool:target) .n-tool,
+        #interaction:has(#executor:target) .n-executor,
+        #observation:not(:has(:target)) .n-collector,
+        #observation:has(#collector:target) .n-collector,
+        #observation:has(#viewer:target) .n-viewer,
+        #observation:has(#writer:target) .n-writer,
+        #observation:has(#snapshot:target) .n-snapshot,
+        #observation:has(#relay:target) .n-relay,
+        #observation:has(#runtime:target) .n-runtime,
+        #recovery:not(:has(:target)) .n-receipt,
+        #recovery:has(#receipt:target) .n-receipt,
+        #recovery:has(#host:target) .n-host,
+        #recovery:has(#session:target) .n-session,
+        #recovery:has(#provider:target) .n-provider
+      ) {
+        color: var(--accent);
+        --active: 1;
+        --node-bg: #102643;
+        --node-stroke: #4093ff;
+        --icon: #7db4ff;
+      }
+      .node rect.box {
+        fill: var(--node-bg, #212429);
+        stroke: var(--node-stroke, #555e69);
+      }
+      .node .icon {
+        stroke: var(--icon, #bfc9d6);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="brand">STAR SPACE &nbsp; / &nbsp; AD-PROTOCOL</span
+        ><a href="AD.md">查看架构设计 ↗</a>
+      </header>
+      <h1>Star World Protocol</h1>
+      <p class="intro">协议如何连接调用方与提供方，谁有权读取运行状态，断线后怎样核对一次写入。</p>
+      <nav aria-label="架构视图">
+        <a href="#router"><small>01</small>交互架构</a><a href="#collector"><small>02</small>独立观测</a
+        ><a href="#receipt"><small>03</small>写入恢复</a>
+      </nav>
+      <section class="view" id="interaction" aria-label="交互架构">
+        <div class="caption">
+          <strong>WebSocket 0.1 或 QUIC 0.4 · 每次转发使用相同的协议绑定</strong
+          ><span>选择组件查看职责与源码</span>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="一次动作如何到达提供方">
+          <svg viewBox="0 0 1080 376" role="img" aria-labelledby="interaction-title interaction-desc">
+            <title id="interaction-title">一次动作如何到达提供方</title>
+            <desc id="interaction-desc">
+              交互端点可以同时调用和提供工具。由 Gateway 配置许可，Router
+              转发同绑定消息，执行器在提供方查重。
+            </desc>
+            <defs>
+              <marker
+                id="interaction-arrow"
+                orient="auto"
+                markerWidth="8"
+                markerHeight="8"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+              >
+                <path d="M0 0L8 4L0 8Z" fill="#aab5c2" />
+              </marker>
+            </defs>
+            <rect class="zone" x="24" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="44" y="56">调用端</text>
+            <text class="port" x="268" y="56">CALLER</text>
+            <rect class="zone" x="408" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="428" y="56">网络接入</text>
+            <text class="port" x="652" y="56">GATEWAY</text>
+            <rect class="zone" x="792" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="812" y="56">提供端</text>
+            <text class="port" x="1036" y="56">PROVIDER</text>
+            <path class="edge" d="M156 166L156 238" marker-end="url(#interaction-arrow)" />
+            <rect x="165" y="192" width="66" height="20" fill="#191b1e" />
+            <text x="198" y="207" class="wire-label">建立连接</text>
+            <path class="edge" d="M540 166L540 238" marker-end="url(#interaction-arrow)" />
+            <rect x="549" y="192" width="66" height="20" fill="#191b1e" />
+            <text x="582" y="207" class="wire-label">授予许可</text>
+            <path class="edge" d="M924 238L924 166" marker-end="url(#interaction-arrow)" />
+            <rect x="933" y="192" width="66" height="20" fill="#191b1e" />
+            <text x="966" y="207" class="wire-label">调用工具</text>
+            <path class="edge" d="M270 268L426 268" marker-end="url(#interaction-arrow)" />
+            <rect x="314" y="240" width="68" height="20" fill="#161719" />
+            <text x="348" y="255" class="wire-label">动作请求</text>
+            <path class="edge return" d="M426 308L270 308" marker-end="url(#interaction-arrow)" />
+            <rect x="314" y="280" width="68" height="20" fill="#161719" />
+            <text x="348" y="295" class="wire-label">动作结果</text>
+            <path class="edge" d="M654 268L810 268" marker-end="url(#interaction-arrow)" />
+            <rect x="698" y="240" width="68" height="20" fill="#161719" />
+            <text x="732" y="255" class="wire-label">转发动作</text>
+            <path class="edge return" d="M810 308L654 308" marker-end="url(#interaction-arrow)" />
+            <rect x="698" y="280" width="68" height="20" fill="#161719" />
+            <text x="732" y="295" class="wire-label">返回结果</text>
+            <a href="#router" class="node n-router" aria-label="查看Router职责与源码">
+              <g transform="translate(428 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 5h6v6H3z M19 2h6v6h-6z M19 20h6v6h-6z M9 8h5v15h5 M14 8V5h5"
+                />
+                <text class="node-name" x="56" y="38">Router</text>
+                <text class="node-sub" x="56" y="61">身份绑定与双向许可</text>
+              </g>
+            </a>
+            <a href="#roles" class="node n-roles" aria-label="查看角色客户端职责与源码">
+              <g transform="translate(44 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M14 3a5 5 0 1 0 .01 0 M4 25v-3c0-8 20-8 20 0v3z"
+                />
+                <text class="node-name" x="56" y="38">角色客户端</text>
+                <text class="node-sub" x="56" y="61">Human / Agent / World</text>
+              </g>
+            </a>
+            <a href="#peer" class="node n-peer" aria-label="查看Interaction职责与源码">
+              <g transform="translate(44 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M2 9h23l-6-6 M26 19H3l6 6" />
+                <text class="node-name" x="56" y="38">Interaction</text>
+                <text class="node-sub" x="56" y="61">能力发现与结果关联</text>
+              </g>
+            </a>
+            <a href="#gateway" class="node n-gateway" aria-label="查看Gateway职责与源码">
+              <g transform="translate(428 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M14 2L24 6v8c0 6-6 10-10 12C10 24 4 20 4 14V6z M9 14l3 3 7-7"
+                />
+                <text class="node-name" x="56" y="38">Gateway</text>
+                <text class="node-sub" x="56" y="61">凭据、许可与撤销</text>
+              </g>
+            </a>
+            <a href="#tool" class="node n-tool" aria-label="查看业务工具职责与源码">
+              <g transform="translate(812 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 3h9v9H3z M16 3h9v9h-9z M3 16h9v9H3z M16 16h9v9h-9z"
+                />
+                <text class="node-name" x="56" y="38">业务工具</text>
+                <text class="node-sub" x="56" y="61">权限与领域数据</text>
+              </g>
+            </a>
+            <a href="#executor" class="node n-executor" aria-label="查看Executor职责与源码">
+              <g transform="translate(812 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M6 4l16 10-16 10Z" />
+                <text class="node-name" x="56" y="38">Executor</text>
+                <text class="node-sub" x="56" y="61">动作查重与执行</text>
+              </g>
+            </a>
+          </svg>
+          <div class="key">
+            <span><i></i>调用与策略</span><span><i class="dashed"></i>返回消息</span
+            ><span><i class="focus"></i>当前组件</span>
+          </div>
+        </div>
+        <div class="notes">
+          <article id="router">
+            <div>
+              <h2>路由器</h2>
+              <p class="ref">B1 · I1 · I4</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                每条消息都要核对来源连接、双方许可和协议绑定。路由器只转发匹配的报文。即使对端已发现工具，执行权限仍由提供方裁决。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/routing.py"
+                  >interaction/routing.py</a
+                ><a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/server.py"
+                  >quic/server.py</a
+                ><a href="../../../apps/star-gateway/src/star_gateway/router.py">gateway/router.py</a>
+              </div>
+            </div>
+          </article>
+          <article id="roles">
+            <div>
+              <h2>角色与连接</h2>
+              <p class="ref">B1 · B5</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                客户端工厂按端点选择 WebSocket 或
+                QUIC，角色名称不授予业务权限。需要常驻运行时，连接器先结束旧会话，再建立新连接。
+              </p>
+              <div class="sources">
+                <a href="../../../packages/star-world-protocol/src/star_world_protocol/clients.py"
+                  >clients.py</a
+                ><a href="../../../packages/star-world-protocol/src/star_world_protocol/connector.py"
+                  >connector.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="peer">
+            <div>
+              <h2>对端会话</h2>
+              <p class="ref">B2 · B3 · B4</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                对端核对能力版本、发出动作并关联结果。结果序号必须连续，进度尚有缺口时不能宣告成功。TypeScript
+                客户端独立实现 WebSocket 的同一语义。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/peer.py"
+                  >interaction/peer.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/calls.py"
+                  >interaction/calls.py</a
+                ><a href="../../../packages/star-world-protocol/typescript/src/index.ts"
+                  >typescript/index.ts</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="gateway">
+            <div>
+              <h2>部署与接入</h2>
+              <p class="ref">B1 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                Gateway 提供凭据、可达目标和撤销策略。WebSocket 的服务接入在 Gateway，QUIC
+                的服务接入由协议包提供。两者复用 SWP 的路由规则。
+              </p>
+              <div class="sources">
+                <a href="../../../apps/star-gateway/src/star_gateway/sessions.py">gateway/sessions.py</a
+                ><a href="../../../apps/star-gateway/src/star_gateway/router.py">gateway/router.py</a
+                ><a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/server.py"
+                  >quic/server.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="tool">
+            <div>
+              <h2>业务提供方</h2>
+              <p class="ref">B2 · B3 · I3</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                提供方声明输入、输出和进度的契约，依据当前身份与领域状态决定是否执行。私有回执的读取也受当前权限约束。
+              </p>
+              <div class="sources">
+                <a href="../../../packages/star-world-protocol/src/star_world_protocol/typed.py"
+                  >typed.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/capabilities.py"
+                  >interaction/capabilities.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/authorized.py"
+                  >interaction/authorized.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="executor">
+            <div>
+              <h2>执行与重放</h2>
+              <p class="ref">B3 · I2 · I3</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                相同来源、目标和动作编号构成执行键。正文一致时可重放已存结果。流式工具维护有界历史，原子工具把领域变更和终态共同提交。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/execution.py"
+                  >interaction/execution.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/history.py"
+                  >interaction/history.py</a
+                >
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="view" id="observation" aria-label="独立观测">
+        <div class="caption">
+          <strong>QUIC 0.4 · 独立认证，按实例授予日志与快照权限</strong
+          ><span>选择组件查看职责与源码</span>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="日志与现场快照分开授权">
+          <svg viewBox="0 0 1080 376" role="img" aria-labelledby="observation-title observation-desc">
+            <title id="observation-title">日志与现场快照分开授权</title>
+            <desc id="observation-desc">
+              观察者向 Collector 查询授权范围内的日志，读取现场快照时，Collector 反向请求实例当前连接。
+            </desc>
+            <defs>
+              <marker
+                id="observation-arrow"
+                orient="auto"
+                markerWidth="8"
+                markerHeight="8"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+              >
+                <path d="M0 0L8 4L0 8Z" fill="#aab5c2" />
+              </marker>
+            </defs>
+            <rect class="zone" x="24" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="44" y="56">观察者</text>
+            <text class="port" x="268" y="56">OBSERVER</text>
+            <rect class="zone" x="408" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="428" y="56">观测服务</text>
+            <text class="port" x="652" y="56">COLLECTOR</text>
+            <rect class="zone" x="792" y="24" width="264" height="328" rx="8" />
+            <text class="zone-text" x="812" y="56">运行实例</text>
+            <text class="port" x="1036" y="56">RUNTIME</text>
+            <path class="edge" d="M270 104L426 104" marker-end="url(#observation-arrow)" />
+            <rect x="314" y="76" width="68" height="20" fill="#161719" />
+            <text x="348" y="91" class="wire-label">查询订阅</text>
+            <path class="edge return" d="M426 144L270 144" marker-end="url(#observation-arrow)" />
+            <rect x="314" y="116" width="68" height="20" fill="#161719" />
+            <text x="348" y="131" class="wire-label">日志批次</text>
+            <path class="edge" d="M810 104L654 104" marker-end="url(#observation-arrow)" />
+            <rect x="698" y="76" width="68" height="20" fill="#161719" />
+            <text x="732" y="91" class="wire-label">上报记录</text>
+            <path class="edge return" d="M654 144L810 144" marker-end="url(#observation-arrow)" />
+            <rect x="698" y="116" width="68" height="20" fill="#161719" />
+            <text x="732" y="131" class="wire-label">可选确认</text>
+            <path class="edge" d="M270 268L426 268" marker-end="url(#observation-arrow)" />
+            <rect x="314" y="240" width="68" height="20" fill="#161719" />
+            <text x="348" y="255" class="wire-label">请求快照</text>
+            <path class="edge return" d="M426 308L270 308" marker-end="url(#observation-arrow)" />
+            <rect x="307" y="280" width="82" height="20" fill="#161719" />
+            <text x="348" y="295" class="wire-label">核对后返回</text>
+            <path class="edge" d="M654 268L810 268" marker-end="url(#observation-arrow)" />
+            <rect x="698" y="240" width="68" height="20" fill="#161719" />
+            <text x="732" y="255" class="wire-label">反向读取</text>
+            <path class="edge return" d="M810 308L654 308" marker-end="url(#observation-arrow)" />
+            <rect x="698" y="280" width="68" height="20" fill="#161719" />
+            <text x="732" y="295" class="wire-label">现场答复</text>
+            <a href="#collector" class="node n-collector" aria-label="查看Collector职责与源码">
+              <g transform="translate(428 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 7a11 4 0 1 0 22 0a11 4 0 1 0-22 0v14a11 4 0 1 0 22 0V7 M3 14a11 4 0 1 0 22 0"
+                />
+                <text class="node-name" x="56" y="38">Collector</text>
+                <text class="node-sub" x="56" y="61">日志缓冲与订阅</text>
+              </g>
+            </a>
+            <a href="#viewer" class="node n-viewer" aria-label="查看日志读取职责与源码">
+              <g transform="translate(44 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M2 9h23l-6-6 M26 19H3l6 6" />
+                <text class="node-name" x="56" y="38">日志读取</text>
+                <text class="node-sub" x="56" y="61">查询或订阅指定来源</text>
+              </g>
+            </a>
+            <a href="#writer" class="node n-writer" aria-label="查看日志上报职责与源码">
+              <g transform="translate(812 76)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 3h9v9H3z M16 3h9v9h-9z M3 16h9v9H3z M16 16h9v9h-9z"
+                />
+                <text class="node-name" x="56" y="38">日志上报</text>
+                <text class="node-sub" x="56" y="61">单向事件或确认上传</text>
+              </g>
+            </a>
+            <a href="#snapshot" class="node n-snapshot" aria-label="查看快照请求职责与源码">
+              <g transform="translate(44 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M14 3a5 5 0 1 0 .01 0 M4 25v-3c0-8 20-8 20 0v3z"
+                />
+                <text class="node-name" x="56" y="38">快照请求</text>
+                <text class="node-sub" x="56" y="61">指定目标实例</text>
+              </g>
+            </a>
+            <a href="#relay" class="node n-relay" aria-label="查看快照中转职责与源码">
+              <g transform="translate(428 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 5h6v6H3z M19 2h6v6h-6z M19 20h6v6h-6z M9 8h5v15h5 M14 8V5h5"
+                />
+                <text class="node-name" x="56" y="38">快照中转</text>
+                <text class="node-sub" x="56" y="61">核对连接与请求编号</text>
+              </g>
+            </a>
+            <a href="#runtime" class="node n-runtime" aria-label="查看只读处理器职责与源码">
+              <g transform="translate(812 240)">
+                <rect class="box" width="224" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M6 4l16 10-16 10Z" />
+                <text class="node-name" x="56" y="38">只读处理器</text>
+                <text class="node-sub" x="56" y="61">返回当前公开状态</text>
+              </g>
+            </a>
+          </svg>
+          <div class="key">
+            <span><i></i>请求与上报</span><span><i class="dashed"></i>返回消息</span
+            ><span><i class="focus"></i>当前组件</span>
+          </div>
+        </div>
+        <div class="notes">
+          <article id="collector">
+            <div>
+              <h2>观测服务</h2>
+              <p class="ref">B6 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                Collector
+                只接收已授权实例的日志。带确认的上传只表明缓冲区已接收记录。订阅随连接结束，慢读者可以检测丢弃批次。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/observation.py"
+                  >quic/observation.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/subscriptions.py"
+                  >quic/subscriptions.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="viewer">
+            <div>
+              <h2>日志读取</h2>
+              <p class="ref">B6 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                观察方使用独立的观测连接，只能查询或订阅获准的来源。对某个实例有日志读权，并不自动获得该实例的快照权限。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/subscriptions.py"
+                  >quic/subscriptions.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/observation.py"
+                  >quic/observation.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="writer">
+            <div>
+              <h2>日志上报</h2>
+              <p class="ref">B6 · I2</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                运行方可单向上报 records，也能以 telemetry.upload
+                获得接收确认。日志写入和业务动作终态分别核对。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/observation.py"
+                  >quic/observation.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="snapshot">
+            <div>
+              <h2>快照请求</h2>
+              <p class="ref">B6 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                发起方需要对应实例的快照许可。窗口内使用相同的请求编号和输入可得到原答复。要读取此刻的状态，需要新的请求编号。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/quic/observation.py"
+                  >quic/observation.py</a
+                ><a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/requests.py"
+                  >quic/requests.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="relay">
+            <div>
+              <h2>快照中转</h2>
+              <p class="ref">B6 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                Collector
+                绑定本次查询对应的实例连接，使用新的下游请求编号，再核对返回的身份和目标。实例离线或连接更换时，查询明确失败。
+              </p>
+              <div class="sources">
+                <a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/snapshots.py"
+                  >quic/snapshots.py</a
+                ><a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/requests.py"
+                  >quic/requests.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="runtime">
+            <div>
+              <h2>只读处理器</h2>
+              <p class="ref">B6 · I1</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                运行实例显式注册只读处理器，现场回答快照请求。此前上报的状态通知不能代替现场答复。状态中不应出现凭据或对话内容。
+              </p>
+              <div class="sources">
+                <a href="../../../packages/star-world-protocol/src/star_world_protocol/quic/snapshots.py"
+                  >quic/snapshots.py</a
+                >
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="view" id="recovery" aria-label="写入恢复">
+        <div class="caption">
+          <strong>原子工具 · 调用方仍获授权，身份不变且回执仍在保留期内</strong
+          ><span>选择组件查看职责与源码</span>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="提交后断线，如何避免重复写入">
+          <svg viewBox="0 0 1080 528" role="img" aria-labelledby="recovery-title recovery-desc">
+            <title id="recovery-title">提交后断线，如何避免重复写入</title>
+            <desc id="recovery-desc">
+              动作 A
+              存入三份物资后回执丢失。应用重连后用新信封重投原动作，服务端查回原终态，领域数据只增加三份。
+            </desc>
+            <defs>
+              <marker
+                id="recovery-arrow"
+                orient="auto"
+                markerWidth="8"
+                markerHeight="8"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+              >
+                <path d="M0 0L8 4L0 8Z" fill="#aab5c2" />
+              </marker>
+            </defs>
+            <path class="life" d="M132 112V508" />
+            <path class="life" d="M404 112V508" />
+            <path class="life" d="M676 112V508" />
+            <path class="life" d="M948 112V508" />
+            <path class="edge" d="M132 152L404 152" marker-end="url(#recovery-arrow)" />
+            <rect x="171" y="124" width="194" height="20" fill="#161719" />
+            <text x="268" y="139" class="wire-label">动作 A · 存入 3 份</text>
+            <path class="edge" d="M404 192L676 192" marker-end="url(#recovery-arrow)" />
+            <rect x="450" y="164" width="180" height="20" fill="#161719" />
+            <text x="540" y="179" class="wire-label">信封 E1 · 动作 A</text>
+            <path class="edge" d="M676 232L948 232" marker-end="url(#recovery-arrow)" />
+            <rect x="743" y="204" width="138" height="20" fill="#161719" />
+            <text x="812" y="219" class="wire-label">提交数据与终态 R</text>
+            <path class="edge return" d="M676 272H412" />
+            <path d="M398 266l12 12m0-12l-12 12" stroke="#ffad85" stroke-width="2" />
+            <rect x="467" y="244" width="146" height="20" fill="#161719" />
+            <text x="540" y="259" class="wire-label">断线，回执丢失</text>
+            <path class="edge return" d="M404 272L132 272" marker-end="url(#recovery-arrow)" />
+            <rect x="234" y="244" width="68" height="20" fill="#161719" />
+            <text x="268" y="259" class="wire-label">结果未知</text>
+            <rect x="24" y="296" width="1032" height="36" rx="4" class="note" />
+            <text class="note-text" x="540" y="319">
+              以原身份重连，重新发现能力。应用使用原动作编号与原正文核对。
+            </text>
+            <path class="edge" d="M132 376L404 376" marker-end="url(#recovery-arrow)" />
+            <rect x="220" y="348" width="96" height="20" fill="#161719" />
+            <text x="268" y="363" class="wire-label">核对动作 A</text>
+            <path class="edge" d="M404 416L676 416" marker-end="url(#recovery-arrow)" />
+            <rect x="443" y="388" width="194" height="20" fill="#161719" />
+            <text x="540" y="403" class="wire-label">新信封 E2 · 动作 A</text>
+            <path class="edge" d="M676 456L948 456" marker-end="url(#recovery-arrow)" />
+            <rect x="757" y="428" width="110" height="20" fill="#161719" />
+            <text x="812" y="443" class="wire-label">查回原终态 R</text>
+            <path class="edge return" d="M948 504L676 504" marker-end="url(#recovery-arrow)" />
+            <rect x="743" y="476" width="138" height="20" fill="#161719" />
+            <text x="812" y="491" class="wire-label">R · 无新增写入</text>
+            <path class="edge return" d="M676 504L404 504" marker-end="url(#recovery-arrow)" />
+            <rect x="506" y="476" width="68" height="20" fill="#161719" />
+            <text x="540" y="491" class="wire-label">重放 R</text>
+            <path class="edge return" d="M404 504L132 504" marker-end="url(#recovery-arrow)" />
+            <rect x="199" y="476" width="138" height="20" fill="#161719" />
+            <text x="268" y="491" class="wire-label">物资仅增加 3 份</text>
+            <a href="#receipt" class="node n-receipt" aria-label="查看回执账本职责与源码">
+              <g transform="translate(840 24)">
+                <rect class="box" width="216" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 7a11 4 0 1 0 22 0a11 4 0 1 0-22 0v14a11 4 0 1 0 22 0V7 M3 14a11 4 0 1 0 22 0"
+                />
+                <text class="node-name" x="56" y="38">回执账本</text>
+                <text class="node-sub" x="56" y="61">与领域写入共同提交</text>
+              </g>
+            </a>
+            <a href="#host" class="node n-host" aria-label="查看调用方应用职责与源码">
+              <g transform="translate(24 24)">
+                <rect class="box" width="216" height="88" rx="6" />
+                <path
+                  class="icon"
+                  transform="translate(16 30)"
+                  d="M3 3h9v9H3z M16 3h9v9h-9z M3 16h9v9H3z M16 16h9v9h-9z"
+                />
+                <text class="node-name" x="56" y="38">调用方应用</text>
+                <text class="node-sub" x="56" y="61">保留动作 A 的正文</text>
+              </g>
+            </a>
+            <a href="#session" class="node n-session" aria-label="查看调用方 SDK职责与源码">
+              <g transform="translate(296 24)">
+                <rect class="box" width="216" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M2 9h23l-6-6 M26 19H3l6 6" />
+                <text class="node-name" x="56" y="38">调用方 SDK</text>
+                <text class="node-sub" x="56" y="61">重建连接和发现</text>
+              </g>
+            </a>
+            <a href="#provider" class="node n-provider" aria-label="查看提供方执行器职责与源码">
+              <g transform="translate(568 24)">
+                <rect class="box" width="216" height="88" rx="6" />
+                <path class="icon" transform="translate(16 30)" d="M6 4l16 10-16 10Z" />
+                <text class="node-name" x="56" y="38">提供方执行器</text>
+                <text class="node-sub" x="56" y="61">按执行键查重</text>
+              </g>
+            </a>
+          </svg>
+          <div class="key">
+            <span><i></i>提交与核对</span><span><i class="dashed"></i>返回消息</span
+            ><span><i class="focus"></i>当前组件</span>
+          </div>
+        </div>
+        <div class="notes">
+          <article id="receipt">
+            <div>
+              <h2>回执账本</h2>
+              <p class="ref">B3 · I3 · A5</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                领域数据与原终态 R
+                共同提交。若提交前结果无法编码，写入应回滚。提交成功后，即使回执在网络上丢失，也可以按原执行键核对。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/execution.py"
+                  >interaction/execution.py</a
+                ><a href="../../../tests/test_connection_recovery.py"
+                  >tests/test_connection_recovery.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="host">
+            <div>
+              <h2>动作所有者</h2>
+              <p class="ref">B5 · A6</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                应用保留原动作编号、目标、意图和参数。只有原身份与回执窗口仍有效时，才可以按原动作核对。否则先查询权威事实。
+              </p>
+              <div class="sources">
+                <a href="../../../tests/test_connection_recovery.py"
+                  >tests/test_connection_recovery.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="session">
+            <div>
+              <h2>连接生命周期</h2>
+              <p class="ref">B5 · I2</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                断线后调用方 SDK
+                报告结果未知。连接器重建会话，应用恢复业务上下文并决定是否核对动作。连接器不会自动生成新动作。
+              </p>
+              <div class="sources">
+                <a href="../../../packages/star-world-protocol/src/star_world_protocol/connector.py"
+                  >connector.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/calls.py"
+                  >interaction/calls.py</a
+                >
+              </div>
+            </div>
+          </article>
+          <article id="provider">
+            <div>
+              <h2>重投与查重</h2>
+              <p class="ref">B3 · B5 · I3</p>
+            </div>
+            <div>
+              <p class="body-copy">
+                新信封 E2 携带原动作 A。执行器核对来源、目标、动作编号和正文，返回原终态
+                R。相同执行键携带不同正文时应报告冲突。
+              </p>
+              <div class="sources">
+                <a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/execution.py"
+                  >interaction/execution.py</a
+                ><a
+                  href="../../../packages/star-world-protocol/src/star_world_protocol/interaction/authorized.py"
+                  >interaction/authorized.py</a
+                >
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <footer>
+        <span>SWP &nbsp; / &nbsp; WS 0.1 &nbsp; · &nbsp; QUIC 0.4</span
+        ><a href="../../../packages/star-world-protocol/spec/README.md">接入规范 ↗</a
+        ><a href="../../../packages/star-world-protocol/spec/recovery.md">故障恢复 ↗</a
+        ><a href="../../index.md">规范索引 ↗</a>
+      </footer>
+    </main>
+  </body>
+</html>

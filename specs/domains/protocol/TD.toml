@@ -1,0 +1,222 @@
+id = "TD-PROTOCOL"
+verifies = "AD-PROTOCOL"
+
+[A1]
+method = "对照有效身份、错误票据和未开放的目标，保持原会话并核对其他方向仍可通信。"
+tests = [
+    "apps/star-gateway/tests/test_admission.py::test_dynamic_round_trip_and_recovery",
+    "apps/star-gateway/tests/test_admission.py::test_admission_validation_permissions_and_limits",
+    "packages/star-world-protocol/tests/test_role_clients.py::test_fresh_quic_client_uses_declared_role_and_encoding",
+    "packages/star-world-protocol/tests/test_role_clients.py::test_ws_keeps_original_handshake_and_path",
+    "packages/star-world-protocol/tests/test_role_clients.py::test_bad_or_ambiguous_address_fails_before_dialing",
+]
+
+[A2]
+method = "在两种 QUIC 编码上重复 join 与 leave，分别查目录和实际调用工具。"
+tests = [
+    "packages/star-world-protocol/tests/test_quic.py::test_quic_peer_lifecycle",
+    "packages/star-world-protocol/tests/test_quic.py::test_rejected_exchange_preserves_final_size",
+    "apps/star-gateway/tests/test_clients.py::test_world_shutdown_does_not_mask_an_unresolved_action",
+]
+
+[A3]
+method = "同一业务对象跨三种绑定序列化。对照动作序号、事件引用、类型与错误终态。"
+tests = [
+    "tests/test_typed_protocol.py::test_typed_action_and_event_cross_the_wire",
+    "tests/test_typed_protocol.py::test_versioning_default_binding_and_contract_invariants",
+]
+
+[A4]
+method = "在提供方变更同版本声明，调用方先收终态再补进度。重放时改值类型、改编号并对照 Python 和 Node。"
+tests = [
+    "packages/star-world-protocol/tests/test_interaction.py::test_capability_contracts_are_immutable_and_offline",
+    "packages/star-world-protocol/tests/test_interaction.py::test_in_flight_replay_and_conflict",
+    "packages/star-world-protocol/tests/test_interaction.py::test_schema_rejects_before_dispatch_and_cancellation_is_terminal",
+    "packages/star-world-protocol/tests/test_interaction.py::test_reordered_terminal_waits_for_missing_progress",
+    "packages/star-world-protocol/tests/test_interaction.py::test_outcome_types_are_preserved_on_duplicate_sequences",
+    "packages/star-world-protocol/typescript/tests/protocol.test.mjs::pinned contracts and controlled failures",
+]
+
+[A5]
+method = "控制事务提交点与账本生命周期，填满流式窗口后重查原子结果，并读回真实写入次数。"
+tests = [
+    "packages/star-world-protocol/tests/test_interaction.py::test_atomic_rollback_and_receipt_survive_restart",
+    "packages/star-world-protocol/tests/test_interaction.py::test_lost_receipt_is_never_declined_or_executed_again",
+    "packages/star-world-protocol/tests/test_interaction.py::test_atomic_output_that_exceeds_pb1_field_budget_rolls_back",
+    "packages/star-world-protocol/tests/test_interaction.py::test_full_stream_window_does_not_block_atomic_actions_or_duplicate_writes",
+    "packages/star-world-protocol/tests/test_interaction.py::test_streams_cannot_spend_each_others_terminal_reservations",
+    "packages/star-world-protocol/tests/test_interaction.py::test_expiry_does_not_remove_active_work_and_cancellation_releases_capacity",
+    "tests/test_typed_protocol.py::test_typed_atomic_replay_and_failed_serialization_rollback",
+]
+
+[A6]
+method = "在回执与连接切换之间注入断线。记录会话处理器同时活跃数、原编号和最终余额。"
+tests = [
+    "tests/test_connection_recovery.py::test_one_session_at_a_time_and_one_write_across_sessions",
+    "packages/star-world-protocol/tests/test_connector.py::test_invalid_policy",
+    "packages/star-world-protocol/tests/test_connector.py::test_rejected_handshake_is_terminal",
+    "packages/star-world-protocol/tests/test_connector.py::test_transport_failures_consume_budget",
+    "packages/star-world-protocol/tests/test_connector.py::test_handler_failure_does_not_restart_work",
+    "packages/star-world-protocol/tests/test_connector.py::test_cancel_waits_for_cleanup_and_rejects_concurrent_start",
+    "packages/star-world-protocol/tests/test_connector.py::test_waiting_event_lost_then_reconnected_as_wrong_identity",
+]
+
+[A7]
+method = "分开设置日志、归属、快照授权，重放相同批次与重新读取现场。分别观察本地迭代结束和服务端解绑时的订阅，检查只删除断线者，另一读者仍能收取新批次。"
+tests = [
+    "packages/star-world-protocol/tests/test_observation.py::test_two_connections_scoped_data_and_idempotent_upload",
+    "packages/star-world-protocol/tests/test_observation.py::test_disconnect_removes_only_the_departing_readers_subscription",
+    "packages/star-world-protocol/tests/test_snapshots.py::test_instance_cannot_have_different_log_and_state_owners",
+    "packages/star-world-protocol/tests/test_snapshots.py::test_snapshot_reads_live_runtime_and_enforces_method_scope",
+    "packages/star-world-protocol/tests/test_snapshots.py::test_reverse_requests_check_the_collector_instance_and_return_type",
+    "packages/star-world-protocol/tests/test_snapshots.py::test_downstream_cancellation_is_scoped_to_the_original_waiters",
+]
+
+[A8]
+method = "用导出描述符独立读写，对照缺失值、零值、非法帧、不受信类型与两种语言的严格解码。"
+tests = [
+    "tests/test_contract_export.py::test_export_has_only_public_contracts",
+    "tests/test_contract_export.py::test_wire_document_recognizes_the_network_example",
+    "tests/test_contract_export.py::test_observation_is_distinct_from_interaction",
+    "tests/test_contract_export.py::test_explicit_version_is_a_binding_rule",
+    "tests/test_contract_export.py::test_exported_frames_preserve_presence_and_agree_on_both_encodings",
+    "tests/test_contract_export.py::test_archive_is_reproducible_and_excludes_local_files",
+    "tests/test_contract_export.py::test_generated_message_can_initiate_an_action",
+    "packages/star-world-protocol/tests/test_business_types.py::test_independent_standard_message_and_sdk_encode_the_same_payload",
+    "packages/star-world-protocol/tests/test_business_types.py::test_mergeable_or_unknown_wire_is_rejected_before_standard_parsing",
+    "packages/star-world-protocol/tests/test_business_types.py::test_wire_cannot_silently_coerce_an_invalid_object",
+    "packages/star-world-protocol/tests/test_business_types.py::test_import_boundaries_and_registration_are_explicit",
+    "packages/star-world-protocol/tests/test_business_types.py::test_discover_pin_and_call_with_streamed_results_and_two_way_events",
+    "packages/star-world-protocol/tests/test_business_types.py::test_one_field_budget_covers_the_envelope_and_the_packed_payload",
+    "packages/star-world-protocol/tests/test_pb1.py::test_literal_octets_and_presence",
+    "packages/star-world-protocol/tests/test_pb1.py::test_values_are_not_lossy_or_mergeable",
+    "packages/star-world-protocol/tests/test_pb1.py::test_response_depends_on_original_request",
+    "packages/star-world-protocol/tests/test_pb1.py::test_business_representation_is_pinned_to_the_contract",
+    "packages/star-world-protocol/tests/test_pb1.py::test_raw_params_cannot_be_treated_as_a_json_object",
+    "packages/star-world-protocol/tests/test_pb1.py::test_protocol_and_encoding_have_no_autodetection",
+    "packages/star-world-protocol/tests/test_interaction.py::test_reject_ambiguous_json",
+    "packages/star-world-protocol/tests/test_interaction.py::test_invalid_envelopes",
+    "packages/star-world-protocol/tests/test_quic.py::test_minimal_varint",
+    "packages/star-world-protocol/tests/test_quic.py::test_reject_padded",
+    "packages/star-world-protocol/typescript/tests/protocol.test.mjs::strict wire decoding rejects ambiguous messages before execution",
+]
+
+[A9]
+method = "启动真正的 Node 与 Python 两端，通过 WS 互换调用角色，核对重放标识与双向事件。"
+tests = [
+    "tests/test_browser_sdk.py::test_two_way_websocket_provider_and_caller",
+]
+
+[A10]
+method = "在四个进程间核对委托的完整进度与事件链。用另一承载查询同一世界的变化。"
+tests = [
+    "tests/test_swp_clients.py::test_human_agent_world_receipts_and_effects",
+    "tests/test_dual_binding.py::test_external_agent_and_browser_see_the_same_world",
+]
+
+[A11]
+method = "由独立安装的原版程序分别作为读者、提供者和观察者，核对跨实现重放、授权及正式端点。"
+requires = "reference"
+tests = [
+    "tests/test_swp_interop.py::test_reference_reader_new_router_and_tool",
+    "tests/test_swp_interop.py::test_new_reader_reference_router_and_tool",
+    "tests/test_swp_interop.py::test_reference_player_visits_actual_harbor",
+    "tests/test_swp_interop.py::test_reference_quic_client_dialogue",
+    "tests/test_swp_interop.py::test_quic_sdk_calls_reference_world",
+    "tests/test_swp_interop.py::test_original_connector_reaches_playable_island_and_shares_movement",
+    "tests/test_gateway_interop.py::test_original_client_can_use_delegated_ticket",
+]
+
+[A12]
+method = "独立启动四端。分别遗漏反查、改变距离或退出，读取两端收到的事件和 World 的实际拒绝。"
+requirements = ["P-0001/R1", "P-0001/R2", "P-0001/R3", "P-0001/R4"]
+tests = [
+    "tests/test_swp_demo.py::test_terminal_walk_and_talk",
+    "tests/test_swp_demo.py::test_world_requires_reverse_discovery",
+    "tests/test_swp_demo.py::test_world_controls_conversation_and_membership",
+]
+
+[A13]
+method = "操作网页会话与离线回放，核对进程启动、历史读取、控制命令白名单和重开后的隔离。"
+requirements = ["P-0002/R1", "P-0002/R2"]
+tests = [
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "tests/test_swp_web_demo.py::test_only_local_example_commands",
+    "tests/web/swp-packets.test.mjs::SWP terminals inspect both capability directions and keep JSON in an offline replay",
+]
+
+[A14]
+method = "从接入、反查、申请到应答逐条打开信封。核实凭据字段已移除，编号与线上格式匹配。"
+requirements = ["P-0003/R1", "P-0003/R2", "P-0003/R3"]
+tests = [
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "packages/star-world-protocol/tests/test_quic.py::test_json_observer_gets_detached_wire_envelopes",
+    "tests/web/swp-packets.test.mjs::SWP terminals inspect both capability directions and keep JSON in an offline replay",
+]
+
+[A15]
+method = "在真实 Chromium 中切换视角，核对箭头次序、收发方与展开的报文，再断网从导出文件重复检查。"
+requirements = ["P-0004/R1", "P-0004/R2", "P-0004/R3"]
+tests = [
+    "tests/web/swp-packets.test.mjs::each Hub hop and each logical SWP message open the same envelope, including offline",
+]
+
+[A16]
+method = "比对转发前后的独立观察与目录实际内容。令写出失败，验证没有伪造已发送的箭头。"
+requirements = ["P-0005/R1", "P-0005/R2"]
+tests = [
+    "packages/star-world-protocol/tests/test_quic.py::test_hop_observer_does_not_report_an_unsent_request",
+    "packages/star-world-protocol/tests/test_quic.py::test_json_observer_gets_detached_wire_envelopes",
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "tests/web/swp-packets.test.mjs::each Hub hop and each logical SWP message open the same envelope, including offline",
+]
+
+[A17]
+method = "让同一 Human 进出可见范围。比较 Agent 和 Human 的列表、精确发现、使用旧契约时的裁决与事件接收。"
+requirements = ["P-0006/R1", "P-0006/R2", "P-0007/R1"]
+tests = [
+    "packages/star-world-protocol/tests/test_interaction.py::test_discovery_filters_both_queries_without_mutating_local_bindings",
+    "tests/test_swp_demo.py::test_visibility_is_current_even_without_client_refresh",
+    "tests/test_swp_demo.py::test_world_controls_conversation_and_membership",
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "tests/web/swp-packets.test.mjs::each Hub hop and each logical SWP message open the same envelope, including offline",
+]
+
+[A18]
+method = "固定 Human，移动 Agent。逐个核对目录版本、接收者、订阅、反向移动和回放。另注入版本缺口与过时事件。"
+requirements = ["P-0007/R1", "P-0007/R2", "P-0007/R3"]
+tests = [
+    "tests/test_swp_demo.py::test_delta_gap_refreshes_once_and_old_or_spoofed_updates_are_ignored",
+    "tests/test_swp_demo.py::test_terminal_walk_and_talk",
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "packages/star-world-protocol/tests/test_interaction.py::test_pushed_contracts_are_pinned_and_do_not_replace_prior_revisions",
+    "tests/web/swp-packets.test.mjs::one Agent move can push different changes to two recipients",
+    "tests/web/swp-packets.test.mjs::each Hub hop and each logical SWP message open the same envelope, including offline",
+]
+
+[A19]
+method = "在独立连接上交叉观察工具与事件，核对旧端、错源、早到、断档及取消。再用 Node 和 Python 对测。"
+requirements = ["P-0010/R1"]
+tests = [
+    "packages/star-world-protocol/tests/test_watch.py::test_duplex_watch",
+    "packages/star-world-protocol/tests/test_watch.py::test_changed_validation",
+    "tests/test_swp_demo.py::test_delta_gap_refreshes_once_and_old_or_spoofed_updates_are_ignored",
+    "tests/test_browser_sdk.py::test_websocket_watch",
+]
+
+[A20]
+method = "真实四端先在远处切换向导，再在近处关闭和恢复。检查旧调用、转交和可见目录。"
+requirements = ["P-0010/R2"]
+tests = [
+    "tests/test_swp_demo.py::test_terminal_walk_and_talk",
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+]
+
+[A21]
+method = "核对四跳与两个独立 watch_id，点开两侧目录及收回项。下载回放，在无连接时再次核对。"
+requirements = ["P-0010/R3"]
+tests = [
+    "tests/test_swp_web_demo.py::test_four_terminal_browser_session",
+    "tests/web/swp-packets.test.mjs::each Hub hop and each logical SWP message open the same envelope, including offline",
+    "tests/web/swp-packets.test.mjs::guide switch updates both live and offline directories",
+]

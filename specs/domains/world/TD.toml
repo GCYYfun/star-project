@@ -1,0 +1,63 @@
+id = "TD-WORLD"
+verifies = "AD-WORLD"
+
+[A1]
+method = "以确定时钟检查路径上每次改向和输入超时，分别核对在线与离线角色的占位。"
+tests = [
+    "apps/star-game/tests/test_island.py::test_movement_replans_from_server_position_and_avoids_obstacles",
+    "apps/star-game/tests/test_island.py::test_keyboard_input_has_a_deadman_timeout_and_stops_at_trunks",
+    "apps/star-game/tests/test_island.py::test_all_landmarks_can_be_reached_without_crossing_solids",
+    "apps/star-game/tests/test_island.py::test_newcomers_leave_room_for_one_another_and_saved_positions_survive",
+    "apps/star-game/tests/test_island.py::test_an_offline_avatar_does_not_reserve_a_destination",
+]
+
+[A2]
+method = "以世界规则核对前后库存、能量和世界日。错误距离、角色和重复提交均作为拒绝对照。旧邮箱示例补查点灯与到港事件的因果关系。"
+tests = [
+    "apps/star-game/tests/test_island.py::test_no_teleport_and_no_resource_double_spend",
+    "apps/star-game/tests/test_island.py::test_energy_limits_and_camp_recovery",
+    "apps/star-game/tests/test_island.py::test_public_stores_spend_only_available_items_once",
+    "apps/star-game/tests/test_harbor.py::test_only_current_keeper_can_light_harbor_once_per_day",
+    "tests/test_harbor_feed.py::test_only_accepted_light_actions_start_real_arrivals",
+]
+
+[A3]
+method = "对照建桥前后可走路径与物资消耗。开工或交付前分别撤销授权，检查负责人和帮手的迟到操作。"
+tests = [
+    "apps/star-game/tests/test_island.py::test_cooperative_bridge_changes_walkable_land_and_discovery",
+    "tests/test_proposals.py::test_voluntary_offer_reviewed_in_link_then_actor_walks_and_opens",
+    "tests/test_proposals.py::test_decline_revocation_and_competing_player_prevent_late_start",
+    "tests/test_proposals.py::test_revocation_stops_a_late_delivery_from_lead_and_helper",
+    "tests/test_negotiation.py::test_proposal_alone_is_not_participation_and_revoke_invalidates_it",
+]
+
+[A4]
+method = "改变到达顺序、离场时间及邀请版本，分别读出居民和玩家的调查与见证记录。"
+tests = [
+    "apps/star-game/tests/test_journey.py::test_reservation_has_an_owner_and_a_version",
+    "apps/star-game/tests/test_journey.py::test_guide_waits_for_one_minute_or_reports_remotely_on_exit",
+    "apps/star-game/tests/test_journey.py::test_personal_visit_can_precede_the_guide",
+    "apps/star-game/tests/test_journey.py::test_arrival_before_check_in_has_a_durable_witness_only_when_both_are_present",
+    "tests/test_outings.py::test_guide_selects_real_destination_and_remote_followup_requires_a_visit",
+    "tests/test_outings.py::test_unlink_and_withdraw_revoke_only_the_right_invitation",
+]
+
+[A5]
+method = "比较 WS 和 QUIC 的公开投影，读取不同身份的私有背包，恢复历史库并重放动作。"
+tests = [
+    "tests/test_dual_binding.py::test_external_agent_and_browser_see_the_same_world",
+    "tests/test_inhabitants.py::test_public_scene_private_inventory_and_server_rules",
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+    "tests/test_directory.py::test_same_name_different_subjects_and_authority",
+    "tests/test_harbor_migration.py::test_old_save_joins_the_world_and_clocks_are_handed_over_once",
+]
+
+[A6]
+method = "同名进程和多个玩家比对公开视图，控制位置和时钟，交错发言、邀请和离场。"
+requirements = ["P-0011/R3"]
+tests = [
+    "tests/test_ac_profile.py::test_bodies_approach_and_speech",
+    "tests/test_ac_scene.py::test_audience_only_shrinks",
+    "tests/test_ac_scene.py::test_arrival_invitation_and_expiry",
+    "tests/test_ac_profile.py::test_encounter_is_bound_to_both_live_sessions",
+]

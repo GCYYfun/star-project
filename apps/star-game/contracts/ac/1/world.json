@@ -1,0 +1,712 @@
+{
+  "tools": [
+    {
+      "name": "world.join",
+      "revision": "1",
+      "description": "Join the harbor under the authenticated identity.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Join",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "description": "Default SWP success payload when no other output schema is used.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      }
+    },
+    {
+      "name": "world.sense",
+      "revision": "1",
+      "description": "Read my inventory, island and navigation signal.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "Sense",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Actor": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "role": {
+                "$ref": "#/$defs/Role"
+              },
+              "route": {
+                "$ref": "#/$defs/Route"
+              },
+              "activity": {
+                "title": "Activity",
+                "type": "string"
+              },
+              "until": {
+                "title": "Until",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "role",
+              "route",
+              "activity",
+              "until"
+            ],
+            "title": "Actor",
+            "type": "object"
+          },
+          "Backpack": {
+            "additionalProperties": false,
+            "properties": {
+              "energy": {
+                "default": 8,
+                "maximum": 8,
+                "minimum": 0,
+                "title": "Energy",
+                "type": "integer"
+              },
+              "items": {
+                "$ref": "#/$defs/Items",
+                "default": {
+                  "wood": 0,
+                  "stone": 0,
+                  "berries": 0,
+                  "crystal": 0
+                }
+              },
+              "found": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Found",
+                "type": "array"
+              }
+            },
+            "title": "Backpack",
+            "type": "object"
+          },
+          "Fact": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "at": {
+                "title": "At",
+                "type": "integer"
+              },
+              "actor": {
+                "title": "Actor",
+                "type": "string"
+              },
+              "site": {
+                "title": "Site",
+                "type": "string"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "actor",
+              "site",
+              "text"
+            ],
+            "title": "Fact",
+            "type": "object"
+          },
+          "Items": {
+            "additionalProperties": false,
+            "properties": {
+              "wood": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Wood",
+                "type": "integer"
+              },
+              "stone": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Stone",
+                "type": "integer"
+              },
+              "berries": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Berries",
+                "type": "integer"
+              },
+              "crystal": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Crystal",
+                "type": "integer"
+              }
+            },
+            "title": "Items",
+            "type": "object"
+          },
+          "Material": {
+            "enum": [
+              "wood",
+              "stone",
+              "berries",
+              "crystal"
+            ],
+            "type": "string"
+          },
+          "Point": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "z": {
+                "title": "Z",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "z"
+            ],
+            "title": "Point",
+            "type": "object"
+          },
+          "Project": {
+            "additionalProperties": false,
+            "properties": {
+              "site": {
+                "title": "Site",
+                "type": "string"
+              },
+              "need": {
+                "$ref": "#/$defs/Items"
+              },
+              "paid": {
+                "$ref": "#/$defs/Items",
+                "default": {
+                  "wood": 0,
+                  "stone": 0,
+                  "berries": 0,
+                  "crystal": 0
+                }
+              },
+              "planned": {
+                "default": false,
+                "title": "Planned",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "site",
+              "need"
+            ],
+            "title": "Project",
+            "type": "object"
+          },
+          "Role": {
+            "enum": [
+              "agent",
+              "human"
+            ],
+            "type": "string"
+          },
+          "Route": {
+            "additionalProperties": false,
+            "description": "A polyline traversed at constant speed, using absolute server milliseconds.",
+            "properties": {
+              "start": {
+                "title": "Start",
+                "type": "integer"
+              },
+              "end": {
+                "title": "End",
+                "type": "integer"
+              },
+              "points": {
+                "items": {
+                  "$ref": "#/$defs/Point"
+                },
+                "minItems": 1,
+                "title": "Points",
+                "type": "array"
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "points"
+            ],
+            "title": "Route",
+            "type": "object"
+          },
+          "Scene": {
+            "additionalProperties": false,
+            "description": "Complete public projection. Private inventories and contact data stay on the server.",
+            "properties": {
+              "now": {
+                "title": "Now",
+                "type": "integer"
+              },
+              "sites": {
+                "items": {
+                  "$ref": "#/$defs/Site"
+                },
+                "title": "Sites",
+                "type": "array"
+              },
+              "trees": {
+                "items": {
+                  "$ref": "#/$defs/Point"
+                },
+                "title": "Trees",
+                "type": "array"
+              },
+              "actors": {
+                "items": {
+                  "$ref": "#/$defs/Actor"
+                },
+                "title": "Actors",
+                "type": "array"
+              },
+              "ready": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "title": "Ready",
+                "type": "object"
+              },
+              "projects": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/Project"
+                },
+                "title": "Projects",
+                "type": "object"
+              },
+              "stores": {
+                "$ref": "#/$defs/Items"
+              },
+              "facts": {
+                "items": {
+                  "$ref": "#/$defs/Fact"
+                },
+                "title": "Facts",
+                "type": "array"
+              }
+            },
+            "required": [
+              "now",
+              "sites",
+              "trees",
+              "actors",
+              "ready",
+              "projects",
+              "stores",
+              "facts"
+            ],
+            "title": "Scene",
+            "type": "object"
+          },
+          "Site": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "point": {
+                "$ref": "#/$defs/Point"
+              },
+              "radius": {
+                "exclusiveMinimum": 0,
+                "title": "Radius",
+                "type": "number"
+              },
+              "material": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Material"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "blueprint": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Items"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "discovery": {
+                "default": false,
+                "title": "Discovery",
+                "type": "boolean"
+              },
+              "north": {
+                "default": false,
+                "title": "North",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "point",
+              "radius"
+            ],
+            "title": "Site",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "scene": {
+            "$ref": "#/$defs/Scene"
+          },
+          "self_id": {
+            "title": "Self Id",
+            "type": "string"
+          },
+          "pack": {
+            "$ref": "#/$defs/Backpack"
+          },
+          "pause_until": {
+            "title": "Pause Until",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "integer"
+          },
+          "lit": {
+            "title": "Lit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scene",
+          "self_id",
+          "pack",
+          "pause_until",
+          "day",
+          "lit"
+        ],
+        "title": "Reading",
+        "type": "object"
+      }
+    },
+    {
+      "name": "world.walk",
+      "revision": "1",
+      "description": "Walk to a site, actor or coordinate, steer or stop.",
+      "input_schema": {
+        "$defs": {
+          "Heading": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "maximum": 1,
+                "minimum": -1,
+                "title": "X",
+                "type": "number"
+              },
+              "z": {
+                "maximum": 1,
+                "minimum": -1,
+                "title": "Z",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "z"
+            ],
+            "title": "Heading",
+            "type": "object"
+          },
+          "Identifier": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Walk to a landmark or character, walk to a point, or stop where you are.",
+        "properties": {
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "X"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Z"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "stop": {
+            "default": false,
+            "title": "Stop",
+            "type": "boolean"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Heading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "Walk",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Point": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "z": {
+                "title": "Z",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "z"
+            ],
+            "title": "Point",
+            "type": "object"
+          },
+          "Route": {
+            "additionalProperties": false,
+            "description": "A polyline traversed at constant speed, using absolute server milliseconds.",
+            "properties": {
+              "start": {
+                "title": "Start",
+                "type": "integer"
+              },
+              "end": {
+                "title": "End",
+                "type": "integer"
+              },
+              "points": {
+                "items": {
+                  "$ref": "#/$defs/Point"
+                },
+                "minItems": 1,
+                "title": "Points",
+                "type": "array"
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "points"
+            ],
+            "title": "Route",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/$defs/Route"
+          }
+        },
+        "required": [
+          "text",
+          "route"
+        ],
+        "title": "Motion",
+        "type": "object"
+      }
+    },
+    {
+      "name": "world.use",
+      "revision": "1",
+      "description": "Gather, rest, eat, inspect, supply, plan or build at a site.",
+      "input_schema": {
+        "$defs": {
+          "Identifier": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "Verb": {
+            "enum": [
+              "gather",
+              "inspect",
+              "rest",
+              "eat",
+              "plan",
+              "build",
+              "supply"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "$ref": "#/$defs/Identifier"
+          },
+          "verb": {
+            "$ref": "#/$defs/Verb"
+          }
+        },
+        "required": [
+          "site",
+          "verb"
+        ],
+        "title": "Use",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Items": {
+            "additionalProperties": false,
+            "properties": {
+              "wood": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Wood",
+                "type": "integer"
+              },
+              "stone": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Stone",
+                "type": "integer"
+              },
+              "berries": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Berries",
+                "type": "integer"
+              },
+              "crystal": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Crystal",
+                "type": "integer"
+              }
+            },
+            "title": "Items",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "completed": {
+            "default": false,
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "contribution": {
+            "$ref": "#/$defs/Items",
+            "default": {
+              "wood": 0,
+              "stone": 0,
+              "berries": 0,
+              "crystal": 0
+            }
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Change",
+        "type": "object"
+      }
+    }
+  ],
+  "events": []
+}

@@ -1,0 +1,19 @@
+[project]
+name = "star-benchmarks"
+version = "0.1.0"
+description = "Agent fieldwork and SWP transport benchmarks"
+requires-python = ">=3.13"
+dependencies = [
+    "star-agent>=0.1,<0.2",
+    "star-game[harbor]>=0.1,<0.2",
+    "star-gateway>=0.1,<0.2",
+    "star-model>=0.1,<0.2",
+    "star-world-protocol>=0.1,<0.2",
+]
+
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/star_benchmarks"]

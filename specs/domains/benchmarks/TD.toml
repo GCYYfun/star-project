@@ -1,0 +1,18 @@
+id = "TD-BENCHMARKS"
+verifies = "AD-BENCHMARKS"
+
+[A1]
+method = "固定虚拟时间与参与者，分别改变授权、同伴目的地、材料和运行时重建，检查世界存量与决策历史。"
+tests = [
+    "benchmarks/tests/test_fieldwork.py::test_supplies_and_rest_without_a_player",
+    "benchmarks/tests/test_fieldwork.py::test_persistent_policy_survives_material_competition_and_restarts",
+    "benchmarks/tests/test_fieldwork.py::test_peer_destination_changes_optional_patrol_and_memory_survives_restart",
+]
+
+[A2]
+method = "以每绑定 25 次、并发 4 的水位站为正例。保持正常状态序列，仅更换读数，并测试多个非法负载。"
+tests = [
+    "benchmarks/tests/test_benchmark.py::test_matching_parallel_results",
+    "benchmarks/tests/test_benchmark.py::test_reject_unbounded_load",
+    "benchmarks/tests/test_benchmark.py::test_wrong_reading_is_not_a_performance_sample",
+]

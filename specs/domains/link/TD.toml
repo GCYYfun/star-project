@@ -1,0 +1,54 @@
+id = "TD-LINK"
+verifies = "AD-LINK"
+
+[A1]
+method = "用两个隔离浏览器上下文先确认身份独立，配对后复查，再重用旧码及票据。"
+tests = [
+    "tests/web/harbor.test.mjs::link → assistant → keeper → world → link",
+    "tests/web/pair.test.mjs::separate Star Link identities pair once and share live conversation history",
+    "tests/test_residents.py::test_device_tickets_are_single_use_and_origin_checked",
+]
+
+[A2]
+method = "让两名访客分别添加与交谈，离场后按各自身份读取并重启，核对历史不互串。"
+tests = [
+    "tests/web/visit.test.mjs::two players share a harbor, then continue private AC conversations in Star Link",
+    "tests/test_residents.py::test_two_owners_resume_separate_threads_with_one_resident",
+    "tests/test_residents.py::test_two_visitors_leave_revoke_and_restart",
+    "tests/test_meetings.py::test_changing_destination_or_leaving_does_not_grant_a_meeting",
+]
+
+[A3]
+method = "在游标读取之间新增一条消息，尝试借用他人游标。给刷新设置竞争和失败屏障。"
+tests = [
+    "apps/star-link/tests/test_history.py::test_pagination_during_new_writes_and_private_cursors",
+    "tests/web/history.test.mjs::Link retrieves older messages over SWP without duplicating the next live window",
+    "tests/web/refresh.test.mjs::a burst during a read triggers one fresh read and waits for that result",
+    "tests/web/refresh.test.mjs::a failed read cannot poison subsequent refreshes",
+]
+
+[A4]
+method = "用移动端和星港服务对照同意、拒绝与撤销。离场、重启后检查实际通知与工程结果。旧邮箱示例补查撤销后的迟到提醒。"
+tests = [
+    "tests/web/initiative.test.mjs::resident proposes, visitor accepts on mobile and rejoins the same project",
+    "tests/web/game.test.mjs::Star Game → keeper → harbor arrival → Star Link",
+    "tests/test_residents.py::test_cross_agent_sighting_survives_offline_and_respects_removal",
+    "tests/test_residents.py::test_two_visitors_leave_revoke_and_restart",
+    "tests/test_residents.py::test_assistant_forwards_only_intent_and_checks_current_grant",
+    "tests/test_harbor_integration.py::test_revoke_cancels_pending_and_player_cannot_consent",
+    "tests/test_harbor_integration.py::test_real_socket_restart_offline_reminder_and_followup",
+    "tests/test_outings.py::test_unlink_and_withdraw_revoke_only_the_right_invitation",
+]
+
+[A5]
+method = "浏览器配对后对照消息编号。再停服并保留两库，以独立信箱与新实例验证补收、游标及撤权边界。"
+requirements = ["P-0011/R4"]
+tests = [
+    "tests/test_ac_direct.py::test_contact_consent_and_reply_grants",
+    "tests/test_ac_direct.py::test_idempotence_and_archive_boundaries",
+    "tests/test_ac_profile.py::test_revoke_fences_private_replay",
+    "tests/test_ac_direct.py::test_sync_progress_is_scoped_and_durable",
+    "tests/test_ac_profile.py::test_offline_replacement_without_world",
+    "tests/test_ac_example.py::test_sdk_only_agent",
+    "tests/web/ac.test.mjs::independent AC greets a player and replies on paired Star Link",
+]

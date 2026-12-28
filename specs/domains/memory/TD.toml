@@ -1,0 +1,32 @@
+id = "TD-MEMORY"
+verifies = "AD-MEMORY"
+
+[A1]
+method = "用肯定、疑问和否定输入作对照，在两个真实连接和不同联系人下比较可见条目、提示和公开世界。"
+tests = [
+    "tests/test_private_notes.py::test_no_implicit_notes",
+    "tests/test_private_notes.py::test_explicit_notes_still_have_content",
+    "tests/test_private_notes.py::test_declining_to_remember_cannot_save_the_conversation",
+    "tests/test_private_notes.py::test_failed_reply_does_not_store_a_note_or_expose_provider_details",
+    "tests/test_private_notes.py::test_authenticated_inbox_and_context_after_forgetting",
+    "tests/test_residents.py::test_two_visitors_leave_revoke_and_restart",
+    "tests/test_residents.py::test_two_owners_resume_separate_threads_with_one_resident",
+]
+
+[A2]
+method = "在事务内测试文本和容量上下界、同文重试与回滚，复用旧数据库连续启动两次。"
+tests = [
+    "apps/star-link/tests/test_notes.py::test_notes_are_owner_and_contact_scoped_and_forgetting_removes_previous_context",
+    "apps/star-link/tests/test_notes.py::test_no_silent_eviction_or_side_effect_after_transaction_rollback",
+    "apps/star-link/tests/test_notes.py::test_note_limits_preserve_the_full_notebook",
+    "tests/test_private_notes.py::test_import_existing_single_note_once",
+]
+
+[A3]
+method = "以同步事件暂停回信并复述合成标记。比较移除前后的模型输入、用户可读历史和另一用户上下文，再从移动端恢复。"
+tests = [
+    "tests/test_private_notes.py::test_authenticated_inbox_and_context_after_forgetting",
+    "tests/test_private_notes.py::test_forget_waits_for_reply_then_excludes_echo_from_future_context",
+    "apps/star-link/tests/test_notes.py::test_notes_are_owner_and_contact_scoped_and_forgetting_removes_previous_context",
+    "tests/web/notes.test.mjs::Mobile Link uses private notes across sessions and removes them without hiding the timeline",
+]

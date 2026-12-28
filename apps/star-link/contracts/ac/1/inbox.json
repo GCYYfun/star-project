@@ -1,0 +1,846 @@
+{
+  "tools": [
+    {
+      "name": "dm.open",
+      "revision": "1",
+      "description": "Open one thread for a currently accepted encounter.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "encounter_id": {
+            "$ref": "#/$defs/Key"
+          }
+        },
+        "required": [
+          "encounter_id"
+        ],
+        "title": "Open",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "temporary",
+              "pending",
+              "linked",
+              "removed",
+              "blocked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "state"
+        ],
+        "title": "Access",
+        "type": "object"
+      }
+    },
+    {
+      "name": "contact.set",
+      "revision": "1",
+      "description": "Decide a contact request, remove or block a contact.",
+      "input_schema": {
+        "$defs": {
+          "Decision": {
+            "enum": [
+              "request",
+              "cancel",
+              "decline",
+              "accept",
+              "remove",
+              "block",
+              "unblock"
+            ],
+            "type": "string"
+          },
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Position": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "revision": {
+            "$ref": "#/$defs/Position"
+          },
+          "decision": {
+            "$ref": "#/$defs/Decision"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "decision"
+        ],
+        "title": "Decide",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "temporary",
+              "pending",
+              "linked",
+              "removed",
+              "blocked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "state"
+        ],
+        "title": "Access",
+        "type": "object"
+      }
+    },
+    {
+      "name": "contact.grant",
+      "revision": "1",
+      "description": "Change my permission for proactive messages.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Position": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "revision": {
+            "$ref": "#/$defs/Position"
+          },
+          "scope": {
+            "const": "proactive",
+            "title": "Scope",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "scope",
+          "enabled"
+        ],
+        "title": "Grant",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "temporary",
+              "pending",
+              "linked",
+              "removed",
+              "blocked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "state"
+        ],
+        "title": "Access",
+        "type": "object"
+      }
+    },
+    {
+      "name": "contact.list",
+      "revision": "1",
+      "description": "List my currently accessible conversations.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Key"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "$ref": "#/$defs/Limit",
+            "default": 30
+          }
+        },
+        "title": "ListContacts",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Contact": {
+            "additionalProperties": false,
+            "properties": {
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              },
+              "revision": {
+                "title": "Revision",
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "temporary",
+                  "pending",
+                  "linked",
+                  "removed",
+                  "blocked"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "agent": {
+                "title": "Agent",
+                "type": "boolean"
+              },
+              "online": {
+                "title": "Online",
+                "type": "boolean"
+              },
+              "actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Actions",
+                "type": "array"
+              },
+              "proactive": {
+                "title": "Proactive",
+                "type": "boolean"
+              },
+              "latest": {
+                "title": "Latest",
+                "type": "integer"
+              },
+              "unread": {
+                "title": "Unread",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "thread_id",
+              "revision",
+              "state",
+              "name",
+              "agent",
+              "online",
+              "actions",
+              "proactive",
+              "latest",
+              "unread"
+            ],
+            "title": "Contact",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Contact"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Contacts",
+        "type": "object"
+      }
+    },
+    {
+      "name": "dm.append",
+      "revision": "1",
+      "description": "Commit my message once, even after reconnecting.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Position": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "revision": {
+            "$ref": "#/$defs/Position"
+          },
+          "send_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Key"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "send_id",
+          "text"
+        ],
+        "title": "Append",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "committed_at": {
+            "title": "Committed At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "position",
+          "committed_at"
+        ],
+        "title": "Saved",
+        "type": "object"
+      }
+    },
+    {
+      "name": "dm.lookup",
+      "revision": "1",
+      "description": "Check a submission using my original send ID.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "send_id": {
+            "$ref": "#/$defs/Key"
+          }
+        },
+        "required": [
+          "thread_id",
+          "send_id"
+        ],
+        "title": "Lookup",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Saved": {
+            "additionalProperties": false,
+            "properties": {
+              "message_id": {
+                "title": "Message Id",
+                "type": "string"
+              },
+              "position": {
+                "title": "Position",
+                "type": "integer"
+              },
+              "committed_at": {
+                "title": "Committed At",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "message_id",
+              "position",
+              "committed_at"
+            ],
+            "title": "Saved",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Saved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "title": "Result",
+        "type": "object"
+      }
+    },
+    {
+      "name": "dm.history",
+      "revision": "1",
+      "description": "Read one page in the currently authorized range.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "Position": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "revision": {
+            "$ref": "#/$defs/Position"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Position"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "$ref": "#/$defs/Limit",
+            "default": 30
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision"
+        ],
+        "title": "History",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Message": {
+            "additionalProperties": false,
+            "properties": {
+              "message_id": {
+                "title": "Message Id",
+                "type": "string"
+              },
+              "position": {
+                "title": "Position",
+                "type": "integer"
+              },
+              "committed_at": {
+                "title": "Committed At",
+                "type": "integer"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              },
+              "author_id": {
+                "enum": [
+                  "self",
+                  "other"
+                ],
+                "title": "Author Id",
+                "type": "string"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "reply_to": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reply To"
+              }
+            },
+            "required": [
+              "message_id",
+              "position",
+              "committed_at",
+              "thread_id",
+              "author_id",
+              "text",
+              "reply_to"
+            ],
+            "title": "Message",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Message"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          }
+        },
+        "required": [
+          "items",
+          "before"
+        ],
+        "title": "Page",
+        "type": "object"
+      }
+    },
+    {
+      "name": "dm.read",
+      "revision": "1",
+      "description": "Mark the visible thread read up to one position.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Position": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "$ref": "#/$defs/Key"
+          },
+          "revision": {
+            "$ref": "#/$defs/Position"
+          },
+          "position": {
+            "$ref": "#/$defs/Position"
+          }
+        },
+        "required": [
+          "thread_id",
+          "revision",
+          "position"
+        ],
+        "title": "Read",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "description": "Default SWP success payload when no other output schema is used.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      }
+    },
+    {
+      "name": "inbox.sync",
+      "revision": "1",
+      "description": "Read ordered references. Fetch content under current grants.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          },
+          "Limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Key"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "$ref": "#/$defs/Limit",
+            "default": 30
+          }
+        },
+        "title": "Sync",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Change": {
+            "additionalProperties": false,
+            "properties": {
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              },
+              "revision": {
+                "title": "Revision",
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "contact",
+                  "message",
+                  "revoked"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Position"
+              }
+            },
+            "required": [
+              "thread_id",
+              "revision",
+              "kind",
+              "position"
+            ],
+            "title": "Change",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/Change"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "next_cursor": {
+            "title": "Next Cursor",
+            "type": "string"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes",
+          "next_cursor",
+          "more"
+        ],
+        "title": "Changes",
+        "type": "object"
+      }
+    },
+    {
+      "name": "inbox.ack",
+      "revision": "1",
+      "description": "Acknowledge a contiguous page for this consumer only.",
+      "input_schema": {
+        "$defs": {
+          "Key": {
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "$ref": "#/$defs/Key"
+          }
+        },
+        "required": [
+          "cursor"
+        ],
+        "title": "Ack",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "description": "Default SWP success payload when no other output schema is used.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      }
+    }
+  ],
+  "events": []
+}

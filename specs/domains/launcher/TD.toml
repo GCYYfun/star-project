@@ -1,0 +1,21 @@
+id = "TD-LAUNCHER"
+verifies = "AD-LAUNCHER"
+
+[A1]
+method = "枚举固定入口和非法名称。拦截最终进程替换调用，核对解释器、模块名、传参边界和次数。"
+tests = [
+    "devtools/launcher/tests/test_launcher.py::test_dispatch",
+    "devtools/launcher/tests/test_launcher.py::test_unknown_deployment",
+    "devtools/launcher/tests/test_launcher.py::test_process_handoff_preserves_explicit_paths_and_arguments",
+]
+
+[A2]
+method = "切换工作区标识和网页路径覆盖项。用 Launcher 启动星港，从 Link 进入 Game，核对两个网页均可操作。另断开必需连接检查就绪变化。"
+tests = [
+    "devtools/launcher/tests/test_launcher.py::test_web_assets_are_explicit_outside_the_workspace",
+    "devtools/launcher/tests/test_launcher.py::test_process_handoff_preserves_explicit_paths_and_arguments",
+    "tests/test_service_lifecycle.py::test_readiness_tracks_reconnections_and_shutdown",
+    "tests/test_service_lifecycle.py::test_validate_parameters_before_creating_a_save",
+    "tests/test_service_lifecycle.py::test_admission_error_does_not_mutate_existing_storage",
+    "tests/web/game.test.mjs::Star Game → keeper → harbor arrival → Star Link",
+]

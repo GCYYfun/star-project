@@ -1,0 +1,4 @@
+interface:
+  display_name: "SDD 规格驱动开发"
+  short_description: "按轻量或完整模式设计规格、追溯需求、验证行为并复验偏差"
+  default_prompt: "请用 $sdd-workflow 根据当前项目和任务选择合适的模式，核对生效契约与验收证据。"

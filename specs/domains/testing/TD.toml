@@ -66,3 +66,26 @@ tests = [
     "tests/test_architecture.py::test_repository_document_links",
     "tests/test_architecture.py::test_specification_traceability",
 ]
+
+[A7]
+method = "自动检查搬迁后资源闭合、独立环境运行和命令入口。另按 devtools/skills/evaluation.md 在隔离项目中试用两种模式，复核改动范围、原判据和反例。未运行试用时仅能报告包检查结果。"
+requirements = ["P-0041/R1", "P-0041/R2"]
+tests = [
+    "devtools/skills/tests/test_sdd_workflow.py::test_standalone_package",
+]
+
+[A8]
+method = "从决策声明的独立集合检查正反向选例。用不同命名的两组输入交换关联，核实准确的缺项和多项。另按项目适配从宪章走到报告。"
+requirements = ["P-0041/R2", "P-0041/R3"]
+tests = [
+    "devtools/skills/tests/test_sdd_workflow.py::test_project_scope",
+    "devtools/skills/tests/test_sdd_workflow.py::test_swapped_edges",
+]
+
+[A9]
+method = "控制实例、范围、状态及原文件字节，检查结构、缺证、失败、补验和无效输入。另按 devtools/skills/evaluation.md 对照实际错误实现与修复。"
+requirements = ["P-0041/R3"]
+tests = [
+    "devtools/skills/tests/test_sdd_workflow.py::test_evidence_states",
+    "devtools/skills/tests/test_sdd_workflow.py::test_invalid_inputs",
+]

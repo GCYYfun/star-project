@@ -70,6 +70,7 @@
   let focused = $state(false);
   let inlineWidth = $state(0);
   let draftWidth = $state(0);
+  let meter = $state<HTMLSpanElement>();
   let textHeight = $state(0);
   let previewHeight = $state(0);
   const frozen = $derived(stopped(paused));
@@ -80,6 +81,13 @@
   const expanded = $derived(
     hasAttachments || multiline || (value.length > 0 && inlineWidth > 0 && draftWidth >= inlineWidth)
   );
+
+  // Settle wrapping during the edit, before resize delivery. Otherwise resizing the
+  // textarea inside the meter's observer leaves the enclosing beam a frame behind.
+  // The width binding also catches font changes without a new keystroke.
+  $effect(() => {
+    if (meter && value && !multiline) draftWidth = meter.clientWidth;
+  });
 
   // Older engines need an explicit height. Recalculate on edits and host resizes.
   $effect(() => {
@@ -243,7 +251,7 @@
         >
           <!-- Measure against the compact slot even when the editor spans all columns. -->
           <div class="measure" aria-hidden="true" bind:clientWidth={inlineWidth}>
-            <span bind:clientWidth={draftWidth}>{multiline ? '' : value}</span>
+            <span bind:this={meter} bind:clientWidth={draftWidth}>{multiline ? '' : value}</span>
           </div>
           {#if canAttach}
             <button

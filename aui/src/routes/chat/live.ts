@@ -71,7 +71,8 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
         body: JSON.stringify({ id, params: question(turn, turns) })
       });
       if (!response.ok) {
-        if (response.status === 429) failure = '当前提问较多，请稍后重试。';
+        if (response.status === 503) failure = '暂时无法连接模型，请稍后重试。';
+        else if (response.status === 429) failure = '当前提问较多，请稍后重试。';
         else if (response.status === 400 || response.status === 403)
           failure = '问题未被接收，请检查内容和页面地址。';
         throw new Error('Submission failed');
@@ -91,8 +92,8 @@ export function createLiveRunner(render: (turn: Turn, final?: boolean) => void) 
         if (snapshot.status === 'error') {
           failure =
             outcome.status === 'rejected'
-              ? 'Agent 拒绝了这次请求。'
-              : '模型生成中断，请检查本机模型配置或重试。';
+              ? '这次提问未被接受，请调整问题后再试。'
+              : '模型生成中断，请重试。';
           throw new Error('Provider failed');
         }
         if (trace.firstContentMs === undefined && hasUIContent(snapshot.items))

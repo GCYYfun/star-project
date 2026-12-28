@@ -2,20 +2,24 @@
   import { XingLingAvatar, XingLingPicker, type XingLingTone, type XingLingMotif } from '#lib';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import { usePreferences } from '../preferences.svelte.js';
-  let { tone = $bindable(), motif = $bindable() }: { tone: XingLingTone; motif: XingLingMotif } =
-    $props();
+  let {
+    tone = $bindable(),
+    motif = $bindable(),
+    compact = false,
+    editable = true
+  }: { tone: XingLingTone; motif: XingLingMotif; compact?: boolean; editable?: boolean } = $props();
   const prefs = usePreferences();
-  let picker: HTMLDivElement;
+  let picker = $state<HTMLDivElement>();
   let open = $state(false);
-  let trigger: HTMLButtonElement;
+  let trigger = $state<HTMLButtonElement>();
   function position() {
-    if (!picker?.matches(':popover-open')) return;
+    if (!trigger || !picker?.matches(':popover-open')) return;
     const { bottom } = trigger.getBoundingClientRect();
     picker.style.top = Math.max(8, Math.min(innerHeight - picker.offsetHeight - 8, bottom + 10)) + 'px';
     picker.style.visibility = '';
   }
   $effect(() => {
-    if (!open) return;
+    if (!open || !picker) return;
     position();
     const observer = new ResizeObserver(position);
     observer.observe(picker);
@@ -27,32 +31,34 @@
   });
 </script>
 
-<div class="portrait">
-  <XingLingAvatar {tone} {motif} size={136} paused={prefs.paused} label="个人助手" />
-  <button
-    type="button"
-    class="edit"
-    title="自定义形象"
-    aria-label="自定义形象"
-    popovertarget="appearance-picker"
-    bind:this={trigger}
-  >
-    <SlidersHorizontal size={15} />
-  </button>
-  <div
-    id="appearance-picker"
-    popover="auto"
-    bind:this={picker}
-    onbeforetoggle={(event) => {
-      if (event.newState === 'open') picker.style.visibility = 'hidden';
-    }}
-    ontoggle={() => (open = picker.matches(':popover-open'))}
-  >
-    <div class="heading">
-      星灵系列<a href="/bot-avatars?series=xingling" target="_blank" rel="noreferrer">更多参数 ↗</a>
+<div class={['portrait', { compact }]}>
+  <XingLingAvatar {tone} {motif} size={compact ? 100 : 136} paused={prefs.paused} label="个人助手" />
+  {#if editable}
+    <button
+      type="button"
+      class="edit"
+      title="自定义形象"
+      aria-label="自定义形象"
+      popovertarget="appearance-picker"
+      bind:this={trigger}
+    >
+      <SlidersHorizontal size={15} />
+    </button>
+    <div
+      id="appearance-picker"
+      popover="auto"
+      bind:this={picker}
+      onbeforetoggle={(event) => {
+        if (event.newState === 'open') event.currentTarget.style.visibility = 'hidden';
+      }}
+      ontoggle={() => (open = !!picker?.matches(':popover-open'))}
+    >
+      <div class="heading">
+        星灵系列<a href="/bot-avatars?series=xingling" target="_blank" rel="noreferrer">更多参数 ↗</a>
+      </div>
+      {#if open}<XingLingPicker bind:tone bind:motif />{/if}
     </div>
-    {#if open}<XingLingPicker bind:tone bind:motif />{/if}
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -133,6 +139,33 @@
     }
     .edit {
       right: 30px;
+    }
+  }
+  .portrait.compact {
+    height: 120px;
+  }
+  .compact .edit {
+    right: 5px;
+    bottom: 5px;
+  }
+  @media (max-width: 580px), (max-height: 700px) {
+    .portrait.compact {
+      height: 96px;
+    }
+    .compact .edit {
+      right: 20px;
+    }
+  }
+  @media (max-height: 580px) {
+    .portrait.compact {
+      height: 62px;
+    }
+    .compact > :global(.xingling) {
+      translate: 0 -18px;
+    }
+    .compact .edit {
+      right: 32px;
+      bottom: 0;
     }
   }
 </style>

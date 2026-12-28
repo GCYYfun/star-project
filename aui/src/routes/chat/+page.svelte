@@ -20,8 +20,7 @@
   import { previewExample, simulatedUploader, uploadExample } from './uploads.js';
   import { createRunner } from './runner.js';
   import { scenes, sceneIds, taskScenes, interactiveScenes, type SceneId } from './scenes.js';
-  import Waves from '@lucide/svelte/icons/waves';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChatFooter from './ChatFooter.svelte';
   import {
     ChatComposer,
     createAttachmentUploads,
@@ -34,7 +33,7 @@
   } from '#lib';
   import History from '@lucide/svelte/icons/history';
   import SquarePen from '@lucide/svelte/icons/square-pen';
-  import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import ChatHistory from './ChatHistory.svelte';
   import PenLine from '@lucide/svelte/icons/pen-line';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Image from '@lucide/svelte/icons/image';
@@ -46,7 +45,6 @@
     newAnswer,
     currentTask,
     isPending,
-    title,
     type CaptureMode,
     type Turn
   } from './conversation.js';
@@ -58,11 +56,23 @@
   import { createLiveRunner } from './live.js';
   import type { PageProps } from './$types';
   import { usePreferences } from '../preferences.svelte.js';
-  import { liveSuggestions } from './livePrompts.js';
+  import ChatHeader from './ChatHeader.svelte';
+  import Starters from './Starters.svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
 
   const prefs = usePreferences();
   let { data }: PageProps = $props();
   const model = $derived(data.liveModel);
+  const displayUrl = $derived(page.shallow?.url ?? page.url);
+  const debug = $derived(!!model && displayUrl.searchParams.get('mode') === 'debug');
+
+  function changeMode(next: boolean) {
+    const url = new URL(displayUrl.href);
+    if (next) url.searchParams.set('mode', 'debug');
+    else url.searchParams.delete('mode');
+    // Shallow changes preserve the active stream, runtime and editor.
+    void goto(url, { shallow: true, replace: true, state: page.state });
+  }
   const suggestions = [
     {
       label: '帮我写作',
@@ -90,13 +100,6 @@
     }
   ] as const;
 
-  const effects: Record<StreamEffect, string> = {
-    typewriter: '打字机',
-    fade: '淡入',
-    scale: '缩放',
-    rise: '上浮',
-    wave: '波浪'
-  };
   let streamEffect = $state<StreamEffect>('fade');
 
   let streamSpeed = $state(1);
@@ -142,14 +145,17 @@
   const hasDraft = $derived(!!chat.draft.trim() || chat.files.length > 0);
   const busy = $derived(!!last && isPending(last.answer));
   const submitted = $derived(last && currentTask(last.answer)?.status === 'submitted');
-  let historyPanel: HTMLDivElement;
   let log = $state<HTMLDivElement>();
   let logHeight = $state(0);
+  let aboveLatest = $state(false);
+  function onScroll() {
+    aboveLatest = !!log && log.scrollHeight - log.clientHeight - log.scrollTop > 96;
+  }
   let composer = $state<Pick<Composer, 'focus'>>();
 
   function select(index: number) {
-    historyPanel.hidePopover();
     capture = 'text';
+    aboveLatest = false;
     current = index;
     scrollToLatest();
   }
@@ -301,43 +307,35 @@
 
 <div
   class="chat-page"
+  data-mode={model ? (debug ? 'debug' : 'release') : 'demo'}
   data-live={model || undefined}
   data-live-provider={model ? data.liveProvider : undefined}
   data-text-first={model && data.textFirst ? 'true' : undefined}
 >
-  {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
-  <SiteHeader>
-    <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
-      <BookOpen size={18} />
-    </a>
-    <button
-      type="button"
-      class="icon-btn"
-      aria-label="历史对话"
-      title="历史对话"
-      popovertarget="history"
-    >
-      <History size={19} />
-    </button>
-    <button type="button" class="small-btn new" aria-label="新对话" title="新对话" onclick={newChat}>
-      <SquarePen size={16} /><span>新对话</span>
-    </button>
-  </SiteHeader>
-
-  <div popover="auto" id="history" bind:this={historyPanel}>
-    <h2>历史对话</h2>
-    {#each chats
-      .map((c, index) => ({ c, index }))
-      .reverse()
-      .filter(({ c }) => c.turns.length || c.draft.trim() || c.files.length) as { c, index }}
-      <button type="button" onclick={() => select(index)} aria-current={current === index}>
-        <MessageCircle size={16} />
-        <span>{title(c)}</span>
+  {#if model}
+    <ChatHeader {debug} {changeMode} {newChat} />
+  {:else}
+    {#if !last && capture !== 'voice'}<ChatSky {tone} />{/if}
+    <SiteHeader>
+      <a href="/docs" class="icon-btn docs-link" aria-label="开发文档" title="开发文档">
+        <BookOpen size={18} />
+      </a>
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label="历史对话"
+        title="历史对话"
+        popovertarget="history"
+      >
+        <History size={19} />
       </button>
-    {:else}
-      <p>还没有对话</p>
-    {/each}
-  </div>
+      <button type="button" class="small-btn new" aria-label="新对话" title="新对话" onclick={newChat}>
+        <SquarePen size={16} /><span>新对话</span>
+      </button>
+    </SiteHeader>
+  {/if}
+
+  <ChatHistory {chats} {current} {select} live={!!model} />
 
   <main
     class={{ empty: !last && capture !== 'voice', voice: capture === 'voice' }}
@@ -346,14 +344,18 @@
     {#if !last}
       {#if capture !== 'voice'}
         <div class="welcome">
-          <div class="portrait"><Assistants bind:tone bind:motif /></div>
-          <h1>今天想聊点什么？</h1>
+          <div class="portrait">
+            {#if model}<ChatSky {tone} compact />{/if}
+            <Assistants bind:tone bind:motif compact={!!model} editable={!model || debug} />
+          </div>
+          <h1>{model ? '今天想聊什么？' : '今天想聊点什么？'}</h1>
         </div>
       {/if}
     {:else}
       <div
         class="messages"
         bind:this={log}
+        onscroll={onScroll}
         bind:clientHeight={logHeight}
         style:--log-height={logHeight + 'px'}
         role="log"
@@ -363,6 +365,7 @@
         <div class="column">
           {#each chat.turns as turn (turn)}
             <Exchange
+              {debug}
               {streamEffect}
               {streamSpeed}
               {tone}
@@ -381,12 +384,26 @@
       class={['column compose', { standalone: !last && capture !== 'text' }]}
       inert={!!model && !composer}
     >
+      {#if model && last && aboveLatest}
+        <button
+          class="jump"
+          aria-label="回到最新消息"
+          title="回到最新消息"
+          type="button"
+          onclick={() => {
+            if (log) log.scrollTop = log.scrollHeight;
+          }}
+        >
+          <ArrowDown size={17} />
+        </button>
+      {/if}
       {#key chat}
         {#if model}
           <!-- Bind only capabilities allowed by the live text contract. -->
           <ChatComposer
             bind:this={composer}
             bind:value={chat.draft}
+            placeholder={last ? '继续提问' : '给 AUI 发消息'}
             bind:reasoning={chat.reasoning}
             paused={prefs.paused}
             {busy}
@@ -417,14 +434,8 @@
       {/key}
     </div>
     {#if model && !last}
-      <div class="shortcuts" inert={hasDraft}>
-        <div class="examples" role="group" aria-label="快捷提问">
-          {#each liveSuggestions as { label, icon: Icon, text, color }}
-            <button type="button" title={text} onclick={() => prompt(text)}>
-              <Icon size={16} {color} />{label}
-            </button>
-          {/each}
-        </div>
+      <div class="shortcuts starters" inert={hasDraft}>
+        <Starters {prompt} />
       </div>
     {:else if !last && capture === 'text'}
       <div class="shortcuts" inert={hasDraft}>
@@ -469,33 +480,14 @@
     {/if}
   </main>
 
-  <footer>
-    {#if model}
-      <span>{model} · {data.liveProvider} · SWP</span>
-      {#if data.textFirst}<span title="先用同一模型生成简短正文，按需用所选思考程度续写">
-          文字先行 · 每轮最多两次推理
-        </span>{/if}
-      <span>发送问题、最近 4 轮文字和控件当前值 · 刷新清空</span>
-    {:else}
-      <span>{chat.files.length ? '本地模拟上传，文件不离开浏览器' : '本地模拟回复，刷新即清空'}</span>
-    {/if}
-    <label title="流式消息动效">
-      <Waves size={14} aria-hidden="true" />
-      {effects[streamEffect]}
-      <ChevronDown size={13} aria-hidden="true" />
-      <select aria-label="文字动效" bind:value={streamEffect}>
-        {#each streamEffects as key}
-          <option value={key}>{effects[key]}</option>
-        {/each}
-      </select>
-    </label>
-    <label title="文字速度">
-      {streamSpeed}× <ChevronDown size={13} aria-hidden="true" />
-      <select aria-label="文字速度" bind:value={streamSpeed}>
-        {#each streamSpeeds as speed}<option value={speed}>{speed}×</option>{/each}
-      </select>
-    </label>
-  </footer>
+  <ChatFooter
+    {data}
+    {debug}
+    trace={last?.live}
+    hasFiles={!!chat.files.length}
+    bind:streamEffect
+    bind:streamSpeed
+  />
 </div>
 
 <style>
@@ -619,8 +611,7 @@
     height: 39px;
     font-size: 14px;
   }
-  .examples button:hover,
-  #history button:hover {
+  .examples button:hover {
     background: var(--hover);
     color: var(--text);
   }
@@ -638,104 +629,7 @@
   .messages :global([data-answer]:last-child:has([data-program], [data-block='building'])) {
     min-height: calc(var(--log-height) - 54px);
   }
-  footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    color: light-dark(var(--muted), #888);
-    text-align: center;
-    font-size: 12px;
-    padding: 9px 8px max(13px, env(safe-area-inset-bottom));
-  }
-  footer label {
-    display: inline-flex;
-    gap: 5px;
-    align-items: center;
-    position: relative;
-    padding: 5px 7px;
-    border-radius: 8px;
-    color: var(--label);
-  }
-  footer label:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-  footer label:focus-within {
-    outline: 2px solid var(--text);
-  }
-  footer select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
-  }
-  @media (max-width: 400px) {
-    footer {
-      gap: 3px;
-      font-size: 11px;
-    }
-    footer label {
-      gap: 3px;
-    }
-  }
-  @media (prefers-contrast: more) {
-    footer {
-      color: var(--label);
-    }
-  }
-  #history {
-    position: fixed;
-    inset: 62px 112px auto auto;
-    margin: 0;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 8px;
-    box-shadow: var(--shadow);
-    width: min(300px, calc(100% - 32px));
-    max-height: min(60dvh, 480px);
-  }
-  #history h2 {
-    font-size: 14px;
-    padding: 8px 10px;
-  }
-  #history p {
-    font-size: 14px;
-    padding: 18px 10px;
-    color: var(--muted);
-  }
-  #history button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    border-radius: 10px;
-    text-align: left;
-    padding: 10px;
-  }
-  #history button[aria-current='true'] {
-    background: var(--glass);
-  }
-  #history :global(svg) {
-    flex: none;
-    color: var(--muted);
-  }
-  #history span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   @media (max-width: 580px) {
-    footer {
-      gap: 3px;
-      font-size: 11px;
-    }
     .column {
       width: calc(100% - 32px);
     }
@@ -764,9 +658,6 @@
     }
     .new span {
       display: none;
-    }
-    #history {
-      inset: 54px 16px auto auto;
     }
     main.empty {
       padding-bottom: 38px;
@@ -844,15 +735,90 @@
       font-size: 23px;
       margin-block: 8px 16px;
     }
-    footer {
-      padding-block: 6px;
-    }
     .shortcuts {
       margin-top: 12px;
       gap: 6px;
     }
     .messages {
       padding-top: 10px;
+    }
+  }
+
+  [data-live] .welcome .portrait {
+    position: relative;
+  }
+  [data-live] .welcome h1 {
+    font-size: clamp(25px, 3vw, 30px);
+    font-weight: 540;
+    letter-spacing: -0.6px;
+    margin-block: 19px 32px;
+    text-indent: 0.45em;
+  }
+  [data-live] main.empty {
+    padding-block: 24px clamp(20px, 6dvh, 78px);
+    overflow-x: clip;
+  }
+  [data-live] .column {
+    width: min(692px, calc(100% - 40px));
+  }
+  [data-live] .compose {
+    position: relative;
+  }
+  [data-live] .starters {
+    width: min(500px, calc(100% - 30px));
+    margin-top: 26px;
+  }
+  .jump {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 12px);
+    translate: -50% 0;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    width: 34px;
+    height: 34px;
+    z-index: 1;
+  }
+  .jump:hover {
+    background: var(--hover);
+  }
+  @media (max-width: 580px) {
+    [data-live] .column {
+      width: calc(100% - 28px);
+    }
+    [data-live] .welcome h1 {
+      margin-block: 15px 26px;
+    }
+    [data-live] .starters {
+      margin-top: 18px;
+    }
+    [data-live] main.empty {
+      padding-bottom: 24px;
+    }
+  }
+  @media (max-height: 760px) {
+    [data-live] main.empty:has(.compose :global([data-expanded='true'])) .starters {
+      overflow: clip;
+      margin-top: 0;
+    }
+    [data-live] main.empty:has(.compose :global([data-expanded='true'])) h1 {
+      margin-block: 0 12px;
+    }
+  }
+  @media (max-height: 670px) {
+    [data-live] main.empty {
+      padding-block: 0 8px;
+    }
+    [data-live] .welcome h1 {
+      margin-block: 12px 20px;
+      font-size: 24px;
+    }
+    [data-live] .starters {
+      margin-top: 16px;
     }
   }
 </style>

@@ -2,7 +2,7 @@
   import { xingLingTones, type XingLingTone } from '#lib';
   import { usePreferences } from '../preferences.svelte.js';
 
-  let { tone }: { tone: XingLingTone } = $props();
+  let { tone, compact = false }: { tone: XingLingTone; compact?: boolean } = $props();
   const prefs = usePreferences();
   // Deterministic positions keep server and client rendering in sync.
   const stars = Array.from({ length: 84 }, (_, i) => ({
@@ -16,58 +16,60 @@
 </script>
 
 <div
-  class={['sky', { still: prefs.paused }]}
+  class={['sky', { still: prefs.paused, compact }]}
   data-sky={tone}
   aria-hidden="true"
   style:--tint={xingLingTones[tone].color}
 >
   <div class="glow"></div>
-  <svg viewBox="0 0 1440 900" width="100%" height="100%" preserveAspectRatio="none" fill="none">
-    <defs>
-      <linearGradient id={id + '-light'} x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
-        <stop stop-color="currentColor" stop-opacity=".08" />
-        <stop offset=".22" stop-color="currentColor" stop-opacity=".64" />
-        <stop offset=".43" stop-color="currentColor" stop-opacity=".13" />
-        <stop offset=".56" stop-color="currentColor" stop-opacity=".06" />
-        <stop offset=".81" stop-color="currentColor" stop-opacity=".6" />
-        <stop offset="1" stop-color="currentColor" stop-opacity=".1" />
-      </linearGradient>
-    </defs>
-    <g
-      class="threads"
-      stroke={'url(#' + id + '-light)'}
-      stroke-width=".8"
-      vector-effect="non-scaling-stroke"
-    >
-      <path d={ribbon} />
-      {#each [1, 2, 3, 4, 5, 6, 7, 8] as n}
+  {#if !compact}
+    <svg viewBox="0 0 1440 900" width="100%" height="100%" preserveAspectRatio="none" fill="none">
+      <defs>
+        <linearGradient id={id + '-light'} x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+          <stop stop-color="currentColor" stop-opacity=".08" />
+          <stop offset=".22" stop-color="currentColor" stop-opacity=".64" />
+          <stop offset=".43" stop-color="currentColor" stop-opacity=".13" />
+          <stop offset=".56" stop-color="currentColor" stop-opacity=".06" />
+          <stop offset=".81" stop-color="currentColor" stop-opacity=".6" />
+          <stop offset="1" stop-color="currentColor" stop-opacity=".1" />
+        </linearGradient>
+      </defs>
+      <g
+        class="threads"
+        stroke={'url(#' + id + '-light)'}
+        stroke-width=".8"
+        vector-effect="non-scaling-stroke"
+      >
+        <path d={ribbon} />
+        {#each [1, 2, 3, 4, 5, 6, 7, 8] as n}
+          <path
+            d={'M-68 ' +
+              (494 - n * 10) +
+              ' C206 ' +
+              (522 + n * 12) +
+              ' 424 ' +
+              (182 + n * 3) +
+              ' 720 ' +
+              (214 - n * 3) +
+              ' S1188 ' +
+              (498 + n * 18) +
+              ' 1510 ' +
+              (262 - n * 16)}
+            opacity={0.75 - n * 0.075}
+          />
+        {/each}
         <path
-          d={'M-68 ' +
-            (494 - n * 10) +
-            ' C206 ' +
-            (522 + n * 12) +
-            ' 424 ' +
-            (182 + n * 3) +
-            ' 720 ' +
-            (214 - n * 3) +
-            ' S1188 ' +
-            (498 + n * 18) +
-            ' 1510 ' +
-            (262 - n * 16)}
-          opacity={0.75 - n * 0.075}
+          class="trail"
+          d={ribbon}
+          stroke="currentColor"
+          pathLength="1000"
+          stroke-dasharray="1 155 2 384 1 457"
+          stroke-width="3"
+          stroke-linecap="round"
         />
-      {/each}
-      <path
-        class="trail"
-        d={ribbon}
-        stroke="currentColor"
-        pathLength="1000"
-        stroke-dasharray="1 155 2 384 1 457"
-        stroke-width="3"
-        stroke-linecap="round"
-      />
-    </g>
-  </svg>
+      </g>
+    </svg>
+  {/if}
   <div class="stars">
     {#each stars as star, i}
       <i
@@ -194,5 +196,27 @@
     i:nth-child(odd) {
       display: none;
     }
+  }
+  .sky.compact {
+    width: min(680px, 96vw);
+    height: 300px;
+    inset: 50% auto auto 50%;
+    translate: -50% -45%;
+    mask-image: radial-gradient(ellipse, black 10%, transparent 70%);
+  }
+  .compact .glow {
+    inset: 0;
+    background: radial-gradient(
+      ellipse 42% 48% at 50% 44%,
+      color-mix(in srgb, var(--tint) 13%, transparent),
+      transparent
+    );
+  }
+  .compact i {
+    opacity: 0.28;
+  }
+  .compact i:nth-child(2n),
+  .compact .spark {
+    display: none;
   }
 </style>

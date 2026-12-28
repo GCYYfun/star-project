@@ -64,7 +64,7 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "svelte-package && vite dev",
     "chat:live": "pnpm build && node live/server.mjs",
     "build": "vite build && svelte-package && pnpm docs:check",
     "package": "svelte-kit sync && svelte-package && pnpm docs:check",

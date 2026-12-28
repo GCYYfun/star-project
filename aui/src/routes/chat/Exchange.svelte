@@ -30,6 +30,7 @@
   import TaskView from './TaskView.svelte';
   import type { TaskIntent } from './meeting.js';
   let {
+    debug = false,
     streamEffect,
     streamSpeed,
     tone,
@@ -40,6 +41,7 @@
     onRetry,
     decide
   }: {
+    debug?: boolean;
     streamEffect: StreamEffect;
     streamSpeed: number;
     tone: XingLingTone;
@@ -215,7 +217,7 @@
             <RefreshCw size={15} />
           </button>
         {/if}
-        {#if turn.live && turn.visual}<AnswerStructure
+        {#if debug && turn.live && turn.visual}<AnswerStructure
             source={turn.visual.state}
             receipts={turn.live.receipts}
             firstContentMs={turn.live.firstContentMs}

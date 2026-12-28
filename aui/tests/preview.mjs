@@ -3,6 +3,8 @@ import { createServer, preview } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 const options = { host: '127.0.0.1', port: 0 };
+// The component and attachment suite must never issue a real model request.
+process.env.AUI_CHAT_OFFLINE = '1';
 const site = await preview({ preview: options });
 const consumer = await createServer({
   configFile: false,

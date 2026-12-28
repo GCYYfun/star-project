@@ -62,7 +62,10 @@ async function address(child) {
   return url;
 }
 
-async function openChat(t, { motion = false, width = 940, url } = {}) {
+async function openChat(
+  t,
+  { motion = false, width = 940, url, debug = true, model = 'aui-offline-test' } = {}
+) {
   if (!server && !url) {
     server = launch(bin, true);
     origin = await address(server);
@@ -87,12 +90,13 @@ async function openChat(t, { motion = false, width = 940, url } = {}) {
     assert.deepEqual(errors, []);
   });
   page.setDefaultTimeout(25000);
-  await page.goto('/chat');
-  await button(page, motion ? '暂停动效' : '播放动效').waitFor();
+  await page.goto(debug ? '/chat?mode=debug' : '/chat');
+  if (debug) await button(page, motion ? '暂停动效' : '播放动效').waitFor();
+  else await page.locator('[data-mode="release"]').waitFor();
   // The toolbar is server-rendered. Wait for the live input's own mount
   // before typing, including in browsers that can locate an inert textarea.
   await page.locator('[data-composer] textarea:not([inert] *)').waitFor();
-  assert.equal(await page.locator('[data-live]').getAttribute('data-live'), 'aui-offline-test');
+  assert.equal(await page.locator('[data-live]').getAttribute('data-live'), model);
   return page;
 }
 
@@ -328,7 +332,7 @@ test('Responses streams through SWP with the full grammar and no credential or s
     await closed;
   });
   const page = await openChat(t, { url: await address(child) });
-  await page.getByText('aui-offline-test · Responses · SWP', { exact: true }).waitFor();
+  await page.getByText('Star Model · aui-offline-test · Responses · SWP', { exact: true }).waitFor();
   await until('warm', dir);
   assert.ok(!existsSync(state('requests')));
   const browserRequests = [];
@@ -473,7 +477,7 @@ test('live chat streams model choices through SWP and scopes followups', async (
   page.on('request', (r) => {
     if (r.url().endsWith('/__aui/interactive')) sent.push(r.postDataJSON());
   });
-  await button(page, '探索波形').click();
+  await button(page, '用一张能调节的图解释正弦波').click();
   assert.ok((await composer(page).inputValue()).includes('振幅'));
   assert.equal(sent.length, 0);
   assert.equal(await button(page, '添加图片').count(), 0);
@@ -820,7 +824,7 @@ test('new answer fragments animate without replaying controls or blocking input'
   await button(page, '播放动效').click();
   await button(page, '新对话').click();
   await button(page, '历史对话').click();
-  await page.locator('#history button').first().click();
+  await page.locator('#history .sessions button').first().click();
   assert.equal(await view(page).getByRole('slider').inputValue(), '4');
   assert.equal(await page.evaluate(() => window.entries.length), atPause);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1057,7 +1061,7 @@ test('programs stream over SWP and report only visible readings on followup', as
   assert.equal(sent.length, 1);
   await button(page, '新对话').click();
   await button(page, '历史对话').click();
-  await page.locator('#history button').first().click();
+  await page.locator('#history .sessions button').first().click();
   await x(before + 10);
   await button(page, '复制回复').click();
   await button(page, '已复制').waitFor();
@@ -1700,4 +1704,162 @@ test('Luna can select a progressive scene and explain it within one SWP answer',
   assert.equal(stats[0].sceneStagesMs.length, 2);
   assert.ok(stats[0].sceneStagesMs[1] <= stats[0].sceneClosedMs);
   assert.doesNotMatch(JSON.stringify(stats), /旋转|offline-only|P\.ring/);
+});
+
+test('development chat streams via the local model bridge and isolates demos', async (t) => {
+  const dir = mkdtempSync(file('dev-'));
+  const child = launch(dir, false, false, 'tests/local.mjs');
+  t.after(async () => {
+    if (!child.connected) return;
+    const closed = once(child, 'exit');
+    child.disconnect();
+    await closed;
+  });
+  const { dev: url, preview } = await address(child);
+  const page = await openChat(t, { url, debug: false, width: 480 });
+  const submitted = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/__aui/interactive')) submitted.push(r.postDataJSON());
+  });
+  const endpoint = url + '/__aui/interactive';
+  const post = (origin) =>
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', 'x-aui-chat': '4' },
+      body: '{}'
+    });
+  assert.equal((await post('https://example.invalid')).status, 403);
+  assert.equal((await post(url)).status, 400);
+  await page.evaluate(() => {
+    window.resizeWarnings = [];
+    window.addEventListener('error', (e) => {
+      if (e.message.includes('ResizeObserver')) window.resizeWarnings.push(e.message);
+    });
+  });
+  await button(page, '换一组').click();
+  await button(page, '比较小店三天的客流').click();
+  assert.match(await composer(page).inputValue(), /周六/);
+  await page.locator('[data-composer][data-expanded="true"]').waitFor();
+  assert.equal(existsSync(join(dir, 'phases')), false);
+  assert.equal(submitted.length, 0);
+
+  const script = (key, steps) => writeFileSync(join(dir, 'plan.json'), JSON.stringify({ key, steps }));
+  script('part', ['第一段。', { wait: 'end' }, '第二段。']);
+  await ask(page, '说两句');
+  await until('part.waiting-end', dir);
+  await view(page).getByText('第一段。').waitFor();
+  assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
+  writeFileSync(join(dir, 'part.release-end'), '');
+  await finished(page);
+  assert.match(await view(page).innerText(), /第二段/);
+  script('follow', ['有两句。']);
+  await ask(page, '有几句？');
+  await finished(page);
+  assert.deepEqual(submitted[1].params.history, [{ user: '说两句', assistant: '第一段。第二段。' }]);
+  assert.deepEqual(await page.evaluate(() => window.resizeWarnings), []);
+  await page.goto('/chat?demo=visual&mode=debug');
+  await page.getByRole('slider').waitFor();
+  assert.equal(await page.locator('[data-live]').count(), 0);
+  assert.equal(submitted.length, 2);
+  assert.equal(readFileSync(join(dir, 'phases'), 'utf8').match(/ turn\n/g).length, 2);
+
+  const built = await openChat(t, { url: preview, debug: false });
+  await built.route('**/__aui/interactive', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await ask(built, '确认构建预览');
+  await finished(built, 'error');
+  assert.match(await view(built).innerText(), /暂时无法连接模型/);
+  assert.equal(readFileSync(join(dir, 'phases'), 'utf8').match(/ turn\n/g).length, 2);
+  script('built', ['构建预览已连接。']);
+  await button(built, '重新回复').click();
+  await finished(built);
+  // A completed stream keeps a separate screen-reader announcement.
+  assert.equal(await view(built).locator('.text').innerText(), '构建预览已连接。');
+  assert.equal(await view(built).getByRole('status').innerText(), '回复完成');
+  assert.doesNotMatch(await view(built).innerText(), /暂时无法连接模型/);
+  assert.equal(readFileSync(join(dir, 'phases'), 'utf8').match(/ turn\n/g).length, 3);
+});
+
+test('release and debug share the current draft and streaming answer', async (t) => {
+  const page = await openChat(t, { debug: false, width: 360 });
+  const sent = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/__aui/interactive')) sent.push(r.postDataJSON());
+  });
+  const checkRelease = async () => {
+    await page.locator('[data-mode=release]').waitFor();
+    assert.equal(
+      await page
+        .locator('a[href="/docs"],[data-first-content],[data-answer] details,footer select,[data-demo]')
+        .count(),
+      0
+    );
+    assert.doesNotMatch(
+      await page.locator('body').innerText(),
+      /模型配置|Star Model|Responses|Codex|SWP|aui-offline-test|模拟|回执|Debug|Release/
+    );
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  const mode = async (name) => {
+    await button(page, '对话设置').click();
+    await button(page, name).click();
+    await page.locator('[data-mode=' + name.toLowerCase() + ']').waitFor();
+  };
+  await checkRelease();
+  await page.locator('.privacy button').click();
+  await page.getByText(/模型会收到你的问题/).waitFor();
+  await page.keyboard.press('Escape');
+  await button(page, '傍晚的云为什么会变红？').click();
+  const draft = await composer(page).inputValue();
+  await composer(page).evaluate((field) => {
+    window.draftField = field;
+  });
+  await button(page, '思考程度，标准').click();
+  await page.getByRole('menuitemradio', { name: '快速' }).click();
+  await mode('Debug');
+  await page.getByText('Star Model · aui-offline-test · Responses · SWP', { exact: true }).waitFor();
+  await page.getByRole('combobox', { name: '文字动效' }).selectOption('rise');
+  await page.getByRole('combobox', { name: '文字速度' }).selectOption('2');
+  await mode('Release');
+  await checkRelease();
+  assert.equal(await composer(page).inputValue(), draft);
+  assert.ok(await composer(page).evaluate((field) => window.draftField === field));
+  await button(page, '思考程度，快速').waitFor();
+  assert.equal(sent.length, 0);
+
+  plan('display', ['一共 600 元。\n', slider, { wait: 'control' }, metric]);
+  await ask(page, '分摊费用');
+  await until('display.waiting-control');
+  const control = view(page).getByRole('slider');
+  await control.press('ArrowRight');
+  await composer(page).fill('还有个问题');
+  await control.evaluate((node) => {
+    window.control = node;
+  });
+  await mode('Debug');
+  await page.locator('footer .trace').filter({ hasText: /首段/ }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: '文字速度' }).inputValue(), '2');
+  await button(page, '返回 Release').click();
+  await checkRelease();
+  assert.ok(await control.evaluate((node) => node === window.control));
+  assert.equal(await control.inputValue(), '4');
+  await button(page, '停止回复').waitFor();
+  release('display', 'control');
+  await finished(page);
+  assert.equal(await view(page).locator('output').innerText(), '150 元');
+  await mode('Debug');
+  await page.getByText('回答结构', { exact: true }).click();
+  await page.locator('[data-first-content]').waitFor();
+  await mode('Release');
+  await checkRelease();
+  assert.equal(await composer(page).inputValue(), '还有个问题');
+  await button(page, '新对话').click();
+  await button(page, '历史对话').click();
+  await page.getByRole('searchbox').fill('不会命中');
+  await page.getByText('没有找到对话').waitFor();
+  await page.getByRole('searchbox').fill('费用');
+  await button(page, '分摊费用').click();
+  assert.equal(await control.inputValue(), '4');
+  assert.equal(await composer(page).inputValue(), '还有个问题');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].params.assistant, 'quick');
 });

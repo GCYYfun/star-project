@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { configureChat } from './live/http.mjs';
 
 export default defineConfig({
   // Keep the large, stable Three.js dependency cacheable across changes to the reveal shaders.
@@ -14,6 +15,12 @@ export default defineConfig({
     }
   },
   plugins: [
+    {
+      name: 'aui-local-chat',
+      enforce: 'pre',
+      configureServer: configureChat,
+      configurePreviewServer: configureChat
+    },
     sveltekit({
       compilerOptions: {
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.

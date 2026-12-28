@@ -47,7 +47,7 @@ pnpm add ./aui-0.0.1.tgz
 
 ## 如何组合 Agent 交互
 
-真实模型模式见[接入说明](LIVE.md)。
+[AUI Chat](http://127.0.0.1:5190/chat) 默认以 Release 展示 Star Model 的真实流式回答。先在服务端配置 `OPENAI_API_KEY`。进入真实页面会准备连接，发送时才请求推理。在「对话设置」切换 [Debug](http://127.0.0.1:5190/chat?mode=debug)，查看模型和回执，调节文字动效。环境准备、离线入口和数据范围见[接入说明](LIVE.md)。
 
 [Interactive UI SDK 与 aui/1 至 aui/4 协议](INTERACTIVE.md) 提供 Agent 编写提示、流式编译、跨端帧、状态订阅、SWP 适配器和 Svelte 视图。无框架入口为 `aui/interactive`，渲染器从 `aui/interactive/renderer` 导入。从 [Web 接入指南](http://127.0.0.1:5190/docs/interactive)运行各模块的独立示例。在[组件文档](http://127.0.0.1:5190/docs/interactive-renderer)编辑回答内容，或在 Chat 中试试[旋转棱柱](http://127.0.0.1:5190/chat?demo=prism)、[分段几何](http://127.0.0.1:5190/chat?demo=geometry)、[波形图解](http://127.0.0.1:5190/chat?demo=visual)、[比较配图](http://127.0.0.1:5190/chat?demo=pictures)、[邀请草稿](http://127.0.0.1:5190/chat?demo=schedule)。另可输入「最早哪天有空？」和「比较一下空档」查看同一组示例数据的简答和只读比较。
 

@@ -360,3 +360,13 @@ tests = ["tests/web/aui.test.mjs::interactive loading follows motion preferences
 method = "在实际逐段绘制和独立组件中对比边界与区域尺寸，观察已交付图形、活动轮廓、单次波纹、手动输入和异常结束。"
 requirements = ["P-0038/R1", "P-0038/R2"]
 tests = ["tests/web/aui-interactive.test.mjs::interactive region tracks drawing commits and confirms only once", "tests/web/aui.test.mjs::interactive loading follows motion preferences and presentation", "tests/web/aui-live.test.mjs::live scene upgrades preserve manual input, motion and the last good frame"]
+
+[A73]
+method = "启动 Vite 开发和构建预览服务，以隔离进程替代上游模型。检查长短草稿的尺寸变化、请求来源、真实 SWP、首段与终态、追问历史和离线链接，另行模拟服务不可用并手动重试。另按 LIVE.md 在已登录环境用无私人信息的问题检查真实增量。"
+requirements = ["P-0039/R1", "P-0039/R3"]
+tests = ["tests/web/aui-live.test.mjs::development chat streams via the local model bridge and isolates demos"]
+
+[A74]
+method = "在手机宽度检查默认展示的操作与诊断边界，填写草稿，暂停上游并操作回答中的控件，往返切换模式。核对输入节点、已选值、回执与实际发送次数。"
+requirements = ["P-0039/R2", "P-0039/R3"]
+tests = ["tests/web/aui-live.test.mjs::release and debug share the current draft and streaming answer"]

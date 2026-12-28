@@ -1,0 +1,43 @@
+# The demo launcher prepends interaction_encoding and supplies independent credentials.
+# Port 0 lets the OS allocate ports. Only the issuer can access the control API.
+http = 0
+websocket = 0
+interaction = 0
+
+[control]
+port = 0
+limit = 8
+max_ttl = 120
+ticket_ttl = 25
+
+[[model]]
+name = "demo"
+provider = "echo"
+
+[[peer]]
+identity = "guide"
+binding = "ws"
+token_env = "GUIDE_WS"
+targets = ["island"]
+accepts_dynamic = true
+
+[[peer]]
+identity = "island"
+binding = "ws"
+token_env = "ISLAND_WS"
+targets = ["guide"]
+accepts_dynamic = true
+
+[[peer]]
+identity = "guide"
+binding = "quic"
+token_env = "GUIDE_QUIC"
+targets = ["island"]
+accepts_dynamic = true
+
+[[peer]]
+identity = "island"
+binding = "quic"
+token_env = "ISLAND_QUIC"
+targets = ["guide"]
+accepts_dynamic = true

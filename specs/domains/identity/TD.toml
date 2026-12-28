@@ -1,0 +1,57 @@
+id = "TD-IDENTITY"
+verifies = "AD-IDENTITY"
+
+[A1]
+method = "注册两个同名主体，核对归属、允许动作与管理入口的拒绝。用空目录验证失败无存储副作用。"
+tests = [
+    "tests/test_directory.py::test_same_name_different_subjects_and_authority",
+    "tests/test_directory.py::test_admission_scope_and_credential_isolation",
+    "tests/test_directory.py::test_control_http_rejects_identity_injection_and_browser_origins",
+    "tests/test_directory.py::test_exclusive_store_and_unrelated_data",
+    "tests/test_directory.py::test_missing_admin_secret_has_no_startup_side_effects",
+]
+
+[A2]
+method = "同时申请多条承载，保存所有响应并对照成功数。重放 attach，比较代次和回执。"
+tests = [
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+    "tests/test_directory.py::test_exclusive_reservation_and_approved_takeover",
+]
+
+[A3]
+method = "在提交路径注入错误，检查管理读回结果、旧实例实际操作和过期后的新控制实例。"
+tests = [
+    "tests/test_directory.py::test_failed_action_cannot_consume_an_epoch_or_extend_authority",
+    "tests/test_directory.py::test_expiry_and_fresh_instance",
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+]
+
+[A4]
+method = "通过实际 CLI 终止和重启进程，核对四次接入的主体、连接、身体、物资和目的地。"
+tests = [
+    "tests/test_directory.py::test_pending_credentials_do_not_survive_node_restart",
+    "tests/test_directory_restart.py::test_recover_after_agent_crash_and_server_restart",
+]
+
+[A5]
+method = "用独立原版解释器替换最后一任控制程序，在真实授权范围内读取背包与释放控制。另从 WS 控制器切到原版 QUIC 连接，在仅信箱部署下核对同一角色、历史编号、离线回复和释放结果。"
+requires = "reference"
+tests = [
+    "tests/test_directory_restart.py::test_original_sdk_replaces_the_ac_implementation",
+    "tests/test_ac_profile.py::test_original_sdk_takes_over_direct_without_world",
+]
+
+[A6]
+method = "在 WS 和两种 QUIC 编码上，从连接读取实际能力表。对比两次接入的 required 列表、代次和 enabled、missing。"
+tests = [
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+]
+
+[A7]
+method = "对照两个部署的激活与线路清单，分别请求必需和可选模块，核对代次和旧控制权。"
+requirements = ["P-0011/R1", "P-0011/R2"]
+tests = [
+    "tests/test_ac_profile.py::test_contracts_and_negotiation",
+    "tests/test_ac_profile.py::test_module_ceiling_and_replacement",
+    "tests/test_directory.py::test_activation_replay_release_and_recovery",
+]

@@ -1,0 +1,214 @@
+{
+  "tools": [
+    {
+      "name": "ac.attach",
+      "revision": "1",
+      "description": "Activate the authorized AC on this connection.",
+      "input_schema": {
+        "$defs": {
+          "Module": {
+            "pattern": "^[a-z][a-z0-9._-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "const": "1",
+            "title": "Profile",
+            "type": "string"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/$defs/Module"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Modules",
+            "type": "array"
+          },
+          "required": {
+            "items": {
+              "$ref": "#/$defs/Module"
+            },
+            "maxItems": 32,
+            "title": "Required",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile",
+          "modules",
+          "required"
+        ],
+        "title": "Attach",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Clock": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "Scope": {
+            "enum": [
+              "scene",
+              "walk",
+              "use"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "$ref": "#/$defs/Clock"
+          },
+          "expires_at": {
+            "$ref": "#/$defs/Clock"
+          },
+          "renew_at": {
+            "$ref": "#/$defs/Clock"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "enabled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Enabled",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/$defs/Scope"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "epoch",
+          "expires_at",
+          "renew_at",
+          "subject_id",
+          "name",
+          "enabled",
+          "missing",
+          "scopes"
+        ],
+        "title": "Activation",
+        "type": "object"
+      }
+    },
+    {
+      "name": "ac.renew",
+      "revision": "1",
+      "description": "Extend the current AC control lease.",
+      "input_schema": {
+        "$defs": {
+          "Clock": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "$ref": "#/$defs/Clock"
+          }
+        },
+        "required": [
+          "epoch"
+        ],
+        "title": "Renew",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Clock": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "$ref": "#/$defs/Clock"
+          },
+          "expires_at": {
+            "$ref": "#/$defs/Clock"
+          },
+          "renew_at": {
+            "$ref": "#/$defs/Clock"
+          }
+        },
+        "required": [
+          "epoch",
+          "expires_at",
+          "renew_at"
+        ],
+        "title": "Lease",
+        "type": "object"
+      }
+    },
+    {
+      "name": "ac.detach",
+      "revision": "1",
+      "description": "Release this AC control lease.",
+      "input_schema": {
+        "$defs": {
+          "Clock": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "$ref": "#/$defs/Clock"
+          }
+        },
+        "required": [
+          "epoch"
+        ],
+        "title": "Detach",
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "description": "Default SWP success payload when no other output schema is used.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      }
+    }
+  ],
+  "events": []
+}

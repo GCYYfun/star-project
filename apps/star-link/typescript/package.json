@@ -1,0 +1,16 @@
+{
+  "name": "@star/contacts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/session.svelte.ts",
+    "./DirectChat.svelte": "./src/DirectChat.svelte",
+    "./ProjectReview.svelte": "./src/ProjectReview.svelte",
+    "./Invitations.svelte": "./src/Invitations.svelte"
+  },
+  "dependencies": {
+    "@star/swp": "workspace:*",
+    "svelte": "5.60.2"
+  }
+}

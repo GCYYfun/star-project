@@ -1,0 +1,12 @@
+# 复制到 specs/domains/<domain>/TD.toml。每个 A 对应一段。
+id = "TD-<DOMAIN>"
+verifies = "AD-<DOMAIN>"
+
+[A1]
+# 说明如何构造条件、观察权威事实、识别错误结果。判据由 AD 维护。
+method = "在临时库中重投同一动作，比较两次终态编号和提交前后的实际余额。"
+# 只有已采纳的提案要求才可绑定。历史基线按 AD 注明来源，可省略此项。
+requirements = ["P-<NNNN>/R1"]
+# 列出共同构成证据的全部用例。路径相对仓库根，参数化用例自动展开。
+tests = ["tests/test_example.py::test_replay"]
+# 仅需独立原版 SDK 的场景可声明 requires = "reference"。

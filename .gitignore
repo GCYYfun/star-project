@@ -1,0 +1,33 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.pytest_cache/
+.ruff_cache/
+.star-space/
+.pnpm-store/
+.svelte-kit/
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+test-results/
+benchmarks/results/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.db.lock
+*.key
+*.pem
+*.crt

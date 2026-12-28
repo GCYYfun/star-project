@@ -1,0 +1,16 @@
+[project]
+name = "star-verification"
+version = "0.1.0"
+description = "Trace Star Space specifications to reproducible acceptance evidence"
+requires-python = ">=3.13"
+dependencies = ["pyyaml>=6.0.2,<7", "pytest>=8.4,<10"]
+
+[project.scripts]
+star-verify = "star_verification.__main__:main"
+
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/star_verification"]

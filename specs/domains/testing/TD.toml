@@ -1,0 +1,68 @@
+id = "TD-TESTING"
+verifies = "AD-TESTING"
+
+[A1]
+method = "用最小受信工作区分别破坏状态、双向关联和替代关系，比较只读检查前后的文件摘要。"
+requirements = ["P-0008/R1", "P-0008/R2"]
+tests = [
+    "devtools/verification/tests/test_graph.py::test_round_trip_and_read_only_checks",
+    "devtools/verification/tests/test_graph.py::test_invalid_records",
+    "devtools/verification/tests/test_graph.py::test_draft_does_not_approve_behavior",
+    "devtools/verification/tests/test_graph.py::test_partial_supersession_preserves_the_original_scope",
+    "devtools/verification/tests/test_graph.py::test_dangling_plan_and_consumer_selection",
+]
+
+[A2]
+method = "保留文件但删除映射、改名、移动路径或更改来源。每种错误须指到具体场景或记录。"
+requirements = ["P-0008/R2"]
+tests = [
+    "devtools/verification/tests/test_graph.py::test_broken_scenario",
+]
+
+[A3]
+method = "从提案、条款、用例反查同一场景。将一个有两个参数的测试绑定到多场景，检查实际执行数和显式排除。"
+requirements = ["P-0008/R2", "P-0008/R3"]
+tests = [
+    "devtools/verification/tests/test_graph.py::test_round_trip_and_read_only_checks",
+    "devtools/verification/tests/test_run.py::test_shared_case_runs_once_and_exclusion_is_explicit",
+    "devtools/verification/tests/test_run.py::test_reference_exclusion_uses_exact_test_names",
+    "devtools/verification/tests/test_graph.py::test_dangling_plan_and_consumer_selection",
+]
+
+[A4]
+method = "让参数组只有一项跳过、预期失败或失败。让退出码为零的 HTTP 进程漏报一种接口。模拟中止、重复结果、输入变更并核对未映射回归。"
+requirements = ["P-0008/R3"]
+tests = [
+    "devtools/verification/tests/test_run.py::test_no_false_green",
+    "devtools/verification/tests/test_run.py::test_node_nested_skips_are_not_parent_passes",
+    "devtools/verification/tests/test_run.py::test_partial_deselection_never_certifies_the_entire_case",
+    "devtools/verification/tests/test_run.py::test_http_requires_each_client_even_with_zero_exit",
+    "devtools/verification/tests/test_run.py::test_http_ignores_private_labels_and_keeps_real_failures",
+    "devtools/verification/tests/test_run.py::test_fixture_errors_are_localized",
+    "devtools/verification/tests/test_run.py::test_single_task_failure_uses_inner_assertion",
+    "devtools/verification/tests/test_run.py::test_missing_interrupted_and_stale_evidence",
+    "devtools/verification/tests/test_run.py::test_unmapped_failure_is_not_lost",
+]
+
+[A5]
+method = "向隔离副本注入重复计数缺陷。对照只修实现与更改判据两次复验，核对报告关联、原始字节与敏感样本。"
+requirements = ["P-0008/R4"]
+tests = [
+    "devtools/verification/tests/test_run.py::test_real_failure_then_correction",
+    "devtools/verification/tests/test_run.py::test_changed_expectation_or_test_is_visible",
+    "devtools/verification/tests/test_run.py::test_retry_rejects_missing_or_malformed_evidence",
+    "devtools/verification/tests/test_run.py::test_node_dynamic_titles_are_not_evidence_labels",
+    "devtools/verification/tests/test_run.py::test_node_reporter_extracts_only_failure_coordinates",
+]
+
+[A6]
+method = "检查工作区声明、实际导入与文档链接。逐项反查真实领域、要求、条款、场景及测试入口，结果与全部 TD 的正向声明一致且无重复。"
+requirements = ["P-0008/R1", "P-0008/R4"]
+tests = [
+    "tests/test_architecture.py::test_workspace_membership",
+    "tests/test_architecture.py::test_project_boundaries",
+    "tests/test_architecture.py::test_harbor_is_an_optional_game_deployment",
+    "tests/test_architecture.py::test_browser_dependency_boundaries",
+    "tests/test_architecture.py::test_repository_document_links",
+    "tests/test_architecture.py::test_specification_traceability",
+]

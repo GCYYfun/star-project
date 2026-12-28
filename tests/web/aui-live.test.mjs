@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { chatSettings } from '../../aui/live/http.mjs';
 import { watchAnswerWire } from './aui-live-wire.mjs';
 
 const cwd = resolve('aui');
@@ -771,7 +772,8 @@ test('new answer fragments animate without replaying controls or blocking input'
       if (this.closest('[data-aui-interactive]'))
         window.entries.push({
           type: this.dataset.block ?? (this.matches('.curve') ? 'curve' : 'bar'),
-          duration: animation.effect.getTiming().duration
+          duration: animation.effect.getTiming().duration,
+          opacity: animation.effect.getKeyframes()[0].opacity
         });
       return animation;
     };
@@ -811,6 +813,7 @@ test('new answer fragments animate without replaying controls or blocking input'
   assert.equal(await view(page).locator('output').innerText(), '150 元');
   const entries = await page.evaluate(() => window.entries);
   assert.equal(entries.filter((e) => e.type === 'text').length, 1);
+  assert.equal(Number(entries.find((e) => e.type === 'text').opacity), 1);
   assert.equal(entries.filter((e) => e.type === 'slider').length, 1);
   assert.ok(entries.some((e) => e.type === 'curve' && e.duration > 100));
   assert.equal(entries.filter((e) => e.type === 'bar').length, 3);
@@ -1278,6 +1281,30 @@ test('text first overlaps explanation and full generation in one SWP action', as
   assert.doesNotMatch(JSON.stringify(stats), /横坐标|offline-only-test-value|请画/);
 });
 
+test('a one-line result streams immediately without a redundant continuation', async (t) => {
+  const { page, requests, plan, paused, resume, actions } = await textFirstHost(t);
+  plan({ key: 'single', steps: ['  ', '4', null, '2', '\r', '\n', ' '] });
+  await ask(page, '只给结果');
+  await paused('single');
+  await view(page).getByText('4', { exact: true }).waitFor();
+  assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
+  resume('single');
+  await finished(page);
+  assert.equal(await view(page).locator('.text').innerText(), '42');
+  assert.equal(requests(), 1);
+  plan({
+    key: 'lines',
+    steps: ['曲线变陡。', '\n', '斜率增加。'],
+    next: { key: 'detail', steps: [slider] }
+  });
+  await ask(page, '继续，能调吗？');
+  await finished(page);
+  assert.equal(requests(), 3);
+  assert.deepEqual(actions[1].params.history, [{ user: '只给结果', assistant: '42' }]);
+  await view(page).getByRole('slider').waitFor();
+  assert.match(await view(page).innerText(), /曲线变陡。[\s\S]*斜率增加。/);
+});
+
 test('text first never executes opening directives or retries interrupted calls', async (t) => {
   const { page, requests, plan, paused, resume, actions } = await textFirstHost(t);
   plan({
@@ -1704,6 +1731,58 @@ test('Luna can select a progressive scene and explain it within one SWP answer',
   assert.equal(stats[0].sceneStagesMs.length, 2);
   assert.ok(stats[0].sceneStagesMs[1] <= stats[0].sceneClosedMs);
   assert.doesNotMatch(JSON.stringify(stats), /旋转|offline-only|P\.ring/);
+});
+
+test('local Chat prewarms Star Model once without a speculative answer', async (t) => {
+  assert.throws(() => chatSettings({ provider: 'codex' }), /Star Model/);
+  const dir = mkdtempSync(file('prewarm-'));
+  const child = launch(dir, undefined, false, 'tests/local.mjs');
+  t.after(async () => {
+    if (!child.connected) return;
+    const closed = once(child, 'exit');
+    child.disconnect();
+    await closed;
+  });
+  const { dev, preview } = await address(child);
+  const stats = [];
+  child.on('message', (value) => stats.push(value));
+  const page = await openChat(t, { url: dev, debug: false, model: 'gpt-6-luna' });
+  const live = page.locator('[data-live]');
+  assert.equal(await live.getAttribute('data-live-provider'), 'Responses');
+  assert.equal(await live.getAttribute('data-text-first'), 'true');
+  await until('warm', dir);
+  const prepared = () =>
+    readFileSync(join(dir, 'phases'), 'utf8')
+      .split('\n')
+      .filter((s) => s.endsWith(' prepared'));
+  const [spare] = prepared();
+  await page.goto(preview + '/chat?demo=local');
+  await page.locator('[data-mode=demo]').waitFor();
+  await page.goto(dev + '/chat?mode=debug');
+  await page.locator('[data-composer] textarea:not([inert] *)').waitFor();
+  assert.deepEqual(prepared(), [spare]);
+  assert.equal(existsSync(join(dir, 'requests')), false);
+  writeFileSync(
+    join(dir, 'plan.json'),
+    JSON.stringify({ key: 'live', steps: [' ', '=', '真', null, '实增量。'] })
+  );
+  await ask(page, '说一句话');
+  await until('live.paused', dir);
+  await view(page).getByText('真', { exact: true }).waitFor();
+  assert.equal(await view(page).getAttribute('data-aui-interactive'), 'streaming');
+  assert.equal(readFileSync(join(dir, 'live.pid'), 'utf8') + ' prepared', spare);
+  writeFileSync(join(dir, 'live.resume'), '');
+  await finished(page);
+  assert.equal(await view(page).locator('.text').innerText(), '真实增量。');
+  assert.equal(readFileSync(join(dir, 'requests'), 'utf8'), 'POST\n');
+  for (let i = 0; i < 100 && !stats.length; i++) await delay(10);
+  assert.equal(stats.length, 1);
+  assert.equal(stats[0].standbyHit, true);
+  assert.equal(stats[0].connectionReused, true);
+  assert.ok(stats[0].swpReadyForMs >= 0);
+  assert.ok(stats[0].backendMs <= stats[0].agentMs && stats[0].agentMs <= stats[0].sentMs);
+  assert.ok(stats[0].sentMs <= stats[0].deltaMs && stats[0].deltaMs <= stats[0].contentMs);
+  assert.doesNotMatch(JSON.stringify(stats), /增量|说一句话|offline-only-test-value/);
 });
 
 test('development chat streams via the local model bridge and isolates demos', async (t) => {

@@ -40,7 +40,7 @@ Debug 页脚显示 Star Model、模型名、Responses 和 SWP。每次发送会�
 
 Responses 直连 `gpt-6-luna` 的修订 3 和 4 默认启用。Debug 页脚显示「文字先行 · 每轮最多两次推理」。可在启动时设置 `AUI_CHAT_TEXT_FIRST=0` 做单次生成对照。其他支持 [无推理档](https://developers.openai.com/api/docs/models/gpt-6-luna)的 Responses 模型可显式设置 `AUI_CHAT_TEXT_FIRST=1`。修订 2 仍为单次生成。
 
-- 同一个模型以 `reasoning.effort=none` 输出简短正文。内部标志、空白和等待动效不计作首字。简单问候可直接结束，严格格式或不适于提前回答的问题可以跳过开头。
+- 同一个模型以 `reasoning.effort=none` 输出简短正文。内部标志、空白和等待动效不计作首字。简单问候可直接结束。修订 4 允许模型直接给出单行简答，行尾空白不触发额外续写。复杂计算、严格格式或不适于提前回答的问题可以跳过开头。
 - 普通文字开头需要续写时，首行结束即可发起第二次请求。它使用当前选择的思考程度、完整 AUI 规范、同一段历史和本轮问题，首句作为普通数据供衔接。两次请求分别计费。后续增量等前段写完才进入同一条 SWP 回答。模型仍可选择仅写正文、使用现成组件或编写交互程序。
 - 修订 4 把完整编写规范也交给第一条流。模型可明确选择分段绘图模式，在有用的首句后直接输出 `@app`。首句完成时并行启动用户所选思考档的简短解释。第一段 `@show` 之后，解释可以穿插在各段之间，作为同一图下的普通文字显示。若模型没有选择此模式，可能仍需等待完整推理，单次模型调用也可以使用分段语法。
 - 正文按增量显示。声明完整后逐项显示组件，每段程序闭合且校验后让新增图形、控件和读数入场。停止会中断整轮生成。任一请求失败时保留已送达的内容，标明异常，不自动重发。两段可能出现重复或不一致，需单独检查内容质量。
@@ -129,7 +129,7 @@ AUI_CHAT_ROUNDS=3 node tests/web/aui-live-latency.mjs http://127.0.0.1:5198 http
 AUI_CHAT_ROUNDS=3 AUI_CHAT_SETTLE_MS=5000 node tests/web/aui-live-latency.mjs http://127.0.0.1:5211
 ```
 
-`AUI_CHAT_SETTLE_MS` 为每次打开新页面前预留的空闲时间，默认 0，不计入用户等待。`AUI_CHAT_EFFORT` 可选 quick、standard、deep。对照时保持预热、模型和档位一致。直连的 `deltaMs - turnMs` 包括建连、传输和上游处理，`apiHeadersMs` 不能代替 `deltaMs`。比较时单列失败次数、成功首字中位数与一秒内可见的次数。
+`AUI_CHAT_SETTLE_MS` 为每次新页面输入就绪后、第一次发送前预留的空闲时间，默认 0，不计入发送耗时。`AUI_CHAT_MODE=debug` 可改测 Debug。`AUI_CHAT_EFFORT` 可选 quick、standard、deep。对照时保持预热、模型和档位一致。直连的 `deltaMs - turnMs` 包括建连、传输和上游处理，`apiHeadersMs` 不能代替 `deltaMs`。比较时单列失败次数、成功首字中位数与一秒内可见的次数。
 
 加 `--conversation` 可从标准输入读取 JSON 字符串数组，在同一页面逐轮发送，每轮等上一轮结束。使用合成测试问题，避免把私人对话留在终端历史中。脚本只记录计时、结构和状态。适用于[文字先行的验收](../specs/domains/aui/AD.md)和上面的程序复验。
 
@@ -137,7 +137,7 @@ AUI_CHAT_ROUNDS=3 AUI_CHAT_SETTLE_MS=5000 node tests/web/aui-live-latency.mjs ht
 printf '%s\n' '["你好","怎样理解频率？","能让我动手试试吗？"]' | node tests/web/aui-live-latency.mjs --conversation http://127.0.0.1:5213
 ```
 
-`firstContentMs` 来自回答结构。浏览器按帧检查聊天区中非透明正文字符的可见范围，记录 `visibleMs`，与 `componentMs`（首个现成组件）、`buildingMs`（开始构建程序）、`programReadyMs`（首个程序就绪）和 `finishedMs`（消息结束）区分。`drawingMs` 检查图层进入聊天可视区域，`stagesMs` 和 `lastStageMs` 记录各次本地提交，`narrationMs` 记录图下解释首次可见。还应在生成过程中实际操作并观察图形或读数改变，区分点击时间和可见响应时间。无可见文字不记为一秒内达标。建议分别记录冷启动、预热、多轮追问和失败样本。一秒是实测目标，上游耗时会波动。
+`firstContentMs` 来自 Debug 的回答结构，Release 只记录实际绘制等公开可观察的结果。浏览器按帧检查聊天区中非透明正文字符的可见范围，记录 `visibleMs`，与 `componentMs`（首个现成组件）、`buildingMs`（开始构建程序）、`programReadyMs`（首个程序就绪）和 `finishedMs`（消息结束）区分。`drawingMs` 检查图层进入聊天可视区域，`stagesMs` 和 `lastStageMs` 记录各次本地提交，`narrationMs` 记录图下解释首次可见。还应在生成过程中实际操作并观察图形或读数改变，区分点击时间和可见响应时间。无可见文字不记为一秒内达标。建议分别记录冷启动、预热、多轮追问和失败样本。一秒是实测目标，上游耗时会波动。
 
 ## 复验
 

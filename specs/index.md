@@ -95,6 +95,7 @@
 | [P-0037 生成与等待](proposals/P-0037-aui-interactive-loading.md) · accepted | [RFC-AUI-0031 扩展与等待](domains/aui/rfcs/RFC-0031.md) · accepted | [ADR-AUI-0031 宿主视图与等待组件](domains/aui/adrs/ADR-0031.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B20、B23、B30、A70–A71 |
 | [P-0038 交互区域反馈](proposals/P-0038-aui-interactive-region.md) · accepted | [RFC-AUI-0032 区域边界](domains/aui/rfcs/RFC-0032.md) · accepted | [ADR-AUI-0032 等待与完成](domains/aui/adrs/ADR-0032.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B23、B29、A71–A72 |
 | [P-0039 Chat 公开演示](proposals/P-0039-aui-chat-modes.md) · accepted | [RFC-AUI-0033 Chat 入口与调试边界](domains/aui/rfcs/RFC-0033.md) · accepted | [ADR-AUI-0033 Chat 展示模式](domains/aui/adrs/ADR-0033.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B7、B21–B25、B31、A73–A74 |
+| [P-0040 Chat 真实首字](proposals/P-0040-aui-star-latency.md) · accepted | [RFC-AUI-0034 真实调用路径](domains/aui/rfcs/RFC-0034.md) · accepted | [ADR-AUI-0034 Star Model 直连与预热](domains/aui/adrs/ADR-0034.md) · accepted | [AD-AUI](domains/aui/AD.md) · active，B21、B24、B25、B28、B31、A75–A76 |
 | [P-0041 通用 SDD Skill](proposals/P-0041-sdd-workflow.md) · accepted | [RFC-TESTING-0002 工作流复用](domains/testing/rfcs/RFC-0002.md) · accepted | [ADR-TESTING-0002 模式与适配](domains/testing/adrs/ADR-0002.md) · accepted | [AD-TESTING](domains/testing/AD.md) · active，B7–B8、A7–A9 · [项目适配](../devtools/verification/sdd-adapter.md) |
 
 新增或变更行为时，按 Proposal 分组登记关联文档的 ID、标题、链接与状态。尚未决策的分支保留在索引中，缺少的下游记录标为待定。生效 AD 同时在上方模块表中登记。

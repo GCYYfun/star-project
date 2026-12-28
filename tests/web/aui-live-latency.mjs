@@ -15,6 +15,8 @@ assert.ok(
 );
 const rounds = Number(process.env.AUI_CHAT_ROUNDS ?? 1);
 const settleMs = Number(process.env.AUI_CHAT_SETTLE_MS ?? 0);
+const mode = process.env.AUI_CHAT_MODE ?? 'release';
+assert.ok(['release', 'debug'].includes(mode));
 const effort = process.env.AUI_CHAT_EFFORT ?? 'standard';
 const levels = { quick: '快速', standard: '标准', deep: '深入' };
 assert.ok(origins.length, 'Pass at least one live Chat loopback origin');
@@ -29,17 +31,20 @@ let model;
 try {
   for (let i = 0; i < rounds; i++) {
     for (const origin of i % 2 ? [...origins].reverse() : origins) {
-      if (settleMs) await delay(settleMs);
       const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
       page.setDefaultTimeout(110000);
-      await page.goto(origin + '/chat');
+      await page.goto(origin + (mode === 'release' ? '/chat' : '/chat?mode=debug'));
+      await page.locator('[data-composer] textarea:not([inert] *)').waitFor({ timeout: 15000 });
+      if (settleMs) await delay(settleMs);
+      assert.equal(await page.locator('[data-live]').getAttribute('data-mode'), mode);
       await page.getByRole('button', { name: '思考程度，标准' }).waitFor({ timeout: 10000 });
       const current = await page.locator('[data-live]').getAttribute('data-live', { timeout: 10000 });
       assert.ok(current);
       model ??= current;
       assert.equal(current, model);
       const provider = await page.locator('[data-live]').getAttribute('data-live-provider');
-      const trial = { round: i + 1, origin, model, provider, effort, settleMs };
+      assert.equal(provider, 'Responses');
+      const trial = { round: i + 1, origin, mode, model, provider, effort, settleMs };
       if (effort !== 'standard') {
         await page.getByRole('button', { name: '思考程度，标准' }).click();
         await page.getByRole('menuitemradio', { name: levels[effort] }).click();
@@ -50,6 +55,8 @@ try {
         await document.fonts.ready;
         const send = window.fetch;
         window.fetch = async function (...args) {
+          if (args[0] === '/__aui/interactive')
+            window.sample.requestMs = Math.round(performance.now() - window.startTime);
           const response = await send.apply(this, args);
           if (response.url.endsWith('/__aui/interactive'))
             window.sample.headersMs = Math.round(performance.now() - window.startTime);

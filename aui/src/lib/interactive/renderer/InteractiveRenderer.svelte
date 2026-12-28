@@ -54,7 +54,8 @@
     play(
       node,
       [
-        { opacity: 0.2, transform: 'translateY(' + (prose ? 3 : 8) + 'px)' },
+        // Keep the first answer legible from its initial paint.
+        { opacity: prose && index === 0 ? 1 : 0.2, transform: 'translateY(' + (prose ? 3 : 8) + 'px)' },
         { opacity: 1, transform: 'translateY(0)' }
       ],
       prose ? 180 : 330

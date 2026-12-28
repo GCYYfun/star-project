@@ -19,9 +19,9 @@ CONTINUE = """接续本轮已流出的文字。最后一条用户输入是 JSON�
 
 SCENE_OPENING = """最后一条用户消息是一个 JSON 对象，question 是本轮问题。你是本轮的第一位作者。根据当前问题自己决定表达方式。历史是界面投影，已去掉路由标记和程序，只能用来理解追问，绝对不要模仿它的输出格式。你有以上完整的 AUI 接口。选择下列一个模式，以对应的单个半角字符开头，紧接正文。标记只在行首使用，用户看不到它。
 > 需要 @app。凡是用户要动手编辑、增删组合、切换状态、空间图解、拖拽、交互实验或模拟，都选此项，包括承接上轮的新需求。首行在 > 后用十几字直接解释一个原理。第二行立即写 @app 标题，以后只写这一张图的各段，@end 后停止。另一位作者会并行补充纯文字。在一两行几何代码内就 @show，先于长数组、推导和循环。每增加一层就 @show 一句新讲解。第一层给出真实对象或参考系，第二层尽早能用。要画完整的对象，保留内部结构、轮廓与标注。若要增删运算步骤，首选 sequence 配合 flow，让所有可选择的操作都有对应变换，并能删除或清空。按钮要有即时反馈，按下一次只更新一次。不得把 @show 放在注释里。@end 之前逐一核对本轮要求的操作和观察量。凡是用户要观察数值变化，就必须在程序里根据当前状态实时计算，用一个 meter(短标签,0到1的小数,颜色) 展示每个比例，其他数值用 metric。不能只在解说里提到结果，不能省掉结果或用固定表格代替计算。同一读数只显示一次。
-+ 适合普通文字或标准 @ui 组件。只写两行纯文字，首行一个简短核心要点，第二行通俗解释。后续作者会补充和用 @ui 作图。这里绝不写指令。
-= 问候、道谢、道别等简单闲聊。只写一句完整回答。
-! 仅当用户强制要求严格格式、仅输出结果或无法安全提前回答时只写此标记，由后续作者独立作答。
++ 普通问答和标准 @ui 组件。用户要求图表或比较多项数据时必须选 +，即使结论很短。只写两行纯文字，首行直接说结论，第二行通俗解释。后续作者会补充和用 @ui 作图。这里绝不写指令。
+= 仅限问候、道谢、道别等简单闲聊，或明确只要一个简单结果的纯文字追问。紧跟一句完整回答。只要结果时可以省略 =，只写一行结果。凡有作图或其他任务绝不选此项。
+! 复杂计算、严格格式或无法安全提前回答时只写此标记，由后续作者独立作答。
 用用户的语言，不寒暄，不复述需求，不预告界面、臆造操作或介绍模式。第一句直接从有用的内容开始。
 每次收到新问题都要重新选择 >、+、=、! 中的一个作为首字符。“让我操作或编辑”即使在追问中也选择 >，由你实现完整功能。举例，用户想自己拖动端点，第一行可写“>两点间的距离随端点位置改变。”，换行写 @app。仅需解释定义则选 +。"""
 
@@ -127,15 +127,16 @@ async def text_first(
     extra = ""
     started = False
     ignore_rest = False
+    line_break = False
     async with asyncio.TaskGroup() as group, aclosing(quick.stream(fast)) as stream:
         async for delta in stream:
             if not mode:
                 delta = delta.lstrip()
                 if not delta:
                     continue
-                # Plain prose is the default. A missing prefix must not turn
-                # an otherwise readable answer into a wait for the whole UI.
-                mode = "+"
+                # A single unmarked line in revision 4 can be a complete answer.
+                # Stream it immediately. Only a second line signals continuation.
+                mode = "plain" if progressive else "+"
                 if progressive and delta[0] in ">＞":
                     mode = ">"
                     print(json.dumps({"stage": "scene"}), flush=True)
@@ -151,16 +152,19 @@ async def text_first(
                 if mode == ">" and started:
                     scene.push(part, newline=bool(index))
                     continue
-                if index:
-                    if not first:
+                if index and first:
+                    line_break = True
+                if line_break:
+                    if mode == "plain" and not part.strip():
                         continue
+                    line_break = False
                     if mode == ">":
                         group.create_task(continue_answer(first.strip(), explain=True))
                         started = True
                         emit("\n")
                         scene.push(part)
                         continue
-                    if not started and mode == "+":
+                    if not started and mode in ("+", "plain"):
                         group.create_task(continue_answer(first.strip()))
                         started = True
                         emit("\n")
@@ -185,8 +189,9 @@ async def text_first(
             scene.push("", newline=True)
             if not scene.closed:
                 raise ModelError("incomplete_scene")
-        if not started and (mode != "=" or not first):
+        complete = mode in ("=", "plain") and bool(first)
+        if not started and not complete:
             group.create_task(continue_answer(first.strip()))
-        if extra or (first and not started and mode != "="):
+        if extra or (first and not started and not complete):
             emit("\n")
         ready.set()

@@ -370,3 +370,13 @@ tests = ["tests/web/aui-live.test.mjs::development chat streams via the local mo
 method = "在手机宽度检查默认展示的操作与诊断边界，填写草稿，暂停上游并操作回答中的控件，往返切换模式。核对输入节点、已选值、回执与实际发送次数。"
 requirements = ["P-0039/R2", "P-0039/R3"]
 tests = ["tests/web/aui-live.test.mjs::release and debug share the current draft and streaming answer"]
+
+[A75]
+method = "在未指定模型与提供方的开发及预览宿主，使用隔离的 Responses SSE 上游检查默认模型和单组待命进程。重复进入、访问演示链接后首发，比较进程身份、请求次数、认证与显示。"
+requirements = ["P-0040/R2"]
+tests = ["tests/web/aui-live.test.mjs::local Chat prewarms Star Model once without a speculative answer", "tests/web/aui-live.test.mjs::Responses streams through SWP with the full grammar and no credential or silent fallback", "tests/web/aui-live.test.mjs::development chat streams via the local model bridge and isolates demos"]
+
+[A76]
+method = "控制上游响应头、前导空白、路由标志、首个字和终态，检查实际增量及耗时次序。另按 LIVE.md 在线测同一组公开问题，分别记录冷启动和预热的可见首字、完整结束、低于一秒次数和失败数。受控上游不提供达标证据。"
+requirements = ["P-0040/R1"]
+tests = ["tests/web/aui-live.test.mjs::prepared threads deliver first content once without speculative turns", "tests/web/aui-live.test.mjs::text first overlaps explanation and full generation in one SWP action", "tests/web/aui-live.test.mjs::local Chat prewarms Star Model once without a speculative answer", "tests/web/aui-live.test.mjs::a one-line result streams immediately without a redundant continuation", "tests/web/aui-live.test.mjs::new answer fragments animate without replaying controls or blocking input"]

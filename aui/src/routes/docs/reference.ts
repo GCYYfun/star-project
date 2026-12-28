@@ -1,5 +1,6 @@
 import { avatarSeriesLabels, families } from '../catalog.js';
 import { familyHref, type DocName, type Doc } from './registry.js';
+import { scenes } from '../chat/scenes.js';
 import type { InteractivePreset } from './interactive/catalog.js';
 import api from './api.generated.json';
 
@@ -727,14 +728,12 @@ export function relatedExamples(entry: Doc, preset?: InteractivePreset) {
       { label: '模拟上传', href: '/agent-input?component=chat-composer&preset=upload' },
       { label: '附件预览', href: '/agent-input?component=chat-composer&preset=preview' }
     );
-  if (entry.name === 'InteractiveRenderer')
+  if (preset)
     links.push(
       { label: 'Interactive UI SDK', href: '/docs/interactive' },
-      { label: '波形图解', href: '/examples?demo=visual' },
-      { label: '比较配图', href: '/examples?demo=pictures' },
-      { label: '邀请草稿', href: '/examples?demo=schedule' }
+      { label: scenes[preset].title, href: '/examples?demo=' + preset }
     );
-  const chat = preset === 'schedule' || preset === 'pictures' ? preset : entry.chat;
+  const chat = preset ?? entry.chat;
   if (chat)
     links.push({
       label: '在 Chat 中体验',

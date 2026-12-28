@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { page } from '$app/state';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
@@ -6,10 +8,11 @@
   import RelatedLinks from '../ui/RelatedLinks.svelte';
   import { agentCatalog } from '../catalog.js';
   import { components, familyHref } from '../docs/registry.js';
-  import { scenes, sceneIds, sceneParts } from '../chat/scenes.js';
+  import { scenes, sceneIds, sceneParts, interactiveScenes, taskScenes } from '../chat/scenes.js';
   let run = $state(0);
   const id = $derived(sceneIds.find((item) => item === page.url.searchParams.get('demo')) ?? 'meeting');
   const active = $derived(scenes[id]);
+  const interactive = $derived(interactiveScenes.includes(id));
   const delayedDelivery = $derived(
     id === 'meeting' && page.url.searchParams.get('delivery') === 'delayed'
   );
@@ -30,7 +33,7 @@
 <article>
   <h1>交互示例</h1>
   <nav aria-label="选择场景">
-    {#each sceneIds as item}
+    {#each taskScenes as item}
       <a
         href={'/examples?demo=' + item}
         data-sveltekit-reset="false"
@@ -39,6 +42,19 @@
         {scenes[item].title}
       </a>
     {/each}
+    <label class={{ active: interactive }}>
+      <select
+        aria-label="交互回答示例"
+        value={interactive ? id : ''}
+        onchange={(event) => goto('/examples?demo=' + event.currentTarget.value)}
+      >
+        <option value="" disabled>交互回答</option>
+        {#each interactiveScenes as item}
+          <option value={item}>{scenes[item].title}</option>
+        {/each}
+      </select>
+      <ChevronDown size={14} />
+    </label>
   </nav>
   <section aria-label={active.title}>
     <div class="bar">
@@ -82,16 +98,42 @@
     font-size: 14px;
     white-space: nowrap;
   }
-  nav a {
+  nav a,
+  nav label {
     padding-bottom: 12px;
     margin-bottom: 0;
     border-bottom: 2px solid transparent;
   }
+  nav label {
+    position: relative;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  nav select {
+    color: inherit;
+    font: inherit;
+    background: transparent;
+    appearance: none;
+    border: none;
+    width: 100%;
+    padding: 0 18px 0 0;
+    cursor: pointer;
+  }
+  nav label :global(svg) {
+    position: absolute;
+    pointer-events: none;
+    top: 4px;
+    right: 0;
+  }
+  nav label:hover,
+  nav label.active,
   a:hover,
   button:hover,
   a[aria-current] {
     color: var(--text);
   }
+  nav label.active,
   a[aria-current] {
     border-color: var(--text);
   }
@@ -128,13 +170,20 @@
     margin-top: 18px;
     line-height: 1.75;
   }
-  @media (max-width: 540px) {
+  @media (max-width: 580px) {
     nav {
-      justify-content: space-between;
-      gap: 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px 6px;
     }
-    nav a {
+    nav a,
+    nav label {
       font-size: 13px;
+      justify-self: start;
+      padding-bottom: 6px;
+    }
+    nav select {
+      padding-right: 15px;
     }
     .bar {
       padding: 7px 12px;

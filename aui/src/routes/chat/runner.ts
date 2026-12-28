@@ -282,7 +282,7 @@ export function createRunner(
           const complete = snapshot.status === 'complete';
           answer.parts = [{ type: 'text', text: snapshot.text, status: snapshot.status }];
           render(turn, complete);
-          if (!complete) after(turn, 88, receive);
+          if (!complete) after(turn, 88 / speed(), receive);
         };
         receive();
       }

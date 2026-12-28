@@ -17,6 +17,8 @@
 
 组件包根 `aui` 也具名导出 `InteractiveRenderer` 和 `InteractiveRendererProps`。无界面服务可直接导入上表中除渲染器外的任意模块。浏览器示例见 `/docs/interactive-renderer` 和 `/chat?demo=visual`。
 
+Chat 中的[旋转棱柱](http://127.0.0.1:5190/chat?demo=prism)在 `aui/3` 的 `@end` 到达后可操作，正文随后继续生成。[分段几何](http://127.0.0.1:5190/chat?demo=geometry)使用 `aui/4`，两次 `@show` 依次交付长方体和内切椭球，期间通过 `@say` 追加解释，`@end` 提交体积读数。两个示例都使用本地分片，实际运行编译器、运行时和隔离绘图环境，不请求模型。
+
 **升级须同步改动使用方。** 已移除 `aui/answer`、`aui/answer/view` 和包根的旧 SDK 导出。编译器、运行时、渲染器以及工具函数请直接按表更新。开发宿主与 Chat 一起升级到 `/__aui/interactive`，主题色变量使用 `--aui-interactive-accent` 和 `--aui-interactive-surface`。SWP 工具仍名为 `assistant.answer`，线上帧沿用 `answerId` 和原有四个版本。更新后刷新页面，未保存的内存选择不会跨刷新恢复。
 
 ## 最小接入

@@ -1,3 +1,4 @@
+import { interactivePresets } from '../docs/interactive/catalog.js';
 import type { ScenePart } from '../agentOptions.js';
 
 // Conversation starters and end-to-end examples exercise the same local hosts.
@@ -38,6 +39,36 @@ export const scenes = {
     prompt: '频率提高时，波形会怎么变？让我调一调。',
     description: '在回复完成前调节频率，观察波形的变化。'
   },
+  prism: {
+    title: '旋转棱柱',
+    shortcut: '旋转棱柱',
+    prompt: '棱柱的底面多一条边，会多几条棱？让我转一转，改改边数。',
+    description: '讲解时拖动棱柱，或用方向键旋转。调整底面边数，观察棱数的变化。'
+  },
+  geometry: {
+    title: '分段几何',
+    shortcut: '分段几何',
+    prompt: '改变长方体的宽度，内切椭球的体积占比会变吗？分步画给我看。',
+    description: '长方体出现后就可以旋转、调宽度。内切椭球和体积读数会在同一张图上依次出现。'
+  },
+  minutes: {
+    title: '时长换算',
+    shortcut: '时长换算',
+    prompt: '我想试试时长换算，几小时对应多少分钟？',
+    description: '拖动滑块，用不同的时长换算分钟数。'
+  },
+  area: {
+    title: '正方形面积',
+    shortcut: '正方形面积',
+    prompt: '正方形面积和边长是什么关系？让我调一调边长。',
+    description: '将边长加倍，观察面积如何变化。'
+  },
+  bars: {
+    title: '条形比较',
+    shortcut: '条形比较',
+    prompt: '用条形图比较周一到周三的示例库存变化。',
+    description: '观察零线两侧的条形，比较每天的库存增减。'
+  },
   pictures: {
     title: '比较配图',
     shortcut: '比较配图',
@@ -53,6 +84,8 @@ export const scenes = {
 } as const;
 export type SceneId = keyof typeof scenes;
 export const sceneIds = Object.keys(scenes) as SceneId[];
+export const interactiveScenes: SceneId[] = interactivePresets.map(([id]) => id);
+export const taskScenes = sceneIds.filter((id) => !interactiveScenes.includes(id));
 
 export const sceneParts: Record<SceneId, readonly ScenePart[]> = {
   meeting: [['TaskPlan', 'tools'], ['ChoiceRequest'], ['ActionRequest', 'invite'], ['StreamingMessage']],
@@ -63,6 +96,11 @@ export const sceneParts: Record<SceneId, readonly ScenePart[]> = {
   tools: [['ToolCall', 'success'], ['StreamingMessage'], ['SourceList', 'compact']],
   permission: [['PermissionRequest', 'calendar'], ['ToolCall'], ['StreamingMessage']],
   visual: [['InteractiveRenderer', 'visual']],
+  prism: [['InteractiveRenderer', 'prism']],
+  geometry: [['InteractiveRenderer', 'geometry']],
+  minutes: [['InteractiveRenderer', 'minutes']],
+  area: [['InteractiveRenderer', 'area']],
+  bars: [['InteractiveRenderer', 'bars']],
   pictures: [['InteractiveRenderer', 'pictures']],
   schedule: [['InteractiveRenderer', 'schedule']],
   stream: [['AgentActivity', 'thinking'], ['StreamingMessage']]

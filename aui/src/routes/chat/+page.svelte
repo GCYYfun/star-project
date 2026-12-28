@@ -3,6 +3,11 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import ChartSpline from '@lucide/svelte/icons/chart-spline';
+  import Rotate3d from '@lucide/svelte/icons/rotate-3d';
+  import Timer from '@lucide/svelte/icons/timer';
+  import Ruler from '@lucide/svelte/icons/ruler';
+  import ChartBar from '@lucide/svelte/icons/chart-bar';
+  import Box from '@lucide/svelte/icons/box';
   import Images from '@lucide/svelte/icons/images';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -14,7 +19,7 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import { previewExample, simulatedUploader, uploadExample } from './uploads.js';
   import { createRunner } from './runner.js';
-  import { scenes, sceneIds, type SceneId } from './scenes.js';
+  import { scenes, sceneIds, taskScenes, interactiveScenes, type SceneId } from './scenes.js';
   import Waves from '@lucide/svelte/icons/waves';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import {
@@ -105,11 +110,16 @@
     permission: ShieldCheck,
     stream: TextCursorInput,
     visual: ChartSpline,
+    minutes: Timer,
+    area: Ruler,
+    bars: ChartBar,
+    prism: Rotate3d,
+    geometry: Box,
     pictures: Images,
     schedule: CalendarClock
   };
   const shortcuts: SceneId[] = ['meeting', 'tools', 'review'];
-  const secondary = sceneIds.filter((id) => !shortcuts.includes(id));
+  const secondary = taskScenes.filter((id) => !shortcuts.includes(id));
   let more = $state<HTMLDivElement>();
   let moreButton = $state<HTMLButtonElement>();
   function alignMore() {
@@ -162,10 +172,11 @@
   async function scrollToLatest(showReply = false) {
     await tick();
     if (!log) return;
-    // A worker can grow the drawing after the last SWP update. Pin the
-    // question's answer once, so painting layers never moves a pointer target.
-    const scene =
-      model && log.querySelector('[data-answer]:last-child [data-program][data-scene-target]');
+    // A drawing can grow while a pointer is down. Keep its anchor stable
+    // across later layers, streamed explanations and the final receipt.
+    const scene = log.querySelector(
+      '[data-answer]:last-child :is([data-program], [data-block=building])'
+    );
     if (scene) {
       if (scene.matches(':focus-within')) return;
       const answer = scene.closest('[data-answer]')!;
@@ -442,6 +453,10 @@
           {#each secondary as id}
             {@render action(id, icons[id])}
           {/each}
+          <p>交互回答</p>
+          {#each interactiveScenes as id}
+            {@render action(id, icons[id])}
+          {/each}
           <p>填入草稿</p>
           {#each suggestions as { label, icon: Icon, text, color }}
             <button type="button" title={text} onclick={() => prompt(text)}>
@@ -551,7 +566,7 @@
     inset: auto;
     margin: 0;
     padding: 6px;
-    min-width: 178px;
+    width: min(282px, calc(100vw - 16px));
     max-height: calc(100dvh - 16px);
     overflow: auto;
     color: var(--text);
@@ -560,7 +575,12 @@
     border-radius: 16px;
     box-shadow: var(--shadow);
   }
+  #more-prompts:popover-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   #more-prompts p {
+    grid-column: 1/-1;
     padding: 12px 10px 4px;
     font-size: 12px;
     color: var(--muted);
@@ -605,6 +625,8 @@
     color: var(--text);
   }
   .messages {
+    /* Reserve the same drawing area while the first scene is being prepared. */
+    --aui-interactive-stage-width: clamp(260px, calc(var(--log-height) * 0.56), 536px);
     flex: 1;
     min-height: 100px;
     overflow: auto;
@@ -613,7 +635,7 @@
   }
   /* Reserve the visible reply area before the worker commits its first
      layer, including on follow-ups at the end of a long conversation. */
-  .messages :global([data-answer]:last-child:has([data-program][data-scene-target])) {
+  .messages :global([data-answer]:last-child:has([data-program], [data-block='building'])) {
     min-height: calc(var(--log-height) - 54px);
   }
   footer {

@@ -335,3 +335,13 @@ tests = ["tests/web/aui.test.mjs::interactive documentation maps package exports
 method = "在浏览器中操作 SDK 预览，观察增量、提前输入、文字投影、重置、冻结与本地 SWP 回执，检查协议与提示切换。"
 requirements = ["P-0035/R2"]
 tests = ["tests/web/aui.test.mjs::interactive documentation runs local streams and state examples"]
+
+[A68]
+method = "使用文档链接进入本地 Chat，检查闭合前后和消息结束前的旋转、滑块、身份、复制与请求范围。"
+requirements = ["P-0036/R1", "P-0036/R2"]
+tests = ["tests/web/aui-interactive.test.mjs::interactive chat shortcuts match the renderer presets", "tests/web/aui-interactive.test.mjs::chat streams a rotatable prism before the explanation finishes"]
+
+[A69]
+method = "从更多提问和交互示例进入分段几何。逐段检查控件、投影视角、读数、停止、切回与重试。"
+requirements = ["P-0036/R1", "P-0036/R2"]
+tests = ["tests/web/aui-interactive.test.mjs::chat extends one geometry scene and isolates stops and retries"]

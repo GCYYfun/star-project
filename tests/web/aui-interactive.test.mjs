@@ -650,6 +650,216 @@ test('packaged renderer hydrates and rejects untrusted resources', async (t) => 
   await fits(page);
 });
 
+// Stop the simulated source at observable protocol boundaries. The worker
+// runs on its own clock and can still process real input between deliveries.
+async function advanceTo(page, target) {
+  for (let i = 0; i < 120; i++) {
+    if (await target.count()) return;
+    await page.clock.runFor(100);
+  }
+  assert.fail('Stream did not reach ' + target);
+}
+
+test('interactive chat shortcuts match the renderer presets', async (t) => {
+  const page = await visit(t, narrow);
+  const { interactivePresets } = await import(resolve(cwd, 'src/routes/docs/interactive/catalog.ts'));
+  await page.goto('/docs/interactive-renderer');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  const select = page.getByRole('combobox', { name: '回答示例' });
+  const links = page.getByRole('navigation', { name: '相关示例' });
+  for (const [id, title] of interactivePresets) {
+    await select.selectOption(id);
+    assert.equal(
+      await links.getByRole('link', { name: title }).getAttribute('href'),
+      '/examples?demo=' + id
+    );
+    assert.equal(
+      await links.getByRole('link', { name: '在 Chat 中体验' }).getAttribute('href'),
+      '/chat?demo=' + id
+    );
+  }
+  await page.goto('/examples?demo=geometry');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  const picker = page.getByRole('combobox', { name: '交互回答示例' });
+  assert.equal(await picker.inputValue(), 'geometry');
+  await picker.selectOption('prism');
+  await page.locator('[data-scene=prism]').waitFor();
+  assert.equal(
+    await page.getByRole('link', { name: '在 Chat 中体验' }).getAttribute('href'),
+    '/chat?demo=prism'
+  );
+  await fits(page);
+
+  await page.goto('/chat');
+  await button(page, '播放动效').waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await button(page, '更多提问').click();
+  for (const [id, title] of interactivePresets)
+    assert.equal(await button(page, title).getAttribute('data-demo'), id);
+  for (const [title, result] of [
+    ['时长换算', '120 分钟'],
+    ['正方形面积', '9 平方米'],
+    ['条形比较', '-7 箱']
+  ]) {
+    await button(page, title).click();
+    await advanceTo(page, page.locator('[data-aui-interactive=complete]'));
+    assert.ok((await reading(page).innerText()).includes(result), title);
+    await fits(page);
+    await button(page, '新对话').click();
+    await button(page, '更多提问').click();
+  }
+});
+
+test('chat streams a rotatable prism before the explanation finishes', async (t) => {
+  const page = await visit(t);
+  const requests = [];
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' || new URL(r.url()).origin !== new URL(urls.site).origin)
+      requests.push(r.url());
+  });
+  page.on('websocket', (ws) => requests.push(ws.url()));
+  await page.goto('/docs/interactive-renderer?preset=prism');
+  await page.locator('header button[aria-label$="动效"]:enabled').waitFor();
+  const links = page.getByRole('navigation', { name: '相关示例' });
+  const launch = links.getByRole('link', { name: '在 Chat 中体验' });
+  assert.equal(await launch.getAttribute('href'), '/chat?demo=prism');
+  assert.equal(
+    await links.getByRole('link', { name: '旋转棱柱' }).getAttribute('href'),
+    '/examples?demo=prism'
+  );
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await launch.click();
+  // Client navigation also waits for an animation frame on the virtual clock.
+  await advanceTo(page, page.getByRole('log'));
+  const view = reading(page);
+  await advanceTo(page, view.locator('[data-block=building]'));
+  assert.equal(await view.locator('[data-program]').count(), 0);
+  assert.doesNotMatch(await view.innerText(), /@app|s\.n|orbit/);
+
+  await advanceTo(page, view.locator('[data-program]'));
+  const app = view.locator('[data-program=ready]');
+  const drawing = app.locator('button.stage');
+  const edge = drawing.locator('path').first();
+  await drawing.waitFor();
+  const before = await edge.getAttribute('d');
+  assert.deepEqual(await app.locator('dd').allInnerTexts(), ['15']);
+  await drawing.press('ArrowRight');
+  await page.waitForFunction(
+    (old) => document.querySelector('[data-program] button.stage path')?.getAttribute('d') !== old,
+    before
+  );
+  const slider = app.getByRole('slider', { name: '底面边数' });
+  await slider.press('ArrowRight');
+  await app.locator('dd').getByText('18', { exact: true }).waitFor();
+  await page.clock.runFor(850);
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'streaming');
+  assert.match(await view.innerText(), /每增加/);
+  const rotated = await edge.getAttribute('d');
+  await page.clock.runFor(7500);
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'complete');
+  assert.ok(await slider.evaluate((el) => el === document.activeElement));
+  assert.equal(await slider.inputValue(), '6');
+  assert.equal(await edge.getAttribute('d'), rotated);
+  const copy = await clipboard(page);
+  assert.match(copy, /正棱柱[\s\S]*棱数\s+18[\s\S]*每增加/);
+  assert.doesNotMatch(copy, /@app|@end|s\.n|orbit/);
+  assert.deepEqual(requests, []);
+  await page.setViewportSize(narrow.viewport);
+  await fits(page);
+});
+
+test('chat extends one geometry scene and isolates stops and retries', async (t) => {
+  const page = await chat(t, narrow);
+  await button(page, '更多提问').click();
+  await button(page, '分段几何').click();
+  const view = reading(page);
+  const app = view.locator('[data-program=ready]');
+  const stage = app.locator('button.stage');
+  const width = app.getByRole('slider', { name: '宽度' });
+  const step = async (n) => {
+    await advanceTo(page, view.locator('[data-scene-target="' + n + '"]'));
+    await view.locator('[data-program=ready][data-scene-step="' + n + '"]').waitFor();
+  };
+  await step(1);
+  const paths = stage.locator('path');
+  const box = await paths.count();
+  assert.ok(box > 0);
+  assert.equal(await app.locator('dd').count(), 0);
+  await width.press('ArrowRight');
+  await app.getByText('1.7', { exact: true }).waitFor();
+  const original = await paths.first().getAttribute('d');
+  const bounds = await stage.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.7, bounds.y + bounds.height * 0.6);
+  await page.mouse.up();
+  await page.waitForFunction(
+    (old) => document.querySelector('button.stage path').getAttribute('d') !== old,
+    original
+  );
+  const rotated = await paths.first().getAttribute('d');
+  await width.focus();
+  const top = (await stage.boundingBox()).y;
+  await step(2);
+  assert.ok((await paths.count()) > box);
+  assert.equal(await app.locator('dd').count(), 0);
+  assert.equal(await app.getAttribute('data-scene-pending'), 'true');
+  assert.match(await view.innerText(), /先看长方体/);
+  await step(3);
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'streaming');
+  assert.equal(await app.getAttribute('data-scene-pending'), 'false');
+  assert.deepEqual(await app.locator('dd').allInnerTexts(), ['2.04', '1.07', '52.36%']);
+  assert.equal(await paths.first().getAttribute('d'), rotated);
+  assert.ok(await width.evaluate((el) => document.activeElement === el));
+  assert.ok(Math.abs((await stage.boundingBox()).y - top) < 1);
+  await page.clock.runFor(7000);
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'complete');
+  assert.equal(await view.locator('[data-program]').count(), 1);
+  assert.match(await clipboard(page), /长方体体积\s+2\.04[\s\S]*体积比\s+52\.36%/);
+  await fits(page);
+
+  await button(page, '重新回复').click();
+  await step(1);
+  assert.equal(await width.inputValue(), '1.6');
+  await width.press('End');
+  await app.getByText('2', { exact: true }).waitFor();
+  await button(page, '停止回复').click();
+  assert.ok(await width.isDisabled());
+  const frozen = await view.innerText();
+  await page.clock.runFor(13000);
+  assert.equal(await view.innerText(), frozen);
+  assert.equal(await app.getAttribute('data-scene-step'), '1');
+  assert.equal(await app.locator('dd').count(), 0);
+  assert.doesNotMatch(frozen, /@show|@say|P\.box/);
+
+  await button(page, '重新回复').click();
+  await step(1);
+  await width.press('End');
+  await app.getByText('2', { exact: true }).waitFor();
+  await button(page, '新对话').click();
+  await page.clock.runFor(13000);
+  assert.equal(await width.count(), 0);
+  await button(page, '历史对话').click();
+  await page.getByRole('button', { name: /改变长方体/ }).click();
+  await app.locator('dd').getByText('2.40', { exact: true }).waitFor();
+  assert.equal(await width.inputValue(), '2');
+  assert.ok(await width.isEnabled());
+  assert.equal(await view.getAttribute('data-aui-interactive'), 'complete');
+
+  await page.goto('/examples?demo=geometry');
+  await page.locator('[data-scene=geometry]').waitFor();
+  assert.equal(
+    await page.getByRole('link', { name: '在 Chat 中体验' }).getAttribute('href'),
+    '/chat?demo=geometry'
+  );
+  assert.equal(
+    await page.getByRole('link', { name: '交互回答', exact: true }).getAttribute('href'),
+    '/agent-messages?component=interactive-renderer&preset=geometry'
+  );
+});
+
 test('chat preserves early interaction and isolates retries', async (t) => {
   const page = await chat(t);
   await button(page, '更多提问').click();

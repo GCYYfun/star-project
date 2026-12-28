@@ -1,0 +1,58 @@
+id = "TD-MODEL"
+verifies = "AD-MODEL"
+
+[A1]
+method = "用确定性 Provider 记录请求次数、关闭标志和观测元数据，另以受控流对比输出。"
+tests = [
+    "packages/star-model/tests/test_model.py::test_generate_matches_stream",
+    "packages/star-model/tests/test_model.py::test_no_silent_option_dropping",
+    "packages/star-model/tests/test_contract.py::test_plugin_assembly_reports_metadata_without_content",
+    "packages/star-model/tests/test_openai.py::test_sol_text_stream_defaults",
+]
+
+[A2]
+method = "在产出首段后分别关闭、取消、断流、注入错误或伪造用量，核对结束类型、资源和最后有效用量。"
+tests = [
+    "packages/star-model/tests/test_contract.py::test_cancel_stream_closes_source_and_reports_interruption",
+    "packages/star-model/tests/test_contract.py::test_recheck_language_usage_before_publishing_chunk",
+    "packages/star-model/tests/test_contract.py::test_failures_are_not_clean_terminators",
+    "packages/star-model/tests/test_contract.py::test_cancellation_is_not_swallowed_by_a_provider_wrapper",
+    "packages/star-model/tests/test_openai.py::test_partial_stream_never_counts_as_success",
+    "packages/star-model/tests/test_openai.py::test_api_failure_does_not_leak_upstream_body",
+    "packages/star-model/tests/test_chat.py::test_bad_chat_response_is_never_success",
+]
+
+[A3]
+method = "固定调用编号，改变分片和最终对象，使用同值重序列化作对照。拦截不合法的调用历史。"
+tests = [
+    "packages/star-model/tests/test_functions.py::test_group_and_results_have_a_stable_correlation",
+    "packages/star-model/tests/test_functions.py::test_service_cannot_self_authorize_new_arguments",
+    "packages/star-model/tests/test_functions.py::test_partial_stream_cannot_expose_a_proposal",
+    "packages/star-model/tests/test_functions.py::test_group_integrity",
+    "packages/star-model/tests/test_functions.py::test_history_preflight",
+    "packages/star-model/tests/test_fragments.py::test_per_response_fragment_assembly",
+    "packages/star-model/tests/test_fragments.py::test_complete_cannot_change_streamed_arguments",
+    "packages/star-model/tests/test_fragments.py::test_calls_allow_json_reserialization_but_require_identical_values",
+]
+
+[A4]
+method = "独立替换生成与决策提供者，覆盖合法、越权、缺失、拒答和未经校验的复制结果，检查错误码与观测状态。"
+tests = [
+    "packages/star-model/tests/test_contract.py::test_provider_cannot_expand_candidate_set",
+    "packages/star-model/tests/test_contract.py::test_recheck_provider_choice_before_reporting_success",
+    "packages/star-model/tests/test_contract.py::test_duplicate_registration_and_missing_domains_are_explicit",
+    "packages/star-model/tests/test_openai.py::test_choice_uses_its_own_endpoint",
+    "packages/star-model/tests/test_openai.py::test_refusal_or_malformed_decision_is_never_actionable",
+    "packages/star-model/tests/test_star_api.py::test_native_binding_credentials_and_decision_opt_in",
+]
+
+[A5]
+method = "比较目录选择前后的请求、受控 HTTP 请求目的地和凭据展示范围。"
+tests = [
+    "packages/star-model/tests/test_catalog.py::test_deployment_is_a_snapshot_and_never_rewrites_the_callers_request",
+    "tests/test_openai_harbor.py::test_select_explicit_env_source_without_inheriting_other_settings",
+    "packages/star-model/tests/test_catalog.py::test_deployment_rejects_duplicate_ambiguous_and_unknown_names",
+    "packages/star-model/tests/test_chat.py::test_chat_adapter_over_http",
+    "packages/star-model/tests/test_star_api.py::test_unsafe_base_address_is_not_used",
+    "packages/star-model/tests/test_star_api.py::test_native_binding_credentials_and_decision_opt_in",
+]

@@ -1,0 +1,77 @@
+id = "TD-AGENT"
+verifies = "AD-AGENT"
+
+[A1]
+method = "独立 Agent 在无玩家时唤醒，令感知挂起后插入高优先级事件。重建角色并核对原作业与效果标识。旧邮箱用例仅补查事务和调度。"
+tests = [
+    "packages/star-agent/tests/test_agenda.py::test_new_actor_preserves_an_existing_transaction",
+    "packages/star-agent/tests/test_agenda.py::test_lanes_allow_scheduled_work_and_incoming_events_during_inference",
+    "packages/star-agent/tests/test_agenda.py::test_interrupted_plan_resumes_with_original_job_after_restart",
+    "packages/star-agent/tests/test_agenda.py::test_shared_connection_isolates_actors_and_wakes_outboxes",
+    "packages/star-agent/tests/test_runtime.py::test_reuse_state_and_effect_ids_after_restart",
+    "packages/star-agent/tests/test_runtime.py::test_failed_decision_cannot_mutate_memory",
+    "packages/star-agent/tests/test_runtime.py::test_concurrent_events_are_serialized",
+    "packages/star-agent/tests/test_autonomy.py::test_no_human_needed_and_world_feedback_changes_next_plan",
+    "packages/star-agent/tests/test_autonomy.py::test_interruption_reassesses_before_submitting",
+    "tests/test_standalone_agent.py::test_agent_wakes_without_player_and_interrupts_inflight_perception",
+]
+
+[A2]
+method = "固定现场、改变权限和预算并记录实际模型与网络调用次数，检查公开候选的内容。"
+tests = [
+    "packages/star-agent/tests/test_autonomy.py::test_decision_source_and_budget_survive_restart",
+    "packages/star-agent/tests/test_autonomy.py::test_deny_missing_authority_before_any_model_or_network_call",
+    "packages/star-agent/tests/test_planning.py::test_profile_rejects_unknown_keys_and_incomplete_permissions",
+    "tests/test_choices.py::test_choices_are_repeatable_and_keep_private_arguments_out_of_descriptions",
+    "tests/test_negotiation.py::test_invited_resident_can_choose_using_its_own_needs",
+    "tests/test_inhabitants.py::test_no_human_and_model_choice_reaches_world_via_public_sdk",
+]
+
+[A3]
+method = "比较有环的最小代价图和真实岛上现场。初步规划后改变库存与通路，校验实际动作。"
+tests = [
+    "packages/star-agent/tests/test_planning.py::test_optimal_plan_with_cycles_and_a_dead_end",
+    "packages/star-agent/tests/test_planning.py::test_resume_after_urgent_task_and_restart_uses_only_newly_observed_arguments",
+    "tests/test_replanning.py::test_new_route_after_someone_else_has_delivered_wood",
+    "tests/test_replanning.py::test_energy_and_north_access_limit_candidate_steps",
+]
+
+[A4]
+method = "在发送、收回执、写反馈的不同阶段中断，检查持久队列、首次提交时间和目标的实际执行次数。旧邮箱用例仅补查本地事务与重放。"
+tests = [
+    "packages/star-agent/tests/test_agenda.py::test_retry_rolls_back_outbox_and_preserves_lane_order",
+    "packages/star-agent/tests/test_agenda.py::test_unconfirmed_receive_and_send_reuse_effect_on_restart",
+    "packages/star-agent/tests/test_autonomy.py::test_unknown_reuses_receipt_id_and_original_content_only",
+    "packages/star-agent/tests/test_autonomy.py::test_an_expired_receipt_does_not_replay_or_block_the_next_turn",
+    "packages/star-agent/tests/test_durable_delivery.py::test_head_of_line_is_per_destination_and_retry_reuses_the_same_action",
+    "packages/star-agent/tests/test_durable_delivery.py::test_terminal_rejection_and_follow_up_commit_together",
+    "packages/star-agent/tests/test_durable_delivery.py::test_crash_after_submission_and_expiry_before_restart",
+    "packages/star-agent/tests/test_durable_delivery.py::test_old_commands_without_submission_time_are_preserved_for_review",
+    "tests/test_standalone_agent.py::test_feedback_rolls_back_without_repeating_the_tool",
+]
+
+[A5]
+method = "从持久审批副本检查请求正文。分别作废、重复消费和故意回滚效果事务。"
+tests = [
+    "packages/star-agent/tests/test_approvals.py::test_approval_freezes_input_across_restart_and_consumes_once",
+    "packages/star-agent/tests/test_approvals.py::test_invalidated_review_never_changes_a_resource",
+    "packages/star-agent/tests/test_approvals.py::test_failure_even_when_caught_by_the_host_restores_approval_and_effects",
+]
+
+[A6]
+method = "通过 SWP 查询水位，再经助手和守塔人查询工程。检查返回给模型的投影，比较世界开工状态。"
+tests = [
+    "tests/test_queries.py::test_response_reads_station_via_swp_and_only_projects_the_level",
+    "tests/test_queries.py::test_query_boundaries",
+    "tests/test_queries.py::test_assistant_asks_keeper_for_public_facts_and_cannot_start_work",
+]
+
+[A7]
+method = "用虚拟时钟和正式资源规则复现无人及竞争场景，并以真实连接的离岛履约作对照。"
+tests = [
+    "benchmarks/tests/test_fieldwork.py::test_supplies_and_rest_without_a_player",
+    "benchmarks/tests/test_fieldwork.py::test_persistent_policy_survives_material_competition_and_restarts",
+    "benchmarks/tests/test_fieldwork.py::test_peer_destination_changes_optional_patrol_and_memory_survives_restart",
+    "tests/test_inhabitants.py::test_build_together_while_human_is_offline_and_resume_in_link",
+    "tests/test_scout.py::test_external_scout_makes_its_own_choice_and_discovers_a_site",
+]
